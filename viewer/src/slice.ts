@@ -21,6 +21,12 @@ export interface Landing {
   tube_area: number;
   tube_width: number;
   tube_height: number;
+  /** The tube's equivalent ellipse, end to end in m, its long axis's angle in degrees, and
+   * Mead & Black's vortex ratio: absent from slices written before they were recorded. */
+  tube_length?: number;
+  tube_breadth?: number;
+  tube_tilt?: number;
+  vortex_ratio?: number;
 }
 
 export interface SliceHeader {
@@ -47,6 +53,18 @@ function numbers<K extends string>(raw: unknown, keys: readonly K[], what: strin
   const out = {} as Record<K, number>;
   for (const k of keys) {
     const v = (raw as Record<string, unknown>)[k];
+    if (!isNumber(v)) throw new SliceError(`${what}.${k} must be a number`);
+    out[k] = v;
+  }
+  return out;
+}
+
+/** The keys of `raw` that are present, each a number. */
+function optionalNumbers<K extends string>(raw: unknown, keys: readonly K[], what: string): Partial<Record<K, number>> {
+  const out: Partial<Record<K, number>> = {};
+  for (const k of keys) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (v === undefined) continue;
     if (!isNumber(v)) throw new SliceError(`${what}.${k} must be a number`);
     out[k] = v;
   }
@@ -85,7 +103,10 @@ export function parseSliceHeader(raw: unknown): SliceHeader {
   const landing =
     h.landing === undefined
       ? undefined
-      : numbers(h.landing, ["time", "x", "z", "throw", "tube_area", "tube_width", "tube_height"] as const, "landing");
+      : {
+          ...numbers(h.landing, ["time", "x", "z", "throw", "tube_area", "tube_width", "tube_height"] as const, "landing"),
+          ...optionalNumbers(h.landing, ["tube_length", "tube_breadth", "tube_tilt", "vortex_ratio"] as const, "landing"),
+        };
   return {
     format: "wavesim-slice",
     version: 1,

@@ -253,6 +253,13 @@ function showFacts(s: Slice): void {
       "Tube",
       `${landing.tube_height.toFixed(2)} m tall, ${landing.tube_width.toFixed(2)} m wide, ${landing.tube_area.toFixed(2)} m² of air`,
     ]);
+    const { tube_length: length, tube_breadth: breadth, tube_tilt: tilt, vortex_ratio: ratio } = landing;
+    if (length !== undefined && breadth !== undefined && tilt !== undefined && ratio !== undefined) {
+      rows.push([
+        "Vortex ratio",
+        `${ratio.toFixed(2)}: as an ellipse ${length.toFixed(2)} × ${breadth.toFixed(2)} m, leaning ${tilt.toFixed(0)}°`,
+      ]);
+    }
   }
   if (s.header.ended !== "landed") rows.push(["Ended", s.header.ended]);
   facts.replaceChildren(
