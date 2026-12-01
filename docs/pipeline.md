@@ -45,7 +45,7 @@ Along the reef, one 2D run (18 minutes) saved seven lines across the middle half
 | 751.5 | 0.50 | 2147.9 m | 5.3 m | 4.6 m | 14 m | 0.9 × 0.7 m | 2167.5 m, 5.1 m deep |
 | 841.5 | 0.47 | 2190.5 m | 5.5 m | 4.0 m | 13 m | 0.8 × 0.6 m | 2194.5 m, 5.4 m deep |
 
-Every line plunges, and the slice and the 2D run agree on where within 20 m (mostly within 8). Only 511.5 makes a big tube; everywhere else the lip closes a tube under a metre across, whether the wave is 2 m or 5.5 m. On 511.5 the reef falls from 9 to 5 m deep over 50 m just before the break, about 1 in 13, against 1 in 20 to 1 in 25 on the other lines, and a fair-sized wave (4.1 m crest to trough in the 2D run) arrives over it: a likely reason, not a tested one. Lines 60 m apart cannot say how wide that stretch is.
+Every line plunges, and the slice and the 2D run agree on where within 20 m (mostly within 8). Only 511.5 makes a big tube, and even that one is long and leaning: its vortex ratio is 2.59 (2.68 at 0.4 m spacing), medium to high in Mead & Black's classes, where they put Pipeline's own barrel at 1.6 to 1.9; everywhere else the lip closes a tube under a metre across, whether the wave is 2 m or 5.5 m. On 511.5 the reef falls from 9 to 5 m deep over 50 m just before the break, about 1 in 13, against 1 in 20 to 1 in 25 on the other lines, and a fair-sized wave (4.1 m crest to trough in the 2D run) arrives over it: a likely reason, not a tested one. Lines 60 m apart cannot say how wide that stretch is.
 
 ξ₀ is Battjes' (1974) surf similarity from the deep-water swell, `tan β / sqrt(H0 / L0)` with `L0 = g T² / 2π` (400 m here) and `tan β` the reef's mean rise over the half wavelength seaward of the 2D run's break: below 0.5 a wave should spill, from 0.5 to 3.3 plunge. All seven lines sit near that border, and the slices bear it out in kind: every one overturns, but only just, except 511.5. The number does not tell the barrel apart, though: 571.5 has nearly the same ξ₀ as 511.5 and closes a tube a quarter as tall, because the reef brings it a wave with a crest little more than half as high. ξ₀ sorts the kind of break, not the size of the tube.
 
@@ -89,15 +89,17 @@ The hand-off depth moves the break by tens of metres. Most of the smaller swells
 
 ξ₀ says a wave spills below 0.5 and plunges from 0.5 to 3.3. To see what that means for the tube, one swell, 2 m and 12 s (`L0` 225 m), runs onto plane beaches of five slopes, 600 m of water 25 m deep and then the slope, brought in along the line alone (exact on a beach the same all along the shore) and handed over at 6 m, or 8 m on the two steepest, where at 6 m the crest was already 0.31 of the total depth on one of them. Each took 3 seconds to 5 minutes on one efficiency core; no thermal warning at any reading.
 
-| Slope | ξ₀ | Face vertical in | Crest | Lip thrown | Tube (tall × wide) | Air in it |
-|---|---|---|---|---|---|---|
-| 0.028 (1 in 36) | 0.30 | 4.6 m | 3.1 m | 8 m | 0.4 × 0.6 m | 0.10 m² |
-| 0.05 (1 in 20) | 0.53 | 4.0 m | 2.9 m | 8 m | 0.7 × 0.7 m | 0.18 m² |
-| 0.10 (1 in 10) | 1.06 | 3.3 m | 2.1 m | 9 m | 1.8 × 2.8 m | 2.78 m² |
-| 0.151 (1 in 6.6) | 1.60 | 3.0 m | 1.4 m | 7 m | 1.5 × 2.7 m | 2.62 m² |
-| 0.208 (1 in 4.8) | 2.21 | 3.1 m | 2.8 m | 3 m | 1.2 × 2.8 m | 2.52 m² |
+| Slope | ξ₀ | Face vertical in | Crest | Lip thrown | Tube (tall × wide) | Air in it | Vortex ratio |
+|---|---|---|---|---|---|---|---|
+| 0.028 (1 in 36) | 0.30 | 4.6 m | 3.1 m | 8 m | 0.4 × 0.6 m | 0.10 m² | (2.37) |
+| 0.05 (1 in 20) | 0.53 | 4.0 m | 2.9 m | 8 m | 0.7 × 0.7 m | 0.18 m² | (2.80) |
+| 0.10 (1 in 10) | 1.06 | 3.3 m | 2.1 m | 9 m | 1.8 × 2.8 m | 2.78 m² | 2.32 |
+| 0.151 (1 in 6.6) | 1.60 | 3.0 m | 1.4 m | 7 m | 1.5 × 2.7 m | 2.62 m² | 1.98 |
+| 0.208 (1 in 4.8) | 2.21 | 3.1 m | 2.8 m | 3 m | 1.2 × 2.8 m | 2.52 m² | 2.36 |
 
 Every one overturns, a slice computing the flow as frictionless, but the size of what it closes changes by nearly thirty times, and not gradually: under ξ₀ 0.5 a curl less than a metre across falls from the top of the wave, which is what a spilling break is at its start, and by 1.0 the lip throws over a tube nearly 2 m tall and 3 m wide. Steeper still the tube stays about that size while the lip is thrown less far: the wave stands up later, nearer the shore, and pitches down more than out. At 0.4 m node spacing instead of 0.6 the tube on the 1 in 10 beach is the same (2.85 m²), and on the 1 in 20 beach it stays small (0.07 m²). Handed over at 8 m instead of 6 the two steepest stand up in the same place, within 2 m, and close tubes about a third larger.
+
+The vortex ratio (see the README's slice section: the long over the short axis of the tube's equivalent ellipse, lower is heavier) puts the three hollow tubes between 1.98 and 2.36, very high to high in Mead & Black's classes. It does not fall steadily with the slope, and it is not sharp: on the 1 in 4.8 beach, handing over at 6 m instead of 8 m gives 1.88 instead of 2.36, while the 1 in 10 and 1 in 6.6 beaches move by 0.03 to 0.08 with the hand-off or the node spacing. The two small curls, in brackets, are too small for the ratio to mean much: at 0.4 m spacing the 1 in 20 curl gives 2.58.
 
 So the rule holds here in the sense that matters for a barrel: a hollow tube needs ξ₀ near 1 or more. Every Pipeline line above has ξ₀ between 0.17 and 0.55, on averaged strips, and their tubes are the size this table gives there. Either the real reef is steeper where the wave stands up than a 50 m strip and a half wavelength average show, or the barrel comes from what a slice leaves out; this does not say which.
 

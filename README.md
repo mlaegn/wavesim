@@ -232,13 +232,15 @@ cargo run --release -p wavesim -- slice reef      # or gentle, steep
 
 This sends one wave, a solitary wave 2.4 m high in 8 m of water (a stand-in for one big wave of a set), onto a made-up seabed and follows its surface with the slice solver until the lip lands, writing frames to `out/slice-<seabed>/` (format in [docs/data-format.md](docs/data-format.md#slice-wavesim-slice-version-1)). The same wave goes onto each seabed, so the differences come from the bed alone:
 
-| Seabed | Slope parameter | Face vertical in | Crest then | Height / depth | Lip thrown | Tube, tall x wide | Computing |
-|---|---|---|---|---|---|---|---|
-| `gentle`: plane slope 1 in 22 | 0.13 | 2.00 m | 3.69 m | 1.85 | 12.3 m | 2.24 x 2.75 m | 27 min |
-| `steep`: plane slope 1 in 15, then a shelf 0.4 m deep | 0.19 | 1.18 m | 3.27 m | 2.77 | 10.7 m | 1.61 x 3.14 m | 17 min |
-| `reef`: 1 in 10 ramp onto a shelf 0.96 m deep | 0.28 | 0.96 m | 2.66 m | 2.77 | 9.1 m | 1.45 x 2.58 m | 8 min |
+| Seabed | Slope parameter | Face vertical in | Crest then | Height / depth | Lip thrown | Tube, tall x wide | Vortex ratio | Computing |
+|---|---|---|---|---|---|---|---|---|
+| `gentle`: plane slope 1 in 22 | 0.13 | 2.00 m | 3.69 m | 1.85 | 12.3 m | 2.24 x 2.75 m | 2.31 | 27 min |
+| `steep`: plane slope 1 in 15, then a shelf 0.4 m deep | 0.19 | 1.18 m | 3.27 m | 2.77 | 10.7 m | 1.61 x 3.14 m | 2.19 | 17 min |
+| `reef`: 1 in 10 ramp onto a shelf 0.96 m deep | 0.28 | 0.96 m | 2.66 m | 2.77 | 9.1 m | 1.45 x 2.58 m | 2.31 | 8 min |
 
 All three plunge, as Grilli et al.'s slope parameter says they should (plunging between 0.025 and 0.30). On the long gentle slope the wave grows for longer and breaks in deeper water, so its lip and tube are the biggest; on the steep beach and the reef it breaks sooner, onto water a third as deep as it is tall. A solitary wave would spill only on slopes gentler than about 1 in 150, far longer than this solver can afford. The height-to-depth ratios at breaking come within 2% of the empirical fit `0.841 exp(6.421 S0)` that later papers attribute to Grilli et al. (1997) for plane slopes (1.88 and 2.76); the original was not available to check it against, so it is reported, not tested.
+
+**The tube's shape.** Besides the box around the tube, a slice records its equivalent ellipse, the one with the tube's centroid and second moments of area, and the ratio of that ellipse's long axis to its short one: Mead & Black's (2001) vortex ratio, a field measure of how heavy a barrel is. As quoted from them (the paper itself was not checked), 1.6 to 1.9 is extreme breaking intensity, 1.91 to 2.2 very high, 2.21 to 2.5 high, 2.51 to 2.8 medium to high and 2.81 to 3.1 medium. The box understates a leaning tube's shape, and every tube here leans: its long axis falls towards the shore at 15 to 45°. `wavesim tube out/slice-*` measures it again from each slice's last frame, so older slices get it without running again. It means little for a curl under about half a square metre: those give 2.4 to 3.6, and change with the node spacing.
 
 The run is guarded like `wavesim run`: on the efficiency cores, it times its first five steps and refuses a run that would take longer than `--max-minutes` (30 by default: a slice uses one efficiency core, so it is slow but cool), and stops one that does, keeping what it has. It also stops a lip that is still in the air three times as long after it curled as a stone dropped from the crest takes to reach the seabed: every lip that landed did so within 2.3 times that, and the ones that went past it never landed but shortened their steps until they failed, one of them for 12 s of the wave's time (stopping it cut that run from 19.5 minutes to 9). `--finest` sets the closest node spacing (0.4 m by default): halving it makes a run about ten times longer.
 
