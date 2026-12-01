@@ -71,6 +71,18 @@ pub struct Landing {
     /// The tube's reach from back to front and from bottom to top, m.
     pub tube_width: f64,
     pub tube_height: f64,
+    /// The long and short axes, end to end in m, of the tube's equivalent ellipse (the one with
+    /// its centroid and second moments of area), and the long axis's angle above the horizontal in
+    /// degrees, positive rising towards +x. Absent from slices written before they were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tube_length: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tube_breadth: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tube_tilt: Option<f64>,
+    /// Mead & Black's (2001) vortex ratio, `tube_length / tube_breadth`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vortex_ratio: Option<f64>,
 }
 
 /// Writes a slice directory: `slice.json` and `frames.f32`.
