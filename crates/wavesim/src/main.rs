@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use wavesim::slice::{Case, SliceOptions, run_slice};
+use wavesim::slice::{Case, PoolBed, SliceOptions, run_slice};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
 
 /// The made-up seabeds a slice can break on.
@@ -14,6 +14,8 @@ enum SliceCase {
     Steep,
     /// A 1 in 10 ramp onto a reef shelf 0.12 of the offshore depth deep
     Reef,
+    /// A made-up wave pool: the ramps given by --ramp, then a flat reef shelf (--shelf)
+    Pool,
 }
 
 /// How the run is scheduled by the operating system.
@@ -148,7 +150,17 @@ enum Command {
         /// out/pipeline/handoff_y511.5.json, rather than a swell along the line alone
         #[arg(long)]
         handoff_file: Option<PathBuf>,
-        /// Output directory (default: out/slice-<case>, with -handoff-<depth> for a hand-off)
+        /// For the pool: a ramp as run:depth, e.g. 10:1.2 for a 1 in 10 slope rising to 1.2 m
+        /// deep; give it again for each further ramp, from offshore inwards
+        #[arg(long)]
+        ramp: Vec<String>,
+        /// For the pool: how long the flat shelf after the last ramp is, in metres (default:
+        /// six offshore depths)
+        #[arg(long)]
+        shelf: Option<f64>,
+        /// Output directory (default: out/slice-<case>, with -handoff-<depth> for a hand-off;
+        /// for the pool the case is named from its ramps, so give --out when changing the depth
+        /// or the wave on the same floor)
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -202,16 +214,28 @@ fn real_main() -> Result<(), Error> {
             line,
             period,
             handoff_file,
+            ramp,
+            shelf,
             out,
         } => {
-            lower_priority(priority);
+            if case != SliceCase::Pool && (!ramp.is_empty() || shelf.is_some()) {
+                return Err(Error::Setup(
+                    "--ramp and --shelf shape the pool: give the pool case with them".into(),
+                ));
+            }
             let case = match case {
                 SliceCase::Gentle => Case::Gentle,
                 SliceCase::Steep => Case::Steep,
                 SliceCase::Reef => Case::Reef,
+                SliceCase::Pool => {
+                    let bed = PoolBed::parse(&ramp, shelf)?;
+                    bed.check(depth)?;
+                    Case::Pool(bed)
+                }
             };
+            lower_priority(priority);
             let opts = SliceOptions {
-                case,
+                case: case.clone(),
                 depth,
                 height: height.unwrap_or(0.3 * depth),
                 finest: finest.unwrap_or(0.05 * depth),
