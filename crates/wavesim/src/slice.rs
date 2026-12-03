@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use waveio::{Curl, Landing, SliceWriter};
-use waveslice::{Solitary, Tank};
+use waveslice::{Solitary, Tank, Tube};
 
 use crate::{Error, human};
 
@@ -559,6 +559,10 @@ pub fn run_slice(opts: &SliceOptions) -> Result<SliceSummary, Error> {
                 tube_area: tube.area,
                 tube_width: tube.width,
                 tube_height: tube.height,
+                tube_length: Some(tube.length),
+                tube_breadth: Some(tube.breadth),
+                tube_tilt: Some(tube.tilt),
+                vortex_ratio: Some(tube.vortex_ratio()),
             });
             out.write_frame(tank.time, &tank.surface, &speeds(&tank))?;
             // A lip that lands against the wall at the shallow end was shaped by the wall.
@@ -632,6 +636,43 @@ pub fn run_slice(opts: &SliceOptions) -> Result<SliceSummary, Error> {
         frames,
         seconds: clock.elapsed().as_secs_f64(),
         estimate,
+    })
+}
+
+/// The tube a finished slice's lip closed, measured again from its last frame, which is the
+/// moment the lip landed: for slices written before the tube's ellipse was recorded. `None` if
+/// the lip never landed. The frames are single precision, so the box and area come back within a
+/// hair of the header's.
+pub fn landed_tube(slice: &waveio::Slice) -> Result<Option<Tube>, Error> {
+    let h = &slice.header;
+    if h.landing.is_none() {
+        return Ok(None);
+    }
+    let odd = |n: usize| n >= 3 && n % 2 == 1;
+    if h.frame_count == 0 || !odd(h.bed.len()) || !odd(h.nodes) || h.nodes < 5 {
+        return Err(Error::Setup(format!(
+            "slice {} has a landing but not the frames or bed a tank needs",
+            h.name
+        )));
+    }
+    let last = h.frame_count - 1;
+    let (xs, zs) = (slice.field(last, 0), slice.field(last, 1));
+    let mut surface: Vec<(f64, f64)> = xs
+        .iter()
+        .zip(zs)
+        .map(|(&x, &z)| (x as f64, z as f64))
+        .collect();
+    // The walls' positions survive single precision only approximately.
+    surface[0].0 = h.bed[0][0];
+    surface[h.nodes - 1].0 = h.bed[h.bed.len() - 1][0];
+    let g = h.wave.get("g").and_then(|v| v.as_f64()).unwrap_or(G);
+    let bed = h.bed.iter().map(|p| (p[0], p[1])).collect();
+    let tank = Tank::new(g, bed, 3, surface, vec![0.0; h.nodes]);
+    tank.tube().map(Some).ok_or_else(|| {
+        Error::Setup(format!(
+            "slice {} says its lip landed, but its last frame shows no landing",
+            h.name
+        ))
     })
 }
 
@@ -718,6 +759,62 @@ mod tests {
         let e = run_slice(&opts).unwrap_err().to_string();
         let _ = std::fs::remove_dir_all(&dir);
         e
+    }
+
+    #[test]
+    fn a_finished_slice_s_tube_is_measured_again_from_its_last_frame() {
+        let dir = std::env::temp_dir().join(format!("wavesim-landed-tube-{}", std::process::id()));
+        // Flat water with a tilted ellipse drawn into it, closing back onto the water ahead.
+        let mut surface: Vec<(f64, f64)> = (0..=20).map(|k| (0.1 * k as f64, 0.0)).collect();
+        let (p, q, tilt) = (0.6f64, 0.3f64, 30f64.to_radians());
+        let (cx, cz) = (2.0 + p * tilt.cos(), p * tilt.sin());
+        for k in 1..120 {
+            let t = std::f64::consts::PI + std::f64::consts::TAU * k as f64 / 120.0;
+            let (u, v) = (p * t.cos(), q * t.sin());
+            surface.push((
+                cx + u * tilt.cos() - v * tilt.sin(),
+                cz + u * tilt.sin() + v * tilt.cos(),
+            ));
+        }
+        surface.extend((0..=20).map(|k| (2.05 + 0.1 * k as f64, -0.005)));
+        if surface.len().is_multiple_of(2) {
+            surface.push((4.15, -0.005));
+        }
+        let end = surface[surface.len() - 1].0;
+        let bed = [(0.0, -1.0), (end / 2.0, -1.0), (end, -1.0)];
+        let speeds = vec![0.0; surface.len()];
+        let mut w = SliceWriter::create(&dir, &bed, surface.len(), serde_json::json!({})).unwrap();
+        w.write_frame(0.0, &surface, &speeds).unwrap();
+        let landing = Landing {
+            time: 0.0,
+            x: 2.0,
+            z: 0.0,
+            throw: 0.0,
+            tube_area: 0.0,
+            tube_width: 0.0,
+            tube_height: 0.0,
+            tube_length: None,
+            tube_breadth: None,
+            tube_tilt: None,
+            vortex_ratio: None,
+        };
+        w.finish("landed", None, Some(landing)).unwrap();
+        let slice = waveio::Slice::read(&dir).unwrap();
+        let t = landed_tube(&slice).unwrap().expect("the lip landed");
+        // The landing cuts the loop a little short of the drawn ellipse, near where it begins.
+        assert!((t.vortex_ratio() - 2.0).abs() < 0.1, "{t:?}");
+        assert!((t.tilt - 30.0).abs() < 6.0, "{t:?}");
+
+        // A slice whose lip never landed has no tube.
+        let mut w = SliceWriter::create(&dir, &bed, surface.len(), serde_json::json!({})).unwrap();
+        w.write_frame(0.0, &surface, &speeds).unwrap();
+        w.finish("wall", None, None).unwrap();
+        assert!(
+            landed_tube(&waveio::Slice::read(&dir).unwrap())
+                .unwrap()
+                .is_none()
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

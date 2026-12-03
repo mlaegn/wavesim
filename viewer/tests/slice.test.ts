@@ -58,6 +58,16 @@ describe("slice files", () => {
     expect(() => parseSliceHeader({ ...header, format: "wavesim-run" })).toThrow(/wavesim-slice/);
     expect(() => parseSliceHeader({ ...header, landing: { time: 1 } })).toThrow(/landing\.x/);
   });
+
+  it("keep the tube's ellipse and vortex ratio when written, and do without them in older slices", () => {
+    const { header } = sample();
+    const landing = header.landing as Record<string, unknown>;
+    expect(parseSliceHeader(header).landing?.vortex_ratio).toBeUndefined();
+    const ellipse = { tube_length: 0.45, tube_breadth: 0.28, tube_tilt: -12, vortex_ratio: 1.6 };
+    const read = parseSliceHeader({ ...header, landing: { ...landing, ...ellipse } }).landing;
+    expect(read).toMatchObject(ellipse);
+    expect(() => parseSliceHeader({ ...header, landing: { ...landing, vortex_ratio: "2" } })).toThrow(/vortex_ratio/);
+  });
 });
 
 describe("the speed colour", () => {

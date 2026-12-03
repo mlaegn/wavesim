@@ -152,6 +152,13 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Measure again the tube each finished slice's lip closed, from its last frame, with its
+    /// leaning ellipse and Mead & Black's vortex ratio (nothing is simulated or written)
+    Tube {
+        /// Slice directories, e.g. out/slice-steep
+        #[arg(required = true)]
+        slices: Vec<PathBuf>,
+    },
     /// Print what a bed file contains.
     Info {
         /// Bed file header
@@ -181,6 +188,7 @@ fn main() -> ExitCode {
 fn real_main() -> Result<(), Error> {
     match Cli::parse().command {
         Command::Info { bed } => info(&bed),
+        Command::Tube { slices } => tubes(&slices),
         Command::Breaks { run, stretch } => breaks(&run, stretch),
         Command::Slice {
             case,
@@ -501,6 +509,52 @@ fn slice(opts: &SliceOptions) -> Result<(), Error> {
              and {:.2} m wide, {:.2} m^2 of air",
             l.time, l.throw, l.tube_height, l.tube_width, l.tube_area
         );
+        if let (Some(length), Some(breadth), Some(tilt), Some(ratio)) =
+            (l.tube_length, l.tube_breadth, l.tube_tilt, l.vortex_ratio)
+        {
+            println!(
+                "as an ellipse it is {length:.2} m long and {breadth:.2} m across, its long axis \
+                 at {tilt:.0} deg: vortex ratio {ratio:.2} ({})",
+                intensity(ratio)
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Mead & Black's (2001) breaking intensity for a vortex ratio. Their classes stop at 3.1, and
+/// leave gaps of 0.01 between them, which go to the heavier class here.
+fn intensity(ratio: f64) -> &'static str {
+    match ratio {
+        r if r < 1.6 => "rounder than Mead & Black's extreme class",
+        r if r <= 1.9 => "extreme",
+        r if r <= 2.2 => "very high",
+        r if r <= 2.5 => "high",
+        r if r <= 2.8 => "medium to high",
+        r if r <= 3.1 => "medium",
+        _ => "longer than Mead & Black's medium class",
+    }
+}
+
+fn tubes(slices: &[PathBuf]) -> Result<(), Error> {
+    for dir in slices {
+        let s = waveio::Slice::read(dir)?;
+        let name = dir.display();
+        match wavesim::slice::landed_tube(&s)? {
+            None => println!("{name}: no tube (ended: {})", s.header.ended),
+            Some(t) => println!(
+                "{name}: {:.2} m tall x {:.2} m wide, {:.2} m^2 of air; ellipse {:.2} x {:.2} m \
+                 at {:.0} deg; vortex ratio {:.2} ({})",
+                t.height,
+                t.width,
+                t.area,
+                t.length,
+                t.breadth,
+                t.tilt,
+                t.vortex_ratio(),
+                intensity(t.vortex_ratio())
+            ),
+        }
     }
     Ok(())
 }

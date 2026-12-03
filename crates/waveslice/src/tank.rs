@@ -72,6 +72,70 @@ pub struct Tube {
     pub width: f64,
     /// Its reach from bottom to top, m.
     pub height: f64,
+    /// The long axis of the tube's equivalent ellipse, end to end, m: the ellipse with the
+    /// tube's centroid and second moments of area. Unlike `width` and `height`, which are the
+    /// sides of a box squared to the axes, it follows the tube when the tube leans.
+    pub length: f64,
+    /// The equivalent ellipse's short axis, end to end, m.
+    pub breadth: f64,
+    /// The long axis's angle above the horizontal in degrees, from -90 to 90: positive where it
+    /// rises towards +x, the way the wave travels.
+    pub tilt: f64,
+}
+
+impl Tube {
+    /// The air closed off by a loop of surface, `ring`, its last point joined back to its first.
+    /// The loop may run either way round.
+    pub fn of_loop(ring: &[(f64, f64)]) -> Tube {
+        // Moments of area by Green's theorem, each edge a triangle with the origin, taken from
+        // the first point so that large coordinates do not swamp small loops.
+        let o = ring[0];
+        let p: Vec<(f64, f64)> = ring.iter().map(|q| (q.0 - o.0, q.1 - o.1)).collect();
+        let (mut a, mut cx, mut cz, mut xx, mut zz, mut xz) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        for (&(x0, z0), &(x1, z1)) in p.iter().zip(p.iter().cycle().skip(1)) {
+            let c = x0 * z1 - x1 * z0;
+            a += c;
+            cx += (x0 + x1) * c;
+            cz += (z0 + z1) * c;
+            xx += (x0 * x0 + x0 * x1 + x1 * x1) * c;
+            zz += (z0 * z0 + z0 * z1 + z1 * z1) * c;
+            xz += (x0 * z1 + 2.0 * x0 * z0 + 2.0 * x1 * z1 + x1 * z0) * c;
+        }
+        // Signed area: the sign cancels in every ratio below, whichever way the loop runs.
+        a *= 0.5;
+        let (cx, cz) = (cx / (6.0 * a), cz / (6.0 * a));
+        // Second moments about the centroid, per unit area.
+        let sxx = xx / (12.0 * a) - cx * cx;
+        let szz = zz / (12.0 * a) - cz * cz;
+        let sxz = xz / (24.0 * a) - cx * cz;
+        // An ellipse with semi-axes p and q has p^2/4 and q^2/4 there along its axes.
+        let mean = 0.5 * (sxx + szz);
+        let spread = (0.25 * (sxx - szz).powi(2) + sxz * sxz).sqrt();
+        let axis = |m: f64| 4.0 * m.max(0.0).sqrt();
+        let span = |f: fn(&(f64, f64)) -> f64| {
+            let (lo, hi) = ring
+                .iter()
+                .map(f)
+                .fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v), h.max(v)));
+            hi - lo
+        };
+        Tube {
+            area: a.abs(),
+            width: span(|p| p.0),
+            height: span(|p| p.1),
+            length: axis(mean + spread),
+            breadth: axis(mean - spread),
+            tilt: 0.5 * (2.0 * sxz).atan2(sxx - szz).to_degrees(),
+        }
+    }
+
+    /// Mead & Black's (2001) vortex ratio, the tube's length over its width, here the equivalent
+    /// ellipse's long axis over its short one: the lower, the rounder and heavier the barrel. As
+    /// quoted from them (the paper itself not checked here), 1.6 to 1.9 is extreme breaking
+    /// intensity and 2.81 to 3.1 medium.
+    pub fn vortex_ratio(&self) -> f64 {
+        self.length / self.breadth
+    }
 }
 
 impl Energy {
@@ -397,26 +461,7 @@ impl Tank {
     pub fn tube(&self) -> Option<Tube> {
         let (i, j) = self.landing()?;
         let (lo, hi) = (i.min(j + 1), i.max(j));
-        let ring = &self.surface[lo..=hi];
-        let area = 0.5
-            * ring
-                .iter()
-                .zip(ring.iter().cycle().skip(1))
-                .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
-                .sum::<f64>()
-                .abs();
-        let span = |f: fn(&(f64, f64)) -> f64| {
-            let (lo, hi) = ring
-                .iter()
-                .map(f)
-                .fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v), h.max(v)));
-            hi - lo
-        };
-        Some(Tube {
-            area,
-            width: span(|p| p.0),
-            height: span(|p| p.1),
-        })
+        Some(Tube::of_loop(&self.surface[lo..=hi]))
     }
 
     /// Whether neighbouring segments of the surface cross: the nodes have folded over each other,
@@ -689,6 +734,61 @@ mod tests {
             (tube.width - 1.0).abs() < 0.05 && (tube.height - 1.0).abs() < 0.08,
             "{tube:?}"
         );
+        assert!(
+            (tube.vortex_ratio() - 1.0).abs() < 0.1,
+            "a round tube has a vortex ratio near 1: {tube:?}"
+        );
+    }
+
+    /// An ellipse with semi-axes `p` along and `q` across, its long axis at `tilt` degrees, centred
+    /// on `(cx, cz)`, as `n` points running anticlockwise.
+    fn ellipse(p: f64, q: f64, tilt: f64, (cx, cz): (f64, f64), n: usize) -> Vec<(f64, f64)> {
+        let (s, c) = tilt.to_radians().sin_cos();
+        (0..n)
+            .map(|k| {
+                let t = std::f64::consts::TAU * k as f64 / n as f64;
+                let (u, v) = (p * t.cos(), q * t.sin());
+                (cx + u * c - v * s, cz + u * s + v * c)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_leaning_elliptical_tube_gives_its_own_axes_tilt_and_vortex_ratio() {
+        // Mead & Black's measure on a tube like the one in the post: 0.729 by 0.357 m half-axes.
+        for tilt in [-34.0, 0.0, 34.0, 80.0] {
+            let ring = ellipse(0.729, 0.357, tilt, (2150.0, -1.2), 400);
+            let t = Tube::of_loop(&ring);
+            let area = std::f64::consts::PI * 0.729 * 0.357;
+            assert!((t.area / area - 1.0).abs() < 1e-3, "{tilt}: {t:?}");
+            assert!((t.length - 1.458).abs() < 2e-3, "{tilt}: {t:?}");
+            assert!((t.breadth - 0.714).abs() < 2e-3, "{tilt}: {t:?}");
+            assert!((t.tilt - tilt).abs() < 0.1, "{tilt}: {t:?}");
+            assert!(
+                (t.vortex_ratio() - 0.729 / 0.357).abs() < 0.01,
+                "{tilt}: {t:?}"
+            );
+            // The box squared to the axes says less about a leaning tube's shape.
+            if tilt == 34.0 {
+                assert!(t.width / t.height < 0.729 / 0.357 - 0.5, "{t:?}");
+            }
+            // Either way round the loop.
+            let back: Vec<_> = ring.iter().rev().copied().collect();
+            let r = Tube::of_loop(&back);
+            assert!((r.area - t.area).abs() < 1e-9 && (r.tilt - t.tilt).abs() < 1e-9);
+            assert!((r.vortex_ratio() - t.vortex_ratio()).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn a_tube_that_is_not_an_ellipse_keeps_its_area_and_second_moments() {
+        // A 2 by 1 rectangle has second moments 1/3 and 1/12 along its sides; the ellipse with
+        // those has axes 4 sqrt(1/3) and 4 sqrt(1/12) end to end.
+        let t = Tube::of_loop(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]);
+        assert!((t.area - 2.0).abs() < 1e-12, "{t:?}");
+        assert!((t.length - 4.0 / 3f64.sqrt()).abs() < 1e-12, "{t:?}");
+        assert!((t.breadth - 4.0 / 12f64.sqrt()).abs() < 1e-12, "{t:?}");
+        assert!(t.tilt.abs() < 1e-9 && (t.vortex_ratio() - 2.0).abs() < 1e-12);
     }
 
     #[test]
