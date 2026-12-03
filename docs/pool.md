@@ -66,9 +66,21 @@ crest's height above still water when the face stands vertical.
   from 2.31 to 2.09, from high to very high, near the post's 2.04, while the tube gets a little
   smaller (0.41 against 0.53 m²) and the lip is thrown less far. Putting the steep part only at
   the top (1 in 15, then 1 in 6) lands in between, 2.17, with the tall, wide tube of the gentler
-  floor. On the plane beaches the ratio moved by 0.03 to 0.08 with the hand-off or the node
-  spacing, but by 0.48 on the steepest one ([pipeline.md](pipeline.md)), so the 0.1 to 0.2
-  between these floors is a direction until a run at finer spacing confirms it.
+  floor. On the plane beaches the ratio moved by up to 0.48 with the hand-off or the node
+  spacing ([pipeline.md](pipeline.md)), so the two single-ramp floors were run again with
+  nodes 0.14 m apart instead of 0.2 m (13.9 and 24.7 minutes, one efficiency core, the 1 in 10
+  floor with `--max-minutes 45`):
+
+  | Floor | Nodes | Tube, tall × wide | Air | Vortex ratio |
+  |---|---|---|---|---|
+  | `6:0.48` | 0.2 m | 0.70 × 1.02 m | 0.41 m² | 2.09 |
+  | `6:0.48` | 0.14 m | 0.71 × 1.01 m | 0.41 m² | 2.09 |
+  | `10:0.48` | 0.2 m | 0.73 × 1.29 m | 0.53 m² | 2.31 |
+  | `10:0.48` | 0.14 m | 0.72 × 1.31 m | 0.54 m² | 2.38 |
+
+  The 1 in 6 floor does not move at all; the 1 in 10 moves by 0.07, away from it. So the
+  steeper ramp's rounder tube is real at this resolution: 2.09 against 2.38, very high against
+  high.
 - **Every tube leans the same way**, its long axis falling towards the shore at 25 to 32°, as in
   the post (34°).
 
