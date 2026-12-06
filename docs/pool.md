@@ -84,43 +84,43 @@ crest's height above still water when the face stands vertical.
 - **Every tube leans the same way**, its long axis falling towards the shore at 25 to 32°, as in
   the post (34°).
 
-## The 1 in 6 floor with air: Basilisk 2D
+## The two single-ramp floors with air: Basilisk 2D
 
 The slice is frictionless potential flow. Basilisk, which passed against it on V1
 ([v1-breaking-wave.md](v1-breaking-wave.md)), adds the air, viscosity and surface tension. It ran
-the 1 in 6 floor at V1's size and on V1's grid: water 8 m deep, a 2.4 m wave, a ramp of 1 in 6
-to 0.96 m (`6:0.48` under 4 m, twice the size), 0.063 m cells along the surface
-(`cases/v1-basilisk/pool.c`, 2026-12-06, 6.5 minutes on one core, the thermal state nominal
-throughout). The slice is the 0.14 m run above, scaled by Froude's rule to the same size:
+the 1 in 6 and 1 in 10 floors at V1's size and on V1's grid: water 8 m deep, a 2.4 m wave, a
+ramp to 0.96 m (`6:0.48` and `10:0.48` under 4 m, twice the size), 0.063 m cells along the
+surface (`cases/v1-basilisk/pool.c`, 2026-12-06, 6.5 and 10.5 minutes on one core, the thermal
+state nominal throughout). The slices are the 0.14 m runs above, scaled by Froude's rule to the
+same size:
 
-| | waveslice, scaled ×2 | Basilisk, 0.063 m | Difference |
-|---|---|---|---|
-| Face vertical | 10.56 s, 173.3 m | 10.68 s, 174.3 m | +0.12 s, +1.0 m |
-| Crest then | 2.46 m | 2.41 m | −2% |
-| Lip lands | 11.45 s | 11.43 s | −0.02 s |
-| Lip thrown | 8.2 m | 6.9 m | −16% |
-| Tube, tall × wide | 1.43 × 2.01 m | 1.26 × 1.84 m | −12%, −9% |
-| Air | 1.65 m² | 1.21 m² | −27% |
-| A/H² | 0.27 | 0.21 | |
-| Ellipse, long × short | 2.13 × 1.02 m | 1.86 × 0.85 m | |
-| Lean | −32° | −33° | |
-| **Vortex ratio** | **2.09, very high** | **2.19, very high** | +0.10 |
+| | 1 in 6: waveslice ×2 | 1 in 6: Basilisk | 1 in 10: waveslice ×2 | 1 in 10: Basilisk |
+|---|---|---|---|---|
+| Face vertical | 10.56 s, 173.3 m | 10.68 s, 174.3 m | 13.05 s, 195.8 m | 13.15 s, 196.7 m |
+| Crest then | 2.46 m | 2.41 m | 2.66 m | 2.65 m |
+| Lip lands | 11.45 s | 11.43 s | 13.97 s | 13.95 s |
+| Lip thrown | 8.2 m | 6.9 m | 9.1 m | 8.0 m |
+| Tube, tall × wide | 1.43 × 2.01 m | 1.26 × 1.84 m | 1.44 × 2.62 m | 1.32 × 2.33 m |
+| Air | 1.65 m² | 1.21 m² (−27%) | 2.16 m² | 1.67 m² (−23%) |
+| A/H² | 0.27 | 0.21 | 0.31 | 0.24 |
+| Ellipse, long × short | 2.13 × 1.02 m | 1.86 × 0.85 m | 2.60 × 1.09 m | 2.32 × 0.95 m |
+| Lean | −32° | −33° | −24° | −26° |
+| **Vortex ratio** | **2.09, very high** | **2.19, very high** | **2.38, high** | **2.45, high** |
 
-- **The shape holds.** With air, the tube is a little longer for its width, 2.19 against 2.09,
-  still "very high" in Mead & Black's classes, though only just (the class ends at 2.2). It
-  leans the same way to within a degree. The wave breaks at the same place and time, to a metre
-  and a tenth of a second.
-- **The tube is smaller, more so than on V1.** Basilisk's air pocket is 27% smaller than the
-  slice's (19% on V1's plane slope), its lip thrown 16% shorter: the same thinner, shorter lip
-  that V1 showed, and V1's test (tube within 20%) would not pass here. A/H² of 0.21 is at the
-  bottom of the 0.20 to 0.42 measured at the Surf Ranch, where the slice's 0.27 sat inside.
-- **Basilisk's tube is a little longer both times.** On V1's plane slope too: 2.25 against the
-  slice's 2.19, measured the same way. So the air adds 0.06 to 0.10 to the slice's ratio,
-  on two waves.
-- **One pool floor only.** Whether the 1 in 10 floor's longer tube (2.38 in the slice) stays
-  longer than the 1 in 6's with air is not run.
+- **The steeper ramp's rounder tube holds with air.** 2.19 against 2.45 in Basilisk, 2.09
+  against 2.38 in the slice: a gap of 0.26 against 0.29, each floor in the same Mead & Black
+  class in both models, the 1 in 6 only just (the "very high" class ends at 2.2). The tubes lean
+  the same way to within 2°, and the waves break at the same place and time, to a metre and a
+  tenth of a second.
+- **Air makes the tube a little longer for its width.** By 0.10 on the 1 in 6 floor, 0.07 on the
+  1 in 10 and 0.06 on V1's plane slope (2.25 against the slice's 2.19, measured the same way).
+- **Air makes the tube smaller.** 27% and 23% less air than in the slice (19% on V1), the lip
+  thrown 12 to 16% shorter: the thinner, shorter lip V1 showed. V1's test (tube within 20%) would
+  not pass on either floor. A/H² of 0.21 and 0.24 sits in the lower part of the 0.20 to 0.42
+  measured at the Surf Ranch, where the slice's 0.27 and 0.31 sat in the middle.
 
-Output in `out/basilisk-pool-6to0.96-L12/` (`measure.json`, `compare.png`).
+Output in `out/basilisk-pool-6to0.96-L12/` and `out/basilisk-pool-10to0.96-L12/`
+(`measure.json`, `compare.png`).
 
 ## What it leaves out
 
@@ -131,14 +131,12 @@ Output in `out/basilisk-pool-6to0.96-L12/` (`measure.json`, `compare.png`).
   the depth lines lie at an angle to the crest. The 3D test in [3d-box.md](3d-box.md) (20° on a
   1 in 15 slope) found the peel makes the tube about 9% smaller, on one case.
 - **Life after landing and wind.** The slice is frictionless potential flow and stops when the
-  lip lands. Basilisk adds the air (above, for one floor) and can go past landing; neither has
+  lip lands. Basilisk adds the air (above, for two floors) and can go past landing; neither has
   wind here.
 
 ## Next steps
 
-1. The 1 in 10 floor in Basilisk 2D too (`run.sh 12 2700 --pool 9.5 13 10:0.96`, about
-   7 minutes), to see whether the steeper ramp's rounder tube holds with air.
-2. The 1 in 6 floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`:
+1. The 1 in 6 floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`:
    coarse cells (0.25 m) take a few hours on one core, which is within the laptop's rules.
    Finer 3D (0.126 m, about 40 core-hours) is a rented machine's job, or the laptop's
    efficiency cores overnight only if Max allows more than one core.
@@ -149,6 +147,7 @@ Output in `out/basilisk-pool-6to0.96-L12/` (`measure.json`, `compare.png`).
 cargo run --release -p wavesim -- slice pool --depth 4 --height 1.2 --ramp 6:0.48 \
     --finest 0.14 --out out/pool/r6-0.48-f0.14
 cases/v1-basilisk/run.sh 12 2700 --pool 9.5 13 6:0.96     # Basilisk 2D (Docker, one core)
+cases/v1-basilisk/run.sh 12 2700 --pool 11.5 15.5 10:0.96 # the 1 in 10 floor breaks later
 cd cases/v1-steep && uv run -q --python 3.12 --with numpy --with matplotlib --with contourpy \
     python measure.py ../../out/basilisk-pool-6to0.96-L12 \
     --slice ../../out/pool/r6-0.48-f0.14 --slice-scale 2
