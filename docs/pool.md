@@ -84,6 +84,44 @@ crest's height above still water when the face stands vertical.
 - **Every tube leans the same way**, its long axis falling towards the shore at 25 to 32°, as in
   the post (34°).
 
+## The two single-ramp floors with air: Basilisk 2D
+
+The slice is frictionless potential flow. Basilisk, which passed against it on V1
+([v1-breaking-wave.md](v1-breaking-wave.md)), adds the air, viscosity and surface tension. It ran
+the 1 in 6 and 1 in 10 floors at V1's size and on V1's grid: water 8 m deep, a 2.4 m wave, a
+ramp to 0.96 m (`6:0.48` and `10:0.48` under 4 m, twice the size), 0.063 m cells along the
+surface (`cases/v1-basilisk/pool.c`, 2026-12-06, 6.5 and 10.5 minutes on one core, the thermal
+state nominal throughout). The slices are the 0.14 m runs above, scaled by Froude's rule to the
+same size:
+
+| | 1 in 6: waveslice ×2 | 1 in 6: Basilisk | 1 in 10: waveslice ×2 | 1 in 10: Basilisk |
+|---|---|---|---|---|
+| Face vertical | 10.56 s, 173.3 m | 10.68 s, 174.3 m | 13.05 s, 195.8 m | 13.15 s, 196.7 m |
+| Crest then | 2.46 m | 2.41 m | 2.66 m | 2.65 m |
+| Lip lands | 11.45 s | 11.43 s | 13.97 s | 13.95 s |
+| Lip thrown | 8.2 m | 6.9 m | 9.1 m | 8.0 m |
+| Tube, tall × wide | 1.43 × 2.01 m | 1.26 × 1.84 m | 1.44 × 2.62 m | 1.32 × 2.33 m |
+| Air | 1.65 m² | 1.21 m² (−27%) | 2.16 m² | 1.67 m² (−23%) |
+| A/H² | 0.27 | 0.21 | 0.31 | 0.24 |
+| Ellipse, long × short | 2.13 × 1.02 m | 1.86 × 0.85 m | 2.60 × 1.09 m | 2.32 × 0.95 m |
+| Lean | −32° | −33° | −24° | −26° |
+| **Vortex ratio** | **2.09, very high** | **2.19, very high** | **2.38, high** | **2.45, high** |
+
+- **The steeper ramp's rounder tube holds with air.** 2.19 against 2.45 in Basilisk, 2.09
+  against 2.38 in the slice: a gap of 0.26 against 0.29, each floor in the same Mead & Black
+  class in both models, the 1 in 6 only just (the "very high" class ends at 2.2). The tubes lean
+  the same way to within 2°, and the waves break at the same place and time, to a metre and a
+  tenth of a second.
+- **Air makes the tube a little longer for its width.** By 0.10 on the 1 in 6 floor, 0.07 on the
+  1 in 10 and 0.06 on V1's plane slope (2.25 against the slice's 2.19, measured the same way).
+- **Air makes the tube smaller.** 27% and 23% less air than in the slice (19% on V1), the lip
+  thrown 12 to 16% shorter: the thinner, shorter lip V1 showed. V1's test (tube within 20%) would
+  not pass on either floor. A/H² of 0.21 and 0.24 sits in the lower part of the 0.20 to 0.42
+  measured at the Surf Ranch, where the slice's 0.27 and 0.31 sat in the middle.
+
+Output in `out/basilisk-pool-6to0.96-L12/` and `out/basilisk-pool-10to0.96-L12/`
+(`measure.json`, `compare.png`).
+
 ## What it leaves out
 
 - **The wave-maker.** A pool sends one wave from a moving foil or pressure source. The slice
@@ -92,18 +130,28 @@ crest's height above still water when the face stands vertical.
 - **The peel.** A slice is one line across the floor. A pool's wave peels along the reef because
   the depth lines lie at an angle to the crest. The 3D test in [3d-box.md](3d-box.md) (20° on a
   1 in 15 slope) found the peel makes the tube about 9% smaller, on one case.
-- **Life after landing, air and wind.** The slice is frictionless potential flow and stops when
-  the lip lands. Basilisk, already validated on this wave in [v1-breaking-wave.md](v1-breaking-wave.md),
-  adds air and goes past landing.
+- **Life after landing and wind.** The slice is frictionless potential flow and stops when the
+  lip lands. Basilisk adds the air (above, for two floors) and can go past landing; neither has
+  wind here.
 
 ## Next steps
 
-1. A floor a slice says makes the target tube, run in Basilisk 2D (about 20 minutes on one core
-   at 0.063 m cells, the resolution V1 passed at).
-2. The same floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`:
+1. The 1 in 6 floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`:
    coarse cells (0.25 m) take a few hours on one core, which is within the laptop's rules.
    Finer 3D (0.126 m, about 40 core-hours) is a rented machine's job, or the laptop's
    efficiency cores overnight only if Max allows more than one core.
+
+## Reproducing it
+
+```bash
+cargo run --release -p wavesim -- slice pool --depth 4 --height 1.2 --ramp 6:0.48 \
+    --finest 0.14 --out out/pool/r6-0.48-f0.14
+cases/v1-basilisk/run.sh 12 2700 --pool 9.5 13 6:0.96     # Basilisk 2D (Docker, one core)
+cases/v1-basilisk/run.sh 12 2700 --pool 11.5 15.5 10:0.96 # the 1 in 10 floor breaks later
+cd cases/v1-steep && uv run -q --python 3.12 --with numpy --with matplotlib --with contourpy \
+    python measure.py ../../out/basilisk-pool-6to0.96-L12 \
+    --slice ../../out/pool/r6-0.48-f0.14 --slice-scale 2
+```
 
 ## References
 

@@ -18,6 +18,14 @@ up to 0.03 m², and the finer the cells the more of both it resolves.
 
     measure.py out/foam-v1-steep-0.4 [--slice out/slice-steep]
     measure.py out/basilisk-v1-L12          # a Basilisk run of cases/v1-basilisk/
+    measure.py out/basilisk-pool-6to0.96-L12 --slice out/pool/r6-0.48-f0.14 --slice-scale 2
+
+`--slice-scale` compares with a slice run at a different size: its lengths are multiplied by
+the scale, its times by the scale's square root and its areas by its square (Froude's rule,
+exact for the slice, which has gravity and nothing else).
+
+The tube is also fitted with the ellipse of the same area and second moments, as `wavesim
+slice` does (`Tube::of_loop`), for its long and short axes, its lean and the vortex ratio.
 
 A Basilisk run writes f on a uniform grid over the break (its `case.json` says where), with the
 bed counted as water, and is contoured the same way.
@@ -128,6 +136,23 @@ def polygon_area(p):
     return 0.5 * abs(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1)))
 
 
+def ellipse(p):
+    """The ellipse with the loop's area and second moments of area: long and short axes (m) and
+    the long axis's lean from the horizontal (degrees), as `Tube::of_loop` in waveslice."""
+    q = p - p[0]
+    x0, z0 = q[:, 0], q[:, 1]
+    x1, z1 = np.roll(x0, -1), np.roll(z0, -1)
+    c = x0 * z1 - x1 * z0
+    a = 0.5 * c.sum()
+    cx, cz = ((x0 + x1) * c).sum() / (6 * a), ((z0 + z1) * c).sum() / (6 * a)
+    sxx = ((x0 * x0 + x0 * x1 + x1 * x1) * c).sum() / (12 * a) - cx * cx
+    szz = ((z0 * z0 + z0 * z1 + z1 * z1) * c).sum() / (12 * a) - cz * cz
+    sxz = ((x0 * z1 + 2 * x0 * z0 + 2 * x1 * z1 + x1 * z0) * c).sum() / (24 * a) - cx * cz
+    mean, spread = 0.5 * (sxx + szz), np.hypot(0.5 * (sxx - szz), sxz)
+    return (4 * np.sqrt(max(mean + spread, 0)), 4 * np.sqrt(max(mean - spread, 0)),
+            float(np.degrees(0.5 * np.arctan2(2 * sxz, sxx - szz))))
+
+
 def closed(p, tol):
     return np.hypot(*(p[0] - p[-1])) < tol
 
@@ -197,6 +222,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("case", type=Path)
     p.add_argument("--slice", type=Path, default=Path("out/slice-steep"))
+    p.add_argument("--slice-scale", type=float, default=1.0,
+                   help="the slice's size against this run's (Froude scaling)")
     a = p.parse_args()
     grid = load_grid(a.case)
     curl = landing = None
@@ -223,14 +250,29 @@ def main():
                        if q[:, 0].max() > curl["x"] - 2 * grid.dx and q[:, 0].min() < curl["x"] + 30]
             if pockets:
                 q = max(pockets, key=polygon_area)
+                length, breadth, tilt = ellipse(q)
                 landing = {"time": t, "x": float(q[:, 0].max()), "throw": float(q[:, 0].max() - curl["x"]),
                            "tube_area": polygon_area(q), "tube_width": float(np.ptp(q[:, 0])),
-                           "tube_height": float(np.ptp(q[:, 1]))}
+                           "tube_height": float(np.ptp(q[:, 1])), "tube_length": length,
+                           "tube_breadth": breadth, "tube_tilt": tilt,
+                           "vortex_ratio": length / breadth}
                 kept["landing"] = (t, surface, [q])
                 break
     s, times, sf = read_slice(a.slice)
+    k = a.slice_scale
+    if k != 1.0:
+        times = times * np.sqrt(k)
+        sf = sf.copy()
+        sf[:, :2] *= k
+        lengths = {"x", "crest", "depth", "throw", "z", "tube_width", "tube_height",
+                   "tube_length", "tube_breadth"}
+        for part in ("curl", "landing"):
+            s[part] = {n: v * (np.sqrt(k) if n == "time" else k * k if n == "tube_area"
+                               else k if n in lengths else 1.0)
+                       for n, v in s[part].items()}
     result = {"case": str(a.case), "dx": grid.dx, "cells": int(grid.x.size), "curl": curl,
-              "landing": landing, "slice": {"curl": s["curl"], "landing": s["landing"]}}
+              "landing": landing, "slice": {"curl": s["curl"], "landing": s["landing"],
+                                            "scale": k}}
     (a.case / "measure.json").write_text(json.dumps(result, indent=1))
 
     rows = [
@@ -244,8 +286,16 @@ def main():
         ("tube width (m)", landing and landing["tube_width"], s["landing"]["tube_width"]),
         ("tube area (m²)", landing and landing["tube_area"], s["landing"]["tube_area"]),
     ]
+    if "vortex_ratio" in s["landing"]:
+        rows += [
+            ("ellipse long axis (m)", landing and landing["tube_length"], s["landing"]["tube_length"]),
+            ("ellipse short axis (m)", landing and landing["tube_breadth"], s["landing"]["tube_breadth"]),
+            ("lean (°)", landing and landing["tube_tilt"], s["landing"]["tube_tilt"]),
+            ("vortex ratio", landing and landing["vortex_ratio"], s["landing"]["vortex_ratio"]),
+        ]
+    code = "Basilisk" if grid.meta.get("code") == "basilisk" else "OpenFOAM"
     print(f"{a.case.name}: {grid.x.size} cells, {grid.dx:.3g} m")
-    print(f"{'':32} {'OpenFOAM':>10} {'waveslice':>10} {'diff':>8}")
+    print(f"{'':32} {code:>10} {'waveslice':>10} {'diff':>8}")
     for name, f, w in rows:
         fs = f"{f:10.2f}" if f is not None else f"{'—':>10}"
         d = f"{100 * (f - w) / w:+7.1f}%" if f is not None and w else ""
@@ -260,10 +310,11 @@ def main():
         ax.plot(sf[k, 0], sf[k, 1], color="C1", lw=1.5, label=f"waveslice {times[k]:.2f} s")
         if key in kept:
             t, surf, pockets = kept[key]
-            ax.plot(surf[:, 0], surf[:, 1], color="C0", lw=1, label=f"OpenFOAM {t:.2f} s")
+            ax.plot(surf[:, 0], surf[:, 1], color="C0", lw=1, label=f"{code} {t:.2f} s")
             for q in pockets:
                 ax.fill(q[:, 0], q[:, 1], color="C0", alpha=0.3)
-        ax.set_xlim(195, 245)
+        x_face = s["curl"]["x"]
+        ax.set_xlim(x_face - 27, x_face + 23)
         ax.set_ylim(-2, 5)
         ax.set_aspect("equal")
         ax.set_title({"curl": "face vertical", "landing": "lip lands"}[key])
