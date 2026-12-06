@@ -8,12 +8,16 @@
 #                                               # run's state at level 10 (one more, same cells)
 #   cases/v1-basilisk/run.sh 10 18000 --peel 20 full   # turned along the whole slope, whole
 #                                                      # tank from t = 0 (0.252 m cells)
+#   cases/v1-basilisk/run.sh 12 3600 --pool 9.5 13 6:0.96   # pool.c: frames from 9.5 s, to
+#                                                           # 13 s, a ramp of 1 in 6 to 0.96 m
 #
 # Basilisk must be built in out/basilisk/basilisk/src (see v1.c). The case is compiled and run
 # in Docker on one core, in out/basilisk-v1-L<level>/ (out/basilisk-v1-3d-L<level>/ for --3d,
 # which needs the 2D run at that level first; out/basilisk-v1-peel<angle>-L<level>/ for --peel,
 # which needs the 2D run at level + 1; out/basilisk-v1-peel<angle>-full-L<level>/ for --peel
-# <angle> full, which needs nothing). Every 30 s a watchdog reads macOS's
+# <angle> full, which needs nothing; out/basilisk-pool-<ramps>-L<level>/ for --pool, e.g.
+# basilisk-pool-6to0.96-L12). In a worktree, out/ is the main checkout's: the Basilisk build is
+# there, and the results outlive the worktree. Every 30 s a watchdog reads macOS's
 # thermal state and stops the run at anything above nominal, or once the limit has passed;
 # caffeinate keeps the Mac awake only while this script runs. Exit status: 0 finished,
 # 2 stopped by heat, 3 by time, 4 the case failed (its exit code is in <case>/exit).
@@ -25,9 +29,16 @@ dims=${3:-}
 angle=${4:-}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-src=v1 tag="" args=$level state_file=""
-if [ "$dims" = --3d ]; then
-    src=v1-3d tag=-3d state_file="$root/out/basilisk-v1-L$level/state-14.500.bin"
+out="$(cd "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)/out"
+src=v1 tag="" args=$level state_file="" prefix=basilisk-v1
+if [ "$dims" = --pool ]; then
+    shift 3
+    [ $# -ge 3 ] || { echo "--pool FRAMES_FROM END_TIME run:depth [run:depth ...]" >&2; exit 1; }
+    src=pool prefix=basilisk-pool args="$level $*"
+    shift 2
+    tag=$(printf -- '-%s' "$@" | sed 's/:/to/g')
+elif [ "$dims" = --3d ]; then
+    src=v1-3d tag=-3d state_file="$out/basilisk-v1-L$level/state-14.500.bin"
 elif [ "$dims" = --peel ]; then
     angle=${angle:?angle in degrees}
     src=v1-peel
@@ -35,13 +46,13 @@ elif [ "$dims" = --peel ]; then
         tag=-peel$angle-full args="$level $angle full"
     else
         tag=-peel$angle args="$level $angle"
-        state_file="$root/out/basilisk-v1-L$((level + 1))/state-12.000.bin"
+        state_file="$out/basilisk-v1-L$((level + 1))/state-12.000.bin"
     fi
 fi
-case_dir="$root/out/basilisk-v1$tag-L$level"
+case_dir="$out/$prefix$tag-L$level"
 image=opencfd/openfoam-default:2512
-name="basilisk-v1$tag-L$level"
-thermal="$root/out/foam-tools/thermal"
+name="$prefix$tag-L$level"
+thermal="$out/foam-tools/thermal"
 
 caffeinate -is -w $$ &
 
@@ -71,7 +82,7 @@ if [ -n "$state_file" ]; then
 fi
 # Basilisk's qcc finds its headers where it was built, so the build is mounted at that path.
 docker run -d --rm --name "$name" --cpus 1 -m 4g \
-    -v "$root/out/basilisk:/bas:ro" -v "$case_dir:/case" "$image" \
+    -v "$out/basilisk:/bas:ro" -v "$case_dir:/case" "$image" \
     bash -c "export BASILISK=/bas/basilisk/src PATH=/bas/basilisk/src:\$PATH; cd /case &&
              qcc -O2 -Wall -disable-dimensions $src.c -o $src -lm > log.build 2>&1 &&
              { ./$src $args > log.out 2> log.err; echo \$? > exit; }" >/dev/null
