@@ -25,9 +25,8 @@ about 200 core-hours. Two things cut that, both given by `coarse:LEVEL:UNTIL:X0:
 `pool.c` takes the same argument, so that this way of saving cells can be checked in 2D against
 the run refined everywhere from the start.
 
-At UNTIL the whole state is saved to `coarse.dump`. If the case folder holds a file `restart`
-(`run.sh` puts `coarse.dump` there when asked), the run starts from it instead of t = 0, so a
-long fine phase can be stopped and run again without the coarse phase.
+There is no restart: Basilisk's `restore()` rebuilds the tree without the mask that makes the
+strip, and crashes reading a dump of a masked tree (tried 2026-12-09). A run goes in one piece.
 
     pool-peel LEVEL ANGLE FRAMES_FROM END_TIME coarse:LEVEL:UNTIL:X0:X1 run:depth [...]
     pool-peel 12 20 10 12.4 coarse:10:10:165:195 6:0.96   # the 1 in 6 floor, depth lines at 20°
@@ -69,7 +68,6 @@ double ANGLE = 20.; // degrees
 double END_TIME = 12.4, FRAMES_FROM = 10.;
 double COARSE_UNTIL = 0.;
 double uemax = 0.05;
-int restarted = 0;
 time_t wall0;
 const double SECTIONS[] = {1., WIDTH/2., WIDTH - 1.};
 
@@ -180,7 +178,8 @@ int main (int argc, char * argv[])
   mu1 = 1e-3, mu2 = 1.48e-5;
   f.sigma = 0.07;
   G.y = - G_;
-  N = 8;
+  N = 16; // cells 16.125 m at the start, so that the mask below finds an edge at WIDTH: with
+	  // N = 8 they are 32.25 m, the first one's centre is at 16.125 m, and nothing is masked
   CFL = 0.5;
   DT = 0.01;
   wall0 = time (NULL);
@@ -251,22 +250,17 @@ long peak_mb ()
 event init (i = 0)
 {
   mask (z > WIDTH ? front : none);
-  if ((restarted = restore (file = "restart")))
-    fprintf (stderr, "init: restarted at t %g, %ld cells, %lds\n", t, grid->tn,
-	     (long) (time (NULL) - wall0));
-  else {
-    refine (level < MINLEVEL && y - Delta/2. < FILL);
-    astats s;
-    int pass = 0;
-    do { // it can end up flipping a few cells back and forth, hence the cap
-      set_fields();
-      s = adapt_wavelet ({cs, f, u.x, u.y, u.z}, (double[]){0.01, 0.01, uemax, uemax, uemax},
-			 level_now(), MINLEVEL);
-      fprintf (stderr, "init: %d refined, %d coarsened, %ld cells, %lds\n",
-	       s.nf, s.nc, grid->tn, (long) (time (NULL) - wall0));
-    } while (s.nf > 100 && ++pass < 30);
+  refine (level < MINLEVEL && y - Delta/2. < FILL);
+  astats s;
+  int pass = 0;
+  do { // it can end up flipping a few cells back and forth, hence the cap
     set_fields();
-  }
+    s = adapt_wavelet ({cs, f, u.x, u.y, u.z}, (double[]){0.01, 0.01, uemax, uemax, uemax},
+		       level_now(), MINLEVEL);
+    fprintf (stderr, "init: %d refined, %d coarsened, %ld cells, %lds\n",
+	     s.nf, s.nc, grid->tn, (long) (time (NULL) - wall0));
+  } while (s.nf > 100 && ++pass < 30);
+  set_fields();
   long by_level[20] = {0};
   foreach (serial)
     by_level[level]++;
@@ -309,16 +303,6 @@ event nancheck (i++)
       shown++;
     }
   exit (5);
-}
-
-/** The whole state at the switch, for a restart of the fine phase alone. */
-event save (t = COARSE_UNTIL)
-{
-  if (BOX_COARSE && t > 0. && !restarted) {
-    dump (file = "coarse.dump");
-    fprintf (stderr, "save: coarse.dump at t %g, %ld cells, %lds\n", t, grid->tn,
-	     (long) (time (NULL) - wall0));
-  }
 }
 
 event adapt (i++)
