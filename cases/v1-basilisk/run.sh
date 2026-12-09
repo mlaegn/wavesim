@@ -14,8 +14,6 @@
 #                       # the same, 0.252 m cells until 10 s and outside x 165-195 m after
 #   cases/v1-basilisk/run.sh 12 36000 --pool-peel 20 10 12.4 coarse:10:10:165:195 6:0.96
 #                       # pool-peel.c: that floor in 3D, depth lines at 20°, the same coarse cells
-#   RESTART=1 cases/v1-basilisk/run.sh ...   # the same command: keep the case folder and start
-#                                            # from its coarse.dump (pool-peel.c only)
 #
 # Basilisk must be built in out/basilisk/basilisk/src (see v1.c). The case is compiled and run
 # in Docker on one core, in out/basilisk-v1-L<level>/ (out/basilisk-v1-3d-L<level>/ for --3d,
@@ -89,22 +87,18 @@ if running; then
     exit 1
 fi
 
-if [ "${RESTART:-}" = 1 ]; then
-    [ "$src" = pool-peel ] && [ -f "$case_dir/coarse.dump" ] || {
-        echo "RESTART=1 needs a pool-peel case with coarse.dump in $case_dir" >&2; exit 1; }
-    cp "$case_dir/coarse.dump" "$case_dir/restart"
-    rm -f "$case_dir/exit"
-    echo "restarting from $case_dir/coarse.dump" >> "$case_dir/watchdog.log"
-else
-    rm -rf "$case_dir"
-    mkdir -p "$case_dir"
-fi
+rm -rf "$case_dir"
+mkdir -p "$case_dir"
 cp "$here/$src.c" "$here"/*.h "$case_dir/"
 if [ -n "$state_file" ]; then
     cp "$state_file" "$case_dir/state.bin"
 fi
 # Basilisk's qcc finds its headers where it was built, so the build is mounted at that path.
-docker run -d --rm --name "$name" --cpus 1 -m 4g \
+# Memory: 4 GB, but 10 GB for pool-peel.c, whose fine phase may hold 3 million cells or more at
+# about 2 kB each (OrbStack's VM has 16 GB, the Mac 32). Still one core.
+mem=4g
+[ "$src" = pool-peel ] && mem=10g
+docker run -d --rm --name "$name" --cpus 1 -m $mem \
     -v "$out/basilisk:/bas:ro" -v "$case_dir:/case" "$image" \
     bash -c "export BASILISK=/bas/basilisk/src PATH=/bas/basilisk/src:\$PATH; cd /case &&
              qcc -O2 -Wall -disable-dimensions $src.c -o $src -lm > log.build 2>&1 &&
