@@ -26,6 +26,9 @@ exact for the slice, which has gravity and nothing else).
 
 The tube is also fitted with the ellipse of the same area and second moments, as `wavesim
 slice` does (`Tube::of_loop`), for its long and short axes, its lean and the vortex ratio.
+The same is done for every frame in the 0.3 s after landing (`after_landing`): in 2D the air
+stays trapped and the pocket turns and rounds off, so the ratio depends on the moment it is
+taken.
 
 A Basilisk run writes f on a uniform grid over the break (its `case.json` says where), with the
 bed counted as water, and is contoured the same way.
@@ -160,6 +163,7 @@ def closed(p, tol):
 FOLD = 0.1  # m, the least fold-back that counts as an overhang
 LASTING = 0.1  # s, for how long it must last
 POCKET = 0.1  # m², the least pocket of air that counts as a tube
+AFTER = 0.3  # s, how long after landing the tube is followed
 
 
 def air_pockets(lines, grid, a):
@@ -240,24 +244,28 @@ def main():
                     "depth": grid.still_depth(at[0]), "overhang": float(back)}
             kept["curl"] = (t, surface, [])
             break
+    after = []
     for t, path in all_frames if curl else []:
         if t < curl["time"]:
             continue
+        if landing and t > landing["time"] + AFTER + 1e-9:
+            break
         lines, alpha = grid.surfaces(grid.read(path))
-        surface = main_surface(lines)
+        pockets = [q for q in air_pockets(lines, grid, alpha)
+                   if q[:, 0].max() > curl["x"] - 2 * grid.dx and q[:, 0].min() < curl["x"] + 30]
+        if not pockets:
+            continue
+        q = max(pockets, key=polygon_area)
+        length, breadth, tilt = ellipse(q)
         if landing is None:
-            pockets = [q for q in air_pockets(lines, grid, alpha)
-                       if q[:, 0].max() > curl["x"] - 2 * grid.dx and q[:, 0].min() < curl["x"] + 30]
-            if pockets:
-                q = max(pockets, key=polygon_area)
-                length, breadth, tilt = ellipse(q)
-                landing = {"time": t, "x": float(q[:, 0].max()), "throw": float(q[:, 0].max() - curl["x"]),
-                           "tube_area": polygon_area(q), "tube_width": float(np.ptp(q[:, 0])),
-                           "tube_height": float(np.ptp(q[:, 1])), "tube_length": length,
-                           "tube_breadth": breadth, "tube_tilt": tilt,
-                           "vortex_ratio": length / breadth}
-                kept["landing"] = (t, surface, [q])
-                break
+            landing = {"time": t, "x": float(q[:, 0].max()), "throw": float(q[:, 0].max() - curl["x"]),
+                       "tube_area": polygon_area(q), "tube_width": float(np.ptp(q[:, 0])),
+                       "tube_height": float(np.ptp(q[:, 1])), "tube_length": length,
+                       "tube_breadth": breadth, "tube_tilt": tilt,
+                       "vortex_ratio": length / breadth}
+            kept["landing"] = (t, main_surface(lines), [q])
+        after.append({"after": t - landing["time"], "tube_area": polygon_area(q), "tube_length": length,
+                      "tube_breadth": breadth, "tube_tilt": tilt, "vortex_ratio": length / breadth})
     s, times, sf = read_slice(a.slice)
     k = a.slice_scale
     if k != 1.0:
@@ -271,8 +279,8 @@ def main():
                                else k if n in lengths else 1.0)
                        for n, v in s[part].items()}
     result = {"case": str(a.case), "dx": grid.dx, "cells": int(grid.x.size), "curl": curl,
-              "landing": landing, "slice": {"curl": s["curl"], "landing": s["landing"],
-                                            "scale": k}}
+              "landing": landing, "after_landing": after,
+              "slice": {"curl": s["curl"], "landing": s["landing"], "scale": k}}
     (a.case / "measure.json").write_text(json.dumps(result, indent=1))
 
     rows = [
@@ -300,6 +308,11 @@ def main():
         fs = f"{f:10.2f}" if f is not None else f"{'—':>10}"
         d = f"{100 * (f - w) / w:+7.1f}%" if f is not None and w else ""
         print(f"{name:32} {fs} {w:10.2f} {d}")
+    if after:
+        print(f"\n{code} tube after landing:    area (m²)  long × short (m)  lean (°)  vortex ratio")
+        for e in after:
+            print(f"  +{e['after']:.3f} s {e['tube_area']:22.2f}  {e['tube_length']:7.2f} × {e['tube_breadth']:.2f}"
+                  f"  {e['tube_tilt']:8.0f}  {e['vortex_ratio']:12.2f}")
 
     fig, axes = plt.subplots(2, 1, figsize=(11, 7), sharex=True)
     bed = np.array(grid.meta["profile"])
