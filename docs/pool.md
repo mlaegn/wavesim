@@ -149,6 +149,59 @@ The 1 in 6 floor again, at four cell sizes (2026-12-06, one core each, 1.5, 2.5,
 
 Output in `out/basilisk-pool-6to0.96-L10/` to `-L13/`.
 
+## Aiming at the post's 2.04
+
+2026-12-09. The same 1.2 m wave over 4 m (2.4 m over 8 m in Basilisk, at 0.063 m cells unless
+said), on floors steeper or shallower than the 1 in 6 to 0.48 m above, one at a time on one
+core, the thermal state nominal throughout. Lengths at the slice's size (4 m of water); the
+Basilisk runs halved to match.
+
+| Floor (`--ramp`, under 4 m) | Slice | Basilisk, 0.063 m | Basilisk, 0.031 m |
+|---|---|---|---|
+| `10:0.48`, 1 in 10 to 0.48 m (above) | 2.38 | 2.45 | — |
+| `6:0.48`, 1 in 6 to 0.48 m (above) | 2.09 | 2.19 | 2.23 |
+| `4:0.48`, 1 in 4 to 0.48 m | **2.04** | 2.28 | — |
+| `3:0.48`, 1 in 3 to 0.48 m | stopped early (below) | — | — |
+| `6:0.36`, 1 in 6 to 0.36 m | **2.00** | **2.06** | 2.16 |
+
+The 1 in 6 floor to 0.36 m, the closest with air:
+
+| | Slice | Basilisk, 0.063 m | Basilisk, 0.031 m |
+|---|---|---|---|
+| Face vertical, crest then | 7.33 s, 1.31 m | 7.50 s, 1.27 m | 7.47 s, 1.27 m |
+| Lip lands, thrown | 7.95 s, 3.75 m | 7.88 s, 2.39 m | 7.86 s, 2.42 m |
+| Tube, tall × wide | 0.59 × 0.94 m | 0.54 × 0.79 m | 0.52 × 0.79 m |
+| Air, A/H² | 0.35 m², 0.20 | 0.24 m², 0.15 | 0.24 m², 0.15 |
+| Ellipse, long × short | 0.95 × 0.48 m | 0.81 × 0.39 m | 0.82 × 0.38 m |
+| Lean | −26° | −29° | −29° |
+| Vortex ratio | 2.00 | 2.06 | 2.16 |
+
+- **In the slice, 2.04 is easy to reach**, two ways: a steeper ramp (1 in 4, exactly 2.04) or
+  a shallower shelf (1 in 6 to 0.36 m, 2.00).
+- **With air, the steeper ramp does not help.** 1 in 4 gives 2.28 in Basilisk, longer than
+  1 in 6's 2.19: air adds 0.24 to the slice's ratio there, against 0.10 on 1 in 6 and 0.07 on
+  1 in 10. So the slice is not a reliable guide to air past about 1 in 6.
+- **The shallower shelf is the closest with air, but not at 2.04 once the cells are fine
+  enough.** 2.06 at 0.063 m, then 2.16 at 0.031 m, where the tube's area moved by less than 1%.
+  On 0.48 m the same halving moved the ratio by 0.04; here by 0.10, so this tube (0.39 m across
+  at the slice's size, 12 cells at 0.063 m) needs the finer cells, and 2.16 may not be the last
+  word either. Against the 1 in 6 to 0.48 m floor at the same cells, 2.16 against 2.23: rounder,
+  but by 0.07.
+- **The shape is the post's.** Scaled to its 2.10 m wave, this floor's tube at 0.031 m is an
+  ellipse 1.44 × 0.67 m leaning 29°, the post's 1.46 × 0.71 m leaning 34°. The ratio differs
+  by 0.12, the size by a few per cent.
+- **The 1 in 3 slice stopped early**, at a false landing: the underside of the jet touched the
+  face for a moment and closed a sliver of 0.02 m², while the real tube, about 0.9 m wide, was
+  still open. Its 3.02 is that sliver's.
+
+So the floors tried here give 2.0 to 2.04 in the slice and about 2.15 to 2.2 with air at
+converged cells. Whether the post's 2.04 is the air, its 3D peel, its wave-maker or how it
+measures the ratio, these runs cannot say. Mead & Black's classes put all of it within "very
+high" or on its edge.
+
+Output in `out/pool/r4-0.48`, `r3-0.48`, `r6-0.36` and `out/basilisk-pool-4to0.96-L12`,
+`basilisk-pool-6to0.72-L12` and `-L13`.
+
 ## What it leaves out
 
 - **The wave-maker.** A pool sends one wave from a moving foil or pressure source. The slice
@@ -178,6 +231,7 @@ cargo run --release -p wavesim -- slice pool --depth 4 --height 1.2 --ramp 6:0.4
     --finest 0.14 --out out/pool/r6-0.48-f0.14
 cases/v1-basilisk/run.sh 12 2700 --pool 9.5 13 6:0.96     # Basilisk 2D (Docker, one core)
 cases/v1-basilisk/run.sh 12 2700 --pool 11.5 15.5 10:0.96 # the 1 in 10 floor breaks later
+cases/v1-basilisk/run.sh 13 3600 --pool 10 12 6:0.72      # the 0.36 m shelf, 0.031 m cells
 cd cases/v1-steep && uv run -q --python 3.12 --with numpy --with matplotlib --with contourpy \
     python measure.py ../../out/basilisk-pool-6to0.96-L12 \
     --slice ../../out/pool/r6-0.48-f0.14 --slice-scale 2
