@@ -11,8 +11,13 @@ which passed against waveslice at level 12 (0.063 m).
 The slice's own shelf stops six depths after the last ramp; here it runs on to 258 m, so that
 the cells are V1's. The lip lands long before anything comes back from either wall.
 
-    pool LEVEL FRAMES_FROM END_TIME run:depth [run:depth ...]
+    pool LEVEL FRAMES_FROM END_TIME [coarse:LEVEL:UNTIL:X0:X1] run:depth [run:depth ...]
     pool 12 9.5 13 6:0.96    # docs/pool.md's 1 in 6 floor (6:0.48 under 4 m), twice the size
+
+`coarse:10:10:165:195` keeps the cells at level 10 everywhere until 10 s, and after that
+outside x 165-195 m; only there, from then on, does the mesh go down to LEVEL. It is the check
+in 2D of `pool-peel.c`'s way of saving cells: does a tube refined only from shortly before the
+break, and only around it, come out as the one refined everywhere from the start?
 
 Writes, in the current folder, as `v1.c` does: `case.json` for `cases/v1-steep/measure.py`,
 `frames/f-<t>.bin` (f over x 150-258 m, z -2-6 m, every 0.025 s from FRAMES_FROM),
@@ -25,6 +30,7 @@ Writes, in the current folder, as `v1.c` does: `case.json` for `cases/v1-steep/m
 #include "navier-stokes/conserving.h"
 #include "tension.h"
 #include "reduced.h"
+#include "adapt-box.h"
 
 #define G_ 9.81
 #define DEPTH 8.
@@ -42,6 +48,7 @@ int LEVEL = 10, MINLEVEL = 9;
 double uemax = 0.05; // m/s, the velocity error that refines the mesh
 
 double END_TIME = 13., FRAMES_FROM = 9.5;
+double COARSE_UNTIL = 0.; // with BOX_COARSE: level BOX_COARSE everywhere until then
 
 /** The floor, as (x, still depth): the flat, the ramps, the shelf to the wall. */
 #define MAXP 16
@@ -111,14 +118,25 @@ pf[top] = dirichlet (0.);
 int main (int argc, char * argv[])
 {
   if (argc < 5) {
-    fprintf (stderr, "usage: pool LEVEL FRAMES_FROM END_TIME run:depth [run:depth ...]\n");
+    fprintf (stderr, "usage: pool LEVEL FRAMES_FROM END_TIME [coarse:LEVEL:UNTIL:X0:X1] "
+	     "run:depth [run:depth ...]\n");
     return 1;
   }
   LEVEL = atoi (argv[1]);
-  MINLEVEL = min (LEVEL, 9);
   FRAMES_FROM = atof (argv[2]);
   END_TIME = atof (argv[3]);
-  set_floor (argc - 4, argv + 4);
+  int first = 4;
+  if (!strncmp (argv[first], "coarse:", 7)) {
+    if (sscanf (argv[first], "coarse:%d:%lf:%lf:%lf", &BOX_COARSE, &COARSE_UNTIL, &BOX_X0,
+		&BOX_X1) != 4 || BOX_COARSE < 1 || BOX_COARSE >= LEVEL || BOX_X1 <= BOX_X0) {
+      fprintf (stderr, "bad '%s' (coarse:LEVEL:UNTIL:X0:X1, LEVEL below %d)\n", argv[first],
+	       LEVEL);
+      return 1;
+    }
+    first++;
+  }
+  MINLEVEL = min (BOX_COARSE ? BOX_COARSE : LEVEL, 9);
+  set_floor (argc - first, argv + first);
   size (LENGTH);
   origin (0., - DEPTH);
   rho1 = 1000., rho2 = 1.;
@@ -158,7 +176,7 @@ event init (i = 0)
   do
     set_fields();
   while (adapt_wavelet ({cs, f, u.x, u.y}, (double[]){0.01, 0.01, uemax, uemax},
-			LEVEL, MINLEVEL).nf);
+			BOX_COARSE ? BOX_COARSE : LEVEL, MINLEVEL).nf);
   set_fields();
 
   double dx = LENGTH/(1 << LEVEL);
@@ -169,16 +187,25 @@ event init (i = 0)
 	   (int) round ((WX1 - WX0)/dx), (int) round ((WZ1 - WZ0)/dx));
   for (int k = 0; k < NP; k++)
     fprintf (fp, "%s[%.10g, %.10g]", k ? ", " : "", PX[k], PD[k]);
-  fprintf (fp, "], \"end_time\": %g, \"frames_from\": %g, \"frame_every\": %g}\n",
+  fprintf (fp, "], \"end_time\": %g, \"frames_from\": %g, \"frame_every\": %g",
 	   END_TIME, FRAMES_FROM, FRAME_EVERY);
+  if (BOX_COARSE)
+    fprintf (fp, ", \"coarse\": {\"level\": %d, \"until\": %g, \"x\": [%g, %g]}",
+	     BOX_COARSE, COARSE_UNTIL, BOX_X0, BOX_X1);
+  fprintf (fp, "}\n");
   fclose (fp);
   system ("mkdir -p frames");
 }
 
-/** The adaptive mesh follows the surface, the bed and the flow. */
+/** The adaptive mesh follows the surface, the bed and the flow; with `coarse:`, down to its
+level until UNTIL, then to LEVEL inside the box only. */
 event adapt (i++)
 {
-  adapt_wavelet ({cs, f, u.x, u.y}, (double[]){0.01, 0.01, uemax, uemax}, LEVEL, MINLEVEL);
+  if (BOX_COARSE)
+    adapt_wavelet_box ({cs, f, u.x, u.y}, (double[]){0.01, 0.01, uemax, uemax},
+		       t < COARSE_UNTIL ? BOX_COARSE : LEVEL, MINLEVEL);
+  else
+    adapt_wavelet ({cs, f, u.x, u.y}, (double[]){0.01, 0.01, uemax, uemax}, LEVEL, MINLEVEL);
 }
 
 event logfile (t += 0.05; t <= END_TIME)
