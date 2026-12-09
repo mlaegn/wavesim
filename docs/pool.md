@@ -109,7 +109,8 @@ same size:
 
 - **The steeper ramp's rounder tube holds with air.** 2.19 against 2.45 in Basilisk, 2.09
   against 2.38 in the slice: a gap of 0.26 against 0.29, each floor in the same Mead & Black
-  class in both models, the 1 in 6 only just (the "very high" class ends at 2.2). The tubes lean
+  class in both models, the 1 in 6 only just (the "very high" class ends at 2.2, and at finer
+  cells, below, it is 2.23: on the line). The tubes lean
   the same way to within 2°, and the waves break at the same place and time, to a metre and a
   tenth of a second.
 - **Air makes the tube a little longer for its width.** By 0.10 on the 1 in 6 floor, 0.07 on the
@@ -121,6 +122,32 @@ same size:
 
 Output in `out/basilisk-pool-6to0.96-L12/` and `out/basilisk-pool-10to0.96-L12/`
 (`measure.json`, `compare.png`).
+
+### How fine the cells must be for the vortex ratio
+
+The 1 in 6 floor again, at four cell sizes (2026-12-06, one core each, 1.5, 2.5, 6.5 and
+38.5 minutes, the thermal state nominal throughout; `run.sh 10`, `11`, `12` and `13`):
+
+| Cells along the surface | Face vertical | Crest then | Tube, tall × wide | Air | A/H² | Ellipse, long × short | Lean | Vortex ratio |
+|---|---|---|---|---|---|---|---|---|
+| 0.252 m | 10.90 s, 175.9 m | 2.33 m | 1.00 × 2.11 m | 0.99 m² | 0.18 | 2.05 × 0.65 m | −24° | 3.16 |
+| 0.126 m | 10.72 s, 174.6 m | 2.38 m | 1.24 × 1.97 m | 1.15 m² | 0.20 | 2.01 × 0.77 m | −31° | 2.61 |
+| 0.063 m | 10.68 s, 174.3 m | 2.41 m | 1.26 × 1.84 m | 1.21 m² | 0.21 | 1.86 × 0.85 m | −33° | 2.19 |
+| 0.031 m | 10.68 s, 174.3 m | 2.40 m | 1.26 × 1.72 m | 1.22 m² | 0.21 | 1.88 × 0.84 m | −32° | 2.23 |
+| waveslice, scaled ×2 | 10.56 s, 173.3 m | 2.46 m | 1.43 × 2.01 m | 1.65 m² | 0.27 | 2.13 × 1.02 m | −32° | 2.09 |
+
+- **At 0.063 m the vortex ratio has converged.** Halving the cells again moves it by 0.04 and
+  the air by 1%, and the ellipse's axes and lean by less than they move between floors. So the
+  result above stands: with air, 2.2 against the slice's 2.1 on this floor.
+- **Coarser cells get the ratio badly wrong while the area is nearly right.** At 0.126 m the
+  area is 6% short but the ratio is 2.61; at 0.252 m, 3.16. The ellipse's short axis is the
+  one that suffers: it needs about 13 cells across (0.85 m at 0.063 m), and at 0.252 m it has 3,
+  so the tube comes out a flat sliver. V1's tube, twice this size, was measured at 0.252 m in
+  3D; this one cannot be.
+- **The 1 in 10 floor was run at 0.063 m only.** Its tube is a little larger, so it should be
+  converged there too, but that is not checked.
+
+Output in `out/basilisk-pool-6to0.96-L10/` to `-L13/`.
 
 ## What it leaves out
 
@@ -136,10 +163,13 @@ Output in `out/basilisk-pool-6to0.96-L12/` and `out/basilisk-pool-10to0.96-L12/`
 
 ## Next steps
 
-1. The 1 in 6 floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`:
-   coarse cells (0.25 m) take a few hours on one core, which is within the laptop's rules.
-   Finer 3D (0.126 m, about 40 core-hours) is a rented machine's job, or the laptop's
-   efficiency cores overnight only if Max allows more than one core.
+1. The 1 in 6 floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`.
+   For the vortex ratio it needs 0.063 m cells (above): scaled from the V1 peel's 4.7 hours at
+   0.252 m, eight times for each halving of the cells in 3D and 13 s of wave instead of 18,
+   about 200 core-hours. That is a rented many-core machine's job, not the laptop's. At 0.252 m
+   (about 3.5 hours on one core, and as long again for the straight control) the laptop could
+   say whether the peel changes the tube's area and how fast the break runs along the floor,
+   but not its vortex ratio.
 
 ## Reproducing it
 
