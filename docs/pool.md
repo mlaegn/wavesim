@@ -195,12 +195,60 @@ The 1 in 6 floor to 0.36 m, the closest with air:
   still open. Its 3.02 is that sliver's.
 
 So the floors tried here give 2.0 to 2.04 in the slice and about 2.15 to 2.2 with air at
-converged cells. Whether the post's 2.04 is the air, its 3D peel, its wave-maker or how it
-measures the ratio, these runs cannot say. Mead & Black's classes put all of it within "very
-high" or on its edge.
+converged cells. How much of the gap to the post's 2.04 is when and how the ratio is taken is
+the next section. Mead & Black's classes put all of it within "very high" or on its edge.
 
 Output in `out/pool/r4-0.48`, `r3-0.48`, `r6-0.36` and `out/basilisk-pool-4to0.96-L12`,
 `basilisk-pool-6to0.72-L12`, `-L13` and `-L14`.
+
+## When the ratio is taken
+
+2026-12-09. Every ratio above is taken at landing, the first frame in which the lip has closed
+off a pocket of air. That is this repo's choice, not a standard one. Longuet-Higgins (1982)
+proposed the ratio, Mead & Black (2001) used it, and field studies since (Robertson et al.
+2014) take it from a photo of the tube at whatever moment the photo caught. A curve goes
+through four points of the outline: where the jet meets the water ahead, the turn-over point at
+the top inside, and the two widest points. The length runs from the first to the second, and
+the width is the widest span across. Mead & Black worked from published photos of real breaks.
+The post gives half-axes, so it fitted an ellipse, but it says neither how nor when.
+
+- **How it is measured does not matter here.** On the same outlines, the longest chord over
+  the widest span across it, and a least-squares ellipse through the outline, give ratios
+  within 0.03 of the second-moments ellipse on every Basilisk run (1 in 6 to 0.36 m at
+  0.016 m: 2.14, 2.15 and 2.17). These tubes are close to ellipses.
+- **When it is measured does.** `measure.py` now follows the tube for 0.3 s after landing
+  (0.21 s at the slice's size). In 2D the air stays trapped, its area holding within 2%, and
+  the pocket turns and rounds off. On every run the ratio rises by 0.1 to 0.2, then falls by
+  0.35 to 0.65, and on the pool floors the lean grows by 12° to 21°. The 1 in 6 floor to
+  0.36 m at 0.016 m, times at the slice's size:
+
+  | After landing | 0 | 0.035 s | 0.071 s | 0.106 s | 0.124 s | 0.141 s | 0.212 s |
+  |---|---|---|---|---|---|---|---|
+  | Vortex ratio | 2.14 | 2.19 | 2.25 | 2.15 | 2.02 | 1.85 | 1.61 |
+  | Lean | −28° | −28° | −31° | −35° | −37° | −38° | −40° |
+
+- **Against the post, the moment explains the ratio, but not the ratio and lean together.**
+  The post's 2.04 lies on this path, 0.12 s after landing, but by then this tube leans 37°.
+  At the post's 34° it is 2.19 (2.15 to 2.24 across the three cell sizes). Unless the post
+  measures its lean from a different line, this tube is still about 0.15 rounder at the same
+  lean.
+- **Floors compare fairly at the same moment.** Each at its finest cells, at landing the order is the 0.36 m shelf
+  (2.14), 1 in 6 to 0.48 m (2.23), 1 in 4 (2.28), 1 in 10 (2.45). At 0.21 s after landing it
+  is 1.61, 1.91, 2.02 and 2.02: the same order, with the last two tied.
+- **A 3D tube is open at its end**, and the air can leave along it. What the trapped pocket
+  does after landing here is only a guide to a peeling tube.
+- **The ratio is a weak measure anyway.** Robertson et al. measured 187 tubes at three breaks
+  and found the ratio could not be predicted from the wave and the slope, and do not recommend
+  it as a measure of breaking intensity. They cite Blenkinsopp & Chaplin (2008), who saw 1.46
+  to 2.28 on a single 1 in 10 slope.
+
+So the 0.1 between this floor and the post is smaller than the ratio's own swing over a fifth
+of a second. Taking ratio and lean together leaves about 0.15, which the 3D peel, the
+wave-maker or how the post measures could each explain. A 3D run could not settle that without
+knowing the post's method. It is worth running for what the peel does to the tube (next
+steps), not to chase 2.04.
+
+Output in `after_landing` of each run's `measure.json`.
 
 ## What it leaves out
 
@@ -211,13 +259,14 @@ Output in `out/pool/r4-0.48`, `r3-0.48`, `r6-0.36` and `out/basilisk-pool-4to0.9
   the depth lines lie at an angle to the crest. The 3D test in [3d-box.md](3d-box.md) (20° on a
   1 in 15 slope) found the peel makes the tube about 9% smaller, on one case.
 - **Life after landing and wind.** The slice is frictionless potential flow and stops when the
-  lip lands. Basilisk adds the air (above, for two floors) and can go past landing; neither has
-  wind here.
+  lip lands. Basilisk adds the air and follows the tube for 0.3 s past landing (above), but in
+  2D, where the air cannot leave along the tube. Neither has wind here.
 
 ## Next steps
 
 1. The 1 in 6 floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`.
-   For the vortex ratio it needs 0.063 m cells (above): scaled from the V1 peel's 4.7 hours at
+   The point is what the peel does to the tube, not reaching the post's 2.04 (see "When the
+   ratio is taken"). For the vortex ratio it needs 0.063 m cells (above): scaled from the V1 peel's 4.7 hours at
    0.252 m, eight times for each halving of the cells in 3D and 13 s of wave instead of 18,
    about 200 core-hours. That is a rented many-core machine's job, not the laptop's. At 0.252 m
    (about 3.5 hours on one core, and as long again for the straight control) the laptop could
@@ -235,7 +284,7 @@ cases/v1-basilisk/run.sh 13 3600 --pool 10 12 6:0.72      # the 0.36 m shelf, 0.
 cases/v1-basilisk/run.sh 14 10800 --pool 10 12 6:0.72     # and 0.016 m cells, about 2.3 hours
 cd cases/v1-steep && uv run -q --python 3.12 --with numpy --with matplotlib --with contourpy \
     python measure.py ../../out/basilisk-pool-6to0.96-L12 \
-    --slice ../../out/pool/r6-0.48-f0.14 --slice-scale 2
+    --slice ../../out/pool/r6-0.48-f0.14 --slice-scale 2   # also prints 0.3 s after landing
 ```
 
 ## References
@@ -247,5 +296,9 @@ cd cases/v1-steep && uv run -q --python 3.12 --with numpy --with matplotlib --wi
   overturning wave shape. *J. Fluid Mech.* 1000, A48.
 - Pick & Feddersen (2026). Scaling the shape of shoaling and overturning solitary waves.
   *J. Fluid Mech.* 1040, A8.
+- Longuet-Higgins, M. S. (1982). Parametric solutions for breaking waves. *J. Fluid Mech.* 121,
+  403–424 (as cited by Robertson et al.; the vortex ratio's origin, not checked).
+- Robertson, B., Nistor, I., Hall, K. & Buckham, B. (2014). Remote measurement and prediction
+  of breaking wave parameters. *Coastal Engineering Proceedings* 34 (ICCE 2014).
 - Mead, S. & Black, K. (2001). Predicting the breaking intensity of surfing waves. *J. Coastal
   Research* SI 29, 51–65 (classes as quoted; the paper itself not checked).
