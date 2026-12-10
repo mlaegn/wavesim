@@ -55,7 +55,7 @@ water volume per metre of width and wall-clock seconds.
 #define DEPTH 8.
 #define TOP2D 8.125 // v1.c's top: the 2D state reaches up to here
 #define LENGTH 258. // the 2D tank
-#define WIDTH 16.125 // 129/8 or 258/16: a cell edge of the octree either way
+#define WIDTH 16.125 // 129/8 or 258/16: an edge of the starting grid either way (N in main())
 #define FILL 4. // no cell larger than 1 m below this height
 #define HEIGHT 2.4
 #define CREST 60.
@@ -173,7 +173,10 @@ int main (int argc, char * argv[])
   mu1 = 1e-3, mu2 = 1.48e-5;
   f.sigma = 0.07;
   G.y = - G_;
-  N = 8;
+  N = FULL ? 16 : 8; // cells 16.125 m at the start, so that the mask in init finds an edge at
+		     // WIDTH. The mask is tested at the starting cells' centres: with N = 8 the
+		     // full cube's cells are 32.25 m, the first layer's centre is at 16.125 m and
+		     // is kept, and the strip came out 32.25 m wide (docs/3d-box.md, 2026-12-10)
   CFL = 0.5;
   DT = 0.01;
   wall0 = time (NULL);
