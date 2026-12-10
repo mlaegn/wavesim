@@ -250,28 +250,99 @@ steps), not to chase 2.04.
 
 Output in `after_landing` of each run's `measure.json`.
 
+## The floor in 3D: the peel
+
+2026-12-10. The 1 in 6 floor to 0.48 m (6:0.96 at Basilisk's size) in 3D, with its depth lines
+turned 20° to the crest: `pool-peel.c`, a 16.125 m strip between mirror walls, the bed at
+`floor(x - z·tan 20°)`. Run on one core of the laptop, which a full 3D run at 0.063 m (about
+200 core-hours) could not be. Two savings make it fit:
+
+- **Coarse cells until the break.** 0.252 m cells everywhere until t = 10 s, then 0.063 m, but
+  only for x from 165 to 195 m, where the face goes vertical and the lip lands. Outside that
+  box the cells stay at 0.252 m (`coarse:10:10:165:195`, through `adapt-box.h`, a copy of
+  Basilisk's `adapt_wavelet` with a finest level that depends on x).
+- **A 2D control with the same history.** The switch is not free: in 2D, the same coarse
+  history gives a ratio of 2.25 at landing against 2.19 for 0.063 m cells all the way. So the 3D
+  run is compared with the 2D run switched the same way (`--pool 9.5 13 coarse:10:10:165:195
+  6:0.96`), not with the uniform one.
+
+It took 10 h 53 min on one core: 49 min to reach the switch, then 10 h for 2.4 s of wave. It
+peaked at 3.9 million cells and 4.5 GB of memory. The water held to 0.001%, and the heat stayed
+nominal throughout. Each section at z = 1, 8.06 and 15.12 m is written as a 2D frame and read
+by `measure.py` as a slice. At Basilisk's size (8 m deep; for the pool, halve lengths and
+divide times by √2):
+
+| | 2D, same switch | 3D, z = 1 m | z = 8.06 m | z = 15.12 m |
+|---|---|---|---|---|
+| Face vertical (s) | 10.70 | 10.82 | 11.00 | 11.18 |
+| Face vertical at x (m) | 174.43 | 175.96 | 177.30 | 178.66 |
+| Lip lands (s) | 11.45 | 11.57 | 11.75 | 11.90 |
+| Lip thrown (m) | 6.76 | 6.86 | 6.90 | 6.64 |
+| Tube area at landing (m²) | 1.23 | 1.12 | 1.07 | 0.99 |
+| Ellipse at landing (m) | 1.90 × 0.84 | 1.80 × 0.81 | 1.78 × 0.79 | 1.71 × 0.76 |
+| Lean at landing | −32° | −32° | −32° | −34° |
+| Vortex ratio at landing | 2.25 | 2.22 | 2.26 | 2.24 |
+
+- **It peels, faster than the depth lines alone give.** The face goes vertical 0.36 s later
+  across the 14.1 m between the outer sections, and the lip lands 0.33 s later: about 40 m/s
+  along the strip, 28 to 30 m/s at the pool's size. The break line lies at about 11° to the
+  crest (2.7 m further along x over 14.1 m of z), not at the depth lines' 20°. *Reading:* the
+  crest bends toward the depth lines before it breaks, and that halves the angle. A smaller
+  peel angle means a faster peel, towards a close-out. Hutt, Black & Mead (2001) rank breaks by
+  surfing skill from their peel angle; their limits were not checked here. For a surfable
+  pool, the depth lines would need to be turned much further than 20°.
+- **The tube is smaller, with the same shape.** At landing the area is 9%, 13% and 19% below
+  the 2D tube's, shrinking along the peel. The V1 peel on the 1 in 15 slope found about 9%
+  ([3d-box.md](3d-box.md)). The ratio at landing is 2.22 to 2.26 against 2.25, and the lean
+  is 32° to 34° against 32°. **The peel does not move the ratio at landing toward the post's
+  2.04.**
+- **After landing, the air moves along the tube.** In 2D the trapped area holds to 1%. In 3D it
+  does not: in the first 0.3 s it grows by 25% at z = 1 m, holds near 1.05 m² at 8 m, and falls
+  by 26% at 15 m before recovering a little. The ratio swings further than in 2D, and lean grows
+  faster:
+
+  | After landing (s) | 0 | 0.1 | 0.2 | 0.3 |
+  |---|---|---|---|---|
+  | 2D: ratio, lean | 2.25, −32° | 2.41, −35° | 2.12, −42° | 1.99, −46° |
+  | z = 1 m | 2.22, −32° | 2.41, −36° | 1.94, −43° | 1.69, −43° |
+  | z = 8.06 m | 2.26, −32° | 2.49, −36° | 2.03, −45° | 1.83, −52° |
+  | z = 15.12 m | 2.24, −34° | 2.60, −39° | 2.37, −52° | 2.11, −72° |
+
+  (0.1 s here is 0.071 s at the slice's size.) The 15 m section is about 1 m from the mirror
+  wall, so its late frames may say more about the wall than the peel.
+- **Against the post, as in 2D.** The sections at 1 and 8.06 m pass 2.04 about 0.2 s after
+  landing, leaning 43° to 45° by then; the one at 15 m is still at 2.11 after 0.3 s, leaning
+  72°. At the post's 34° the ratio is 2.24 to 2.44. Ratio and lean together leave the 3D tube
+  0.2 to 0.4 rounder than the post's at the same lean, so the peel does not explain the gap.
+  The wave-maker, or how the post measured, still could.
+
+Limits: one angle, one floor, one cell size (0.063 m, which in 2D still moved the ratio by up to
+0.05 against 0.016 m), and a 16 m strip with mirror walls, a peak and a valley rather than a
+reef that peels one way for a long stretch.
+
+Output in `out/basilisk-pool-peel20-c10at10-6to0.96-L12/sec-*/measure.json`.
+
 ## What it leaves out
 
 - **The wave-maker.** A pool sends one wave from a moving foil or pressure source. The slice
   starts from a solitary wave on flat water, the usual stand-in for a single wave. How the real
   wave-maker shapes the wave before it reaches the reef is not modelled.
-- **The peel.** A slice is one line across the floor. A pool's wave peels along the reef because
-  the depth lines lie at an angle to the crest. The 3D test in [3d-box.md](3d-box.md) (20° on a
-  1 in 15 slope) found the peel makes the tube about 9% smaller, on one case.
+- **The peel, in a slice.** A slice is one line across the floor. A pool's wave peels along the
+  reef because the depth lines lie at an angle to the crest. One 3D run (above, 20°) found the
+  tube 9% to 19% smaller with the same ratio, and the break line at about half the depth lines'
+  angle.
 - **Life after landing and wind.** The slice is frictionless potential flow and stops when the
   lip lands. Basilisk adds the air and follows the tube for 0.3 s past landing (above), but in
   2D, where the air cannot leave along the tube. Neither has wind here.
 
 ## Next steps
 
-1. The 1 in 6 floor in 3D with the depth lines at an angle, from `cases/v1-basilisk/v1-peel.c`.
-   The point is what the peel does to the tube, not reaching the post's 2.04 (see "When the
-   ratio is taken"). For the vortex ratio it needs 0.063 m cells (above): scaled from the V1 peel's 4.7 hours at
-   0.252 m, eight times for each halving of the cells in 3D and 13 s of wave instead of 18,
-   about 200 core-hours. That is a rented many-core machine's job, not the laptop's. At 0.252 m
-   (about 3.5 hours on one core, and as long again for the straight control) the laptop could
-   say whether the peel changes the tube's area and how fast the break runs along the floor,
-   but not its vortex ratio.
+1. **A larger angle.** At 20° the break runs at about 40 m/s (28 to 30 m/s at the pool's size),
+   with the break line at about 11° to the crest. Before more runs, check Hutt, Black & Mead's
+   peel-angle limits and pick an angle a surfer could ride. The same run costs about 11 hours
+   on one core.
+2. **The straight control in 3D** (`--pool-peel 0 ...`), to separate what 3D does from what the
+   peel does. The 2D run with the same switch stands in for it here.
 
 ## Reproducing it
 
@@ -282,9 +353,12 @@ cases/v1-basilisk/run.sh 12 2700 --pool 9.5 13 6:0.96     # Basilisk 2D (Docker,
 cases/v1-basilisk/run.sh 12 2700 --pool 11.5 15.5 10:0.96 # the 1 in 10 floor breaks later
 cases/v1-basilisk/run.sh 13 3600 --pool 10 12 6:0.72      # the 0.36 m shelf, 0.031 m cells
 cases/v1-basilisk/run.sh 14 10800 --pool 10 12 6:0.72     # and 0.016 m cells, about 2.3 hours
+cases/v1-basilisk/run.sh 12 1800 --pool 9.5 13 coarse:10:10:165:195 6:0.96  # 2D, switched
+cases/v1-basilisk/run.sh 12 43200 --pool-peel 20 10 12.4 coarse:10:10:165:195 6:0.96 # 3D, 11 h
 cd cases/v1-steep && uv run -q --python 3.12 --with numpy --with matplotlib --with contourpy \
     python measure.py ../../out/basilisk-pool-6to0.96-L12 \
     --slice ../../out/pool/r6-0.48-f0.14 --slice-scale 2   # also prints 0.3 s after landing
+# each 3D section the same way: ../../out/basilisk-pool-peel20-c10at10-6to0.96-L12/sec-8.06
 ```
 
 ## References
@@ -302,3 +376,5 @@ cd cases/v1-steep && uv run -q --python 3.12 --with numpy --with matplotlib --wi
   of breaking wave parameters. *Coastal Engineering Proceedings* 34 (ICCE 2014).
 - Mead, S. & Black, K. (2001). Predicting the breaking intensity of surfing waves. *J. Coastal
   Research* SI 29, 51–65 (classes as quoted; the paper itself not checked).
+- Hutt, J. A., Black, K. P. & Mead, S. T. (2001). Classification of surf breaks in relation to
+  surfing skill. *J. Coastal Research* SI 29, 66–81 (peel angle by skill; limits not checked).
