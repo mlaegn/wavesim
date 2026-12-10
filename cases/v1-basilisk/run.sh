@@ -10,13 +10,18 @@
 #                                                      # tank from t = 0 (0.252 m cells)
 #   cases/v1-basilisk/run.sh 12 3600 --pool 9.5 13 6:0.96   # pool.c: frames from 9.5 s, to
 #                                                           # 13 s, a ramp of 1 in 6 to 0.96 m
+#   cases/v1-basilisk/run.sh 12 3600 --pool 9.5 13 coarse:10:10:165:195 6:0.96
+#                       # the same, 0.252 m cells until 10 s and outside x 165-195 m after
+#   cases/v1-basilisk/run.sh 12 36000 --pool-peel 20 10 12.4 coarse:10:10:165:195 6:0.96
+#                       # pool-peel.c: that floor in 3D, depth lines at 20°, the same coarse cells
 #
 # Basilisk must be built in out/basilisk/basilisk/src (see v1.c). The case is compiled and run
 # in Docker on one core, in out/basilisk-v1-L<level>/ (out/basilisk-v1-3d-L<level>/ for --3d,
 # which needs the 2D run at that level first; out/basilisk-v1-peel<angle>-L<level>/ for --peel,
 # which needs the 2D run at level + 1; out/basilisk-v1-peel<angle>-full-L<level>/ for --peel
 # <angle> full, which needs nothing; out/basilisk-pool-<ramps>-L<level>/ for --pool, e.g.
-# basilisk-pool-6to0.96-L12). In a worktree, out/ is the main checkout's: the Basilisk build is
+# basilisk-pool-6to0.96-L12; out/basilisk-pool-peel<angle>-<ramps>-L<level>/ for --pool-peel,
+# with c<level>at<time> in the name for a coarse: argument). In a worktree, out/ is the main checkout's: the Basilisk build is
 # there, and the results outlive the worktree. Every 30 s a watchdog reads macOS's
 # thermal state and stops the run at anything above nominal, or once the limit has passed;
 # caffeinate keeps the Mac awake only while this script runs. Exit status: 0 finished,
@@ -31,12 +36,20 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out="$(cd "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)/out"
 src=v1 tag="" args=$level state_file="" prefix=basilisk-v1
+tagged='s/-coarse:([0-9]+):([0-9.]+):[^-]*/-c\1at\2/; s/:/to/g' # coarse:10:10:165:195 -> c10at10
 if [ "$dims" = --pool ]; then
     shift 3
     [ $# -ge 3 ] || { echo "--pool FRAMES_FROM END_TIME run:depth [run:depth ...]" >&2; exit 1; }
     src=pool prefix=basilisk-pool args="$level $*"
     shift 2
-    tag=$(printf -- '-%s' "$@" | sed 's/:/to/g')
+    tag=$(printf -- '-%s' "$@" | sed -E "$tagged")
+elif [ "$dims" = --pool-peel ]; then
+    shift 3
+    [ $# -ge 4 ] || { echo "--pool-peel ANGLE FRAMES_FROM END_TIME [coarse:LEVEL:UNTIL:X0:X1] run:depth [...]" >&2; exit 1; }
+    src=pool-peel prefix=basilisk-pool-peel args="$level $*"
+    angle=$1
+    shift 3
+    tag="$angle$(printf -- '-%s' "$@" | sed -E "$tagged")"
 elif [ "$dims" = --3d ]; then
     src=v1-3d tag=-3d state_file="$out/basilisk-v1-L$level/state-14.500.bin"
 elif [ "$dims" = --peel ]; then
@@ -76,12 +89,16 @@ fi
 
 rm -rf "$case_dir"
 mkdir -p "$case_dir"
-cp "$here/$src.c" "$case_dir/"
+cp "$here/$src.c" "$here"/*.h "$case_dir/"
 if [ -n "$state_file" ]; then
     cp "$state_file" "$case_dir/state.bin"
 fi
 # Basilisk's qcc finds its headers where it was built, so the build is mounted at that path.
-docker run -d --rm --name "$name" --cpus 1 -m 4g \
+# Memory: 4 GB, but 10 GB for pool-peel.c, whose fine phase may hold 3 million cells or more at
+# about 2 kB each (OrbStack's VM has 16 GB, the Mac 32). Still one core.
+mem=4g
+[ "$src" = pool-peel ] && mem=10g
+docker run -d --rm --name "$name" --cpus 1 -m $mem \
     -v "$out/basilisk:/bas:ro" -v "$case_dir:/case" "$image" \
     bash -c "export BASILISK=/bas/basilisk/src PATH=/bas/basilisk/src:\$PATH; cd /case &&
              qcc -O2 -Wall -disable-dimensions $src.c -o $src -lm > log.build 2>&1 &&
