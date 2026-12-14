@@ -77,6 +77,12 @@ const SEEN: [Slice; 5] = [
     (&["4:0.48"], (81.27, 6.638, 1.215)),
 ];
 
+/// Floors the rule had not seen: what it says about them was written down before they were sliced.
+const UNSEEN: [Slice; 2] = [
+    (&["8:0.6"], (92.57, 8.416, 1.284)),
+    (&["5:0.4"], (83.40, 6.930, 1.295)),
+];
+
 /// The break rule against the slice. Bounds set before the rule was built (docs/pool/plan.md,
 /// step 4): early, by at most 3.5 m and 0.7 s.
 fn breaks_like_the_slice((ramps, (slice_x, slice_t, slice_crest)): Slice, dx: f64) {
@@ -105,9 +111,16 @@ fn a_wave_breaks_where_the_slice_says_on_the_floors_the_rule_was_picked_on() {
 }
 
 #[test]
+fn a_wave_breaks_where_the_slice_says_on_floors_the_rule_had_not_seen() {
+    for floor in UNSEEN {
+        breaks_like_the_slice(floor, 0.5);
+    }
+}
+
+#[test]
 #[ignore = "slow physics check: cargo test --release -- --include-ignored"]
 fn a_wave_breaks_where_the_slice_says_on_finer_cells_too() {
-    for floor in SEEN {
+    for floor in SEEN.into_iter().chain(UNSEEN) {
         breaks_like_the_slice(floor, 0.25);
     }
 }

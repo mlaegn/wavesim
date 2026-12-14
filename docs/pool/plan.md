@@ -99,8 +99,8 @@ steep. "Slope only" leaves out the switch's `η/h` criterion, which fires on the
 steep needs finer cells. (The strips above used 45°: their water is 8 m deep, so their 0.5 m
 cells are the 0.25 m here.) So 30° with the slope-only switch is the rule to build. It reads
 early, but by the same amount all along a straight reef, and a constant shift does not change a
-peel speed. It was picked after seeing these five floors, so it must be tested on floors it has
-not seen (step 4).
+peel speed. It was picked after seeing these five floors, so it had to be tested on floors it had
+not seen. Step 4 did, and it held.
 
 **The wave-maker.**
 
@@ -282,7 +282,7 @@ wave crosses.
 |---|---|---|
 | Arrival time `T(x, y)` | When the surface first rises through half the design crest in that cell (new stat `t_front`). Not the time of the highest surface: on a steep ramp the crest spreads out and lags while the front runs on, and reflections come back later and higher | Expected, not yet tried |
 | Wave direction, local speed | `∇T` points along the path, and `1 / ‖∇T‖` is the front's speed | Smoothed over 2 to 3 cells |
-| Break point and time `t_b` | The first cell, and moment, in each row where the front is steeper than 30°, with the switch on slope only (new stat `t_steep`) | 1.0 to 2.8 m and 0.3 to 0.6 s early on five pool floors, always the same way |
+| Break point and time `t_b` | The first cell, and moment, in each row where the front is steeper than 30°, with the switch on slope only (new stat `t_steep`) | 1.0 to 2.8 m and 0.3 to 0.6 s early on seven pool floors, two of them not seen before, always the same way |
 | Break line | The break points of all rows, as a polyline with arc length `s` | Yes |
 | **Peel speed `V_p`** | `ds / dt_b`, a least-squares slope over a window along the line (10 m by default) | **Yes: within 5% of Basilisk on both 3D strips. The number to lead with** |
 | Peel angle `α` | The angle between the front (perpendicular to `∇T`) and the break line. 0° breaks all at once (a closeout); 90° never peels | Less: it depends on which part of a spread-out crest is followed |
@@ -565,7 +565,7 @@ Two measures, both for a wave that passes once:
 - **Not tested yet.** The steep time on a wave that really breaks. Step 4 does that, with the break
   rule.
 
-**Step 4. The break rule and the metrics module.** *Built 2026-12-14. The test on two unseen floors is still to run.*
+**Step 4. The break rule and the metrics module.** *Built 2026-12-14.*
 
 From one wave's arrival and steep times, `wavesim::pool::metrics` works out where it breaks on each
 row, how fast the break runs along its line, at what angle, and which stretches can be ridden. A pool
@@ -582,10 +582,11 @@ where the slice's face goes vertical, bound 3.5 m and 0.7 s early, never late:
 | `6:0.36` | 1.3 m, 0.32 s | 1.9 m, 0.47 s | 1.07 and 1.05 m, 1.31 m |
 | `15:1.6`, `6:0.5` | 1.9 m, 0.43 s | 2.3 m, 0.52 s | 1.22 and 1.18 m, 1.34 m |
 | `4:0.48` | 1.0 m, 0.30 s | 2.1 m, 0.52 s | 1.08 and 1.13 m, 1.22 m |
+| **`8:0.6`, not seen before** | 1.8 m, 0.44 s | 2.7 m, 0.58 s | 1.23 and 1.22 m, 1.28 m |
+| **`5:0.4`, not seen before** | 1.2 m, 0.31 s | 1.8 m, 0.47 s | 1.09 and 1.13 m, 1.30 m |
 
-- **Two floors it has not seen.** On `8:0.6` and `5:0.4` the rule says 90.75 m at 7.98 s and 82.25 m
-  at 6.62 s (0.5 m cells), 89.88 m at 7.83 s and 81.63 m at 6.46 s (0.25 m). Written down before
-  either slice was run.
+- **The last two floors are the real test.** The rule was picked on the first five. What it says about
+  these two was written down before either was sliced (4 and 9 minutes on one efficiency core).
 - **The height at the break reads low on steep floors**, by up to 20%: the rule catches the wave
   before it has finished rising. So heights along the break are a lower figure.
 - **On a gentle beach the setting still works.** Ting & Kirby's plunging breaker breaks 0.2 m early
@@ -826,7 +827,7 @@ where the slice's face goes vertical, bound 3.5 m and 0.7 s early, never late:
 | 1 | Source line with a flux history: **built** | 1 | 2 | nothing | quiet |
 | 2 | Segments, stagger: **built** (2b, moving source, is not) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
 | 3 | Energy, arrival time, front steepness: **built** | 2 | 1 | nothing | quiet |
-| 4 | Break rule and metrics module: **built** (two slices to run) | 2 | 3 | 3 | quiet; two slices |
+| 4 | Break rule and metrics module: **built** | 2 | 3 | 3 | quiet; two slices |
 | 5 | The peel against Basilisk and the exact answer | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
 | 7a | Ocean code into its own folder | 2 | 1 | nothing | quiet; three short runs |
