@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; steps 1 to 5 and 7a are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 to 5, 7a and 7 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -46,7 +46,9 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   GitHub's machines, not the laptop.
 - **Built so far:** steps 1 to 5: a wave-maker driven by a paddle's stroke, a row of them along a
   wall, measures of a wave's energy, arrival and steepness, and from those where it breaks, how fast
-  it peels and how long the ride is. They change no existing result. Step 7a then put the ocean code in its own folder. A piston's waves are within 0.5% of full theory, and a row fired for 30° sends its wave at 30.1°.
+  it peels and how long the ride is. They change no existing result. A piston's waves are within
+  0.5% of full theory, and a row fired for 30° sends its wave at 30.1°. Step 7a then put the ocean code
+  in its own folder, and step 7 added `wavesim pool`, which runs a whole pool from a file.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -674,7 +676,48 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
   beach (shallow water, dispersive, nested, and one that saves a wave for a slice) write the same 23
   files, byte for byte. So does a `wavesim slice pool` with a hand-off, run until its lip lands.
 
-**Step 7. The pool command and an original pool.**
+**Step 7. The pool command and an original pool.** *Built 2026-12-14, except basin A's numbers.*
+
+*What was built*
+
+- **The command.** `wavesim pool pools/basin-a.json` reads a pool from a file, checks the design, runs
+  one wave, and stops by itself once the pool has been calm for 10 s. It writes an ordinary run with
+  the `pool` block in it. `--check` only checks the design and says what to expect: the peel speed on
+  a long reef at that angle, the stroke, and how long a run could take.
+- **Files.** `pool/spec.rs` (the file, the floor, the modules, the checks) and `pool/run.rs`. The file
+  format is in [data-format.md](../data-format.md). It is read in `pool/`, not in `waveio`.
+- **It refuses, with the reason:** a crest over 0.28 of the depth where it is made; modules too wide
+  for the angle they are fired at; a push too abrupt for the depth; a reef too close to the modules; a
+  beach narrower than the wave is long there, or one that starts over the reef's slope; and cells over
+  1/2.4 of the wave's height. The last came out of testing: at 1 m cells a 1.2 m wave's front never
+  got to 30 degrees, so the wave seemed never to break and the pool never to be calm.
+- **What the tests found.**
+
+| Check | Bound | Found |
+|---|---|---|
+| Step 5's reef, 20 degrees, from a file and with modules making the wave: each row's break point | one cell, 0.1 s, 5% of the height | 0.5 m, 0.05 s, 1.4% |
+| Water in a pool with walls all round, 26 s to 39 s | 1e-9 of it | 3e-10 |
+| Water the modules push in, against what they were asked for | 1% | 0.5% short |
+| Energy of the wave, per metre of crest, against the exact 190 kJ | 5% | 197.5 kJ, 4% over |
+| A pool with a beach calms down, and the run stops 10 s later | | 48 s after it broke |
+
+- **Three bounds are not the ones planned.** The plan asked for step 5's peel angle to 1 degree; the
+  first run was 1.8 degrees off. Moving the same reef along the pool moves the fitted angle by 2
+  degrees (16.5, 18.9 and 18.3 with its foot at 30, 60 and 90 m), because 8 m of this line crosses
+  only 6 cells. So the test compares the break points row by row. The plan also asked for the volume
+  to 1e-10, the injected part included. Frames are in single precision, which shows 1e-9. And the
+  modules push in 0.5% less than asked: correcting the push for the depth spreads it a little both
+  ways in time, and what falls before the run starts is not made.
+- **Basin A** is in `pools/basin-a.json`, as one half, 60 × 170 m, with 12 of the 24 modules. The
+  check says 8.7 m/s along a long reef at 55 degrees, pistons that would move 5.8 m if they were as deep
+  as the water, and at most about 5 minutes on 4 efficiency cores. That stroke is long for a paddle: a
+  solitary wave holds a lot of water, and deeper water only makes it more. A real pool would use a
+  shorter wave, or push the water in some other way. **The basin has not been run yet.** A slow test
+  holds its arm to 8.7 m/s within 10%.
+- **Left out.** A reef with a peak in the middle of its slope, and giving the modules a piston's stroke
+  in the file. The waves are solitary waves only.
+
+*The plan, as it was written*
 
 - **What changes.** `wavesim pool <spec>` with a `wavesim-pool` spec file (JSON): the basin,
   the floor from simple shapes (ramps, a turned reef, a peak), the modules and their histories,
@@ -851,7 +894,7 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 | 5 | The peel against Basilisk and the exact answer: **built** | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
 | 7a | Ocean code into its own folder: **built** | 2 | 1 | nothing | quiet; three short runs |
-| 7 | `wavesim pool` and basin A | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
+| 7 | `wavesim pool` and basin A: **built**, basin A to be run | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |

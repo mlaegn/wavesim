@@ -17,6 +17,7 @@ It is a depth-averaged model. It captures shoaling and breaking as a bore, not a
 - [Run a swell over a real bed](#run-a-swell-over-a-real-bed)
 - [View a run](#view-a-run)
 - [Break one wave side-on](#break-one-wave-side-on)
+- [One wave down a pool](#one-wave-down-a-pool)
 - [Numerics](#numerics)
 - [Verification](#verification)
 - [Project Structure](#project-structure)
@@ -38,6 +39,7 @@ It is a depth-averaged model. It captures shoaling and breaking as a bore, not a
 | **Solver** | Well-balanced finite-volume scheme: hydrostatic reconstruction, HLL flux, and first order, second order (MUSCL with an MC limiter), or fifth order (unlimited where the wave is smooth, blended back to the limiter near steep fronts), with SSP-RK2 |
 | **Dispersion** | Serre–Green–Naghdi correction solved by preconditioned conjugate gradients, switched off where waves break; see [docs/dispersion.md](docs/dispersion.md) |
 | **Slice** | `waveslice`: one line across a reef seen side-on, solved as fully nonlinear potential flow by a boundary element method, for the shape of the lip that a depth-averaged model cannot show. `wavesim slice` breaks one wave over a made-up seabed (a pool's floor among them, [docs/pool/results.md](docs/pool/results.md)), or one wave of a 2D run's swell over a real line of reef from the 1 m lidar, and the viewer's side view plays it in slow motion |
+| **Pool** | `wavesim pool` sends one wave down a wave pool described in a file, and reports where it breaks, how fast it peels, the rides it gives and how long the water takes to calm down; see [One wave down a pool](#one-wave-down-a-pool) |
 
 Design rules:
 
@@ -54,7 +56,7 @@ Design rules:
 | [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
 | [docs/ocean/pipeline.md](docs/ocean/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
 | [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, and the steps to Basilisk and 3D |
-| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5 and 7a built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
+| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a and 7 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
 | [docs/v1-breaking-wave.md](docs/v1-breaking-wave.md) | One breaking wave in waveslice, OpenFOAM and Basilisk, scored against Surf Ranch lidar: the short write-up, with figures |
 | [docs/3d-box.md](docs/3d-box.md) | A scope, parked after V1 and a first 3D strip: a 3D Basilisk box around the break, to see whether the peel makes a bigger tube. A made-up 20° peel says no: its tube is 9% smaller than straight |
 | [docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
@@ -288,6 +290,17 @@ What that line, six more along the reef and other swells and seabeds give is in 
 
 To watch it, start the viewer (see above) and open **Side view of a break**, or http://localhost:5173/slice.html. The page holds a still camera on the break at true proportions while the wave runs in (or shows the whole tank, height stretched), colours the surface by how fast the water moves against the wave's own speed (pale when still, white at 0.6, red where it outruns the wave, which is where the lip is thrown), and plays at down to a thirtieth of real time: the plunge itself lasts about a second. **Watch the break slowly** jumps there. Beside it are when and where the face stood vertical, where the lip landed and the size of the tube.
 
+## One wave down a pool
+
+```bash
+cargo run --release -p wavesim -- pool pools/basin-a.json --check   # the design, and what to expect
+cargo run --release -p wavesim -- pool pools/basin-a.json           # run it
+```
+
+A pool is a small file: the basin, the depth, the wave, the row of modules that makes it, the reef and the absorbing beach ([the format](docs/data-format.md)). `--check` refuses a design the model could not be believed on, and says why. A run sends one wave down the pool, stops once the water is calm again, and prints where the wave broke, the rides it gave, the energy it took and the waves an hour the pool could make. It writes an ordinary run directory, `out/pool/<name>`. The guards are those of `wavesim run`: the efficiency cores, 4 threads, 12 minutes.
+
+`pools/basin-a.json` is a pool of our own: a straight wave meets a V-shaped reef and peels both ways from its point. The model, what it can and cannot say about a pool, and what comes next are in [docs/pool/plan.md](docs/pool/plan.md).
+
 ## Numerics
 
 The solver integrates the conservative nonlinear shallow-water equations for water depth `h` and depth-integrated momentum `(hu, hv)` over a bed elevation `b`:
@@ -371,6 +384,7 @@ Choose the order with `Solver::with_order`; the default is `Order::Second`. Add 
 | Statistics at every step | Over the last four periods each grid records how long every cell spent breaking, the highest and lowest surface, and the height of each wave; every frame in that window lies within them, they see more of the break than frames do, and the height per wave lies within the window's range |
 | Breaker type | Battjes' thresholds; Ting & Kirby's two breakers classified as the laboratory saw them (0.17 spilling, 0.41 plunging); on a plane beach a break point meets the beach's own slope; on the 1:45 test beach an 8 s, 2 m wave spills, 0.05 of it comes back, and it is not a shore break. Of two peaks within 3%, the shoreward one is the break; a known reflection is recovered from a synthetic first harmonic on flat and sloping beds |
 | Break line | On a made-up height field each row breaks where it is tallest before the shore, never on land or in water under 0.3 m; on an alongshore-uniform beach every row breaks in the same place, at a height 0.70 of the depth (textbook 0.55 to 1.2) |
+| A pool from a file | The reef of an earlier test, described in a file and with the wave made by modules, breaks within one cell of the same place on every row, 0.1 s and 5% of the height (measured one cell, 0.05 s and 1.4%); a pool with walls all round keeps its water to 1e-9; the wave's energy is within 5% of the exact solitary wave's (measured 4% over); a design that breaks a rule is refused with the reason |
 | Budget | A run estimated to take longer than its budget is refused before it writes anything; one that runs over its limit anyway stops and keeps a valid shorter run |
 | Coarsening | 2 x 2 blocks are averaged, the leftover edge cells dropped |
 | Viewer data layer | 38 tests: header and file validation, frame offsets, cubic interpolation (follows a wave with under 2% error where a straight line errs by 10%; never puts water below the bed), runs that start after zero, the side margins, the breaker colour scale, slice files and their speed colours, and reading the exact bytes the Rust writer produces |
@@ -463,7 +477,7 @@ wavesim/
     ├── waveio/                 # all file I/O: bed files, run and slice directories
     │   ├── src/{lib,bed,run,slice,error}.rs
     │   └── tests/{formats,golden}.rs
-    ├── wavesim/                # the command line: `run`, `breaks`, `slice` and `info`
+    ├── wavesim/                # the command line: `run`, `breaks`, `pool`, `slice` and `info`
     │   ├── src/
     │   │   ├── main.rs         # the commands
     │   │   ├── lib.rs          # the public names
@@ -478,7 +492,9 @@ wavesim/
     │   │   │   ├── handoff.rs  # saving a wave of the swell for a slice
     │   │   │   └── line.rs     # a slice along a real line of seabed
     │   │   └── pool/           # a wave pool
-    │   │       ├── floor.rs    # floors of straight ramps
+    │   │       ├── spec.rs     # a pool's file, its floor and modules, and the design checks
+    │   │       ├── run.rs      # `wavesim pool`
+    │   │       ├── floor.rs    # floors of straight ramps, for a slice
     │   │       └── metrics.rs  # where the wave breaks, how it peels, the ride
     │   ├── examples/{module_row,surf_lines}.rs
     │   └── tests/{ocean,pool,fronts}.rs, layout.rs  # layout: ocean and pool never use each other
