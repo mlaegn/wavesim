@@ -397,12 +397,13 @@ did not: the count was wrong (2026-11-18, below the next section).
 ### The peel, turned along the whole slope, 2026-11-15: it peels, and the tube is smaller
 
 `v1-peel.c`'s `full` version, run by `run.sh 10 18000 --peel 20 full`: the depth lines at 20°
-along the whole slope, no ramp, the whole tank from the solitary wave at t = 0. The strip is the
-same, 16.1 m wide, and so are the cells, 0.252 m. It took 4 h 41 min on one core and at most
-1.49 million cells, at nominal heat throughout. The control is the same run with the depth
-lines parallel to the crest (`run.sh 10 21600 --peel 0 full`, run 2026-11-17, 4 h 50 min). It
-breaks as the 2D run at the same cells does, on all three sections: face vertical 0.02 s
-earlier, tube 1.89 to 1.93 m² against 1.93 m².
+along the whole slope, no ramp, the whole tank from the solitary wave at t = 0. The cells are
+the same, 0.252 m. The strip was meant to be the same 16.1 m, but came out **32.25 m wide**, with
+the mirror wall at z = 32.25 m (found 2026-12-10, at the end of this section). It took 4 h 41 min
+on one core and at most 1.49 million cells, at nominal heat throughout. The control is the
+same run with the depth lines parallel to the crest (`run.sh 10 21600 --peel 0 full`, run
+2026-11-17, 4 h 50 min). It breaks as the 2D run at the same cells does, on all three sections:
+face vertical 0.02 s earlier, tube 1.89 to 1.93 m² against 1.93 m².
 
 **It peels.** Each cross-section breaks in the same depth, about 1 m, so each breaks when the
 wave reaches it, and the break runs across the strip at about 29 m/s. The 10 m/s wave at 20°
@@ -437,8 +438,9 @@ peel does not make the tube bigger. For Pipeline's question this points away fro
 - **One angle, one slope, one cell size.** 20° on a 1-in-15 plane slope, at 0.25 m, where the 2D
   tube was still changing by 28% per level. A finer run might move straight and peeling tubes
   differently.
-- **A strip with mirror walls**, 16 m wide: a peak and a valley, not a reef that peels one way
-  for a long stretch.
+- **A strip with mirror walls**, 32 m wide: a peak and a valley, not a reef that peels one way
+  for a long stretch. The three sections lie in the half next to the peak. The half next to the
+  valley was not measured.
 
 **The water gain was the count, not the water (2026-11-18).** The logs of both versions showed
 the water growing once the wave reached the slope: 1.5% in the first version's control, 0.85%
@@ -449,6 +451,53 @@ mesh refines along the bed, as it does under the arriving wave. A coarse straigh
 cells, `run.sh 9 3000 --peel 0 full`, to 14.9 s) logged both: `f[]*dv()`, the count `v1.c` and V0
 use, held to 0.013%, as in 2D, while the double count rose by 0.35%. `v1-peel.c` now counts
 `f[]*dv()`. No run was changed by this, only its log.
+
+**The whole-slope runs were 32.25 m wide, not 16.1 m (2026-12-10).** `v1-peel.c` cuts the strip
+with `mask (z > WIDTH ? front : none)`, and Basilisk tests that at the centres of the starting
+grid's cells. The first version's cube is 129 m on a side and starts with N = 8 cells along each
+edge, 16.125 m each, so their edges fall at WIDTH and the strip is 16.125 m wide, as meant. The
+`full` version's cube is 258 m and also started with N = 8, so its cells were 32.25 m. The first
+layer's centre lies exactly at z = 16.125 m, which is not greater than WIDTH, so that layer was
+kept and the strip ended at the next edge, 32.25 m. A smoke test of the new pool case
+(`pool-peel.c`) showed it, with twice the cells and water per metre that it should have had. The
+evidence in the old runs:
+
+- The surface in `out/basilisk-v1-peel20-full-L10/facets-*.txt` reaches z = 32.25 m, and so does
+  the 0° control's. The first version's runs stop at 16.125 m.
+- The logs divide the water by WIDTH = 16.125 m, so they report twice the water per metre: 3039
+  m² in the 0° control at t = 0, 3131 m² at 20° (the shifted bed holds more water). V0 holds
+  1540 m². The coarse 0° run's `f[]*dv()` count, logged as 3082 m², is 1541 m² per metre of
+  the true width.
+- V0 (`v1-3d.c`, a 258 m cube, N = 64) starts with 4.03 m cells, so its edge falls at its width
+  of 4.03 m. Its 1540 m² per metre is right.
+
+`v1-peel.c` now starts the `full` version with N = 16: 16.125 m cells, so the edge falls at WIDTH
+and the strip is 16.125 m, as the first version's is. The runs above were not repeated.
+
+What this changes:
+
+- **The width.** The peeling run and its control were 32.25 m wide between mirror walls at
+  z = 0 (the bed's peak) and z = 32.25 m (the valley), not 16.1 m. Mirrored, the bed repeats
+  every 64.5 m, not every 32.25 m.
+- **Where the sections lie.** z = 1, 8.06 and 15.1 m are all in the half next to the peak. The
+  one at 15.1 m is near the middle of the strip, 17 m from the far wall, not next to it. The
+  break was not measured in the half next to the valley.
+- **The cost.** 4 h 41 min and 1.49 million cells bought a 32 m strip. The estimate before the
+  run was 3–4 h for 16 m and 6–8 h for 32 m, so a 32 m strip came out cheaper than estimated. A
+  16 m strip should take about half the cells and time (*estimate*). Anything that scales from "the V1 peel's 4.7
+  hours" for a 16 m strip should halve it.
+- **The water per metre** in the two `full` logs: halve it. The percentages of gain quoted above
+  are ratios and stand.
+
+What does not change: every number in the table above. Each section was inside the strip either
+way, and `measure.py` reads each one as a 2D slice, so the face, crest, lip and tube at z = 1,
+8.06 and 15.1 m are what the run made there. So are the peel's speed across the strip (from
+those times and positions), the straight control's match to 2D, and the conclusion: in this
+run, 32 m wide, the peeling tube is about 9% smaller than the straight one. What is not known is
+whether a 16.1 m strip, with its far wall 1 m from the 15.1 m section, would give the same
+numbers there. The wider strip is, if anything, the less constrained of the two. The earlier
+concern that 16 m "may be too narrow for one part of the crest to break apart from another"
+applies less to it.
 
 References for this section:
 
