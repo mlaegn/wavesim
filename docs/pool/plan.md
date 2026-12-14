@@ -7,7 +7,7 @@ is on `main` (2a0d077). Each step names the files it touches, the test with a kn
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
 Max to show. It also answers the roadmap's open questions with a recommendation each.
 
-The work already done on pools is in [pool.md](pool.md): a floor of straight ramps in `wavesim
+The work already done on pools is in [results.md](results.md): a floor of straight ramps in `wavesim
 slice pool`, one solitary wave over it, its tube against the Surf Ranch's measured overturn area
 and a published vortex ratio, and one 3D run with the depth lines at 20°. That covers one wave
 from a made-up start. This plan covers the rest: the wave-maker, the pool in plan view, the peel,
@@ -58,7 +58,7 @@ Before building on this plan, its main assumptions were tried in wavecore as it 
 tests outside the repo, one thread on the efficiency cores, about 20 minutes in all, the thermal
 state nominal. They are not part of the test suite. The steps below turn them into real tests.
 
-**The 3D run's 11° is mostly its narrow strip.** The Basilisk run ([pool.md](pool.md), "The floor
+**The 3D run's 11° is mostly its narrow strip.** The Basilisk run ([results.md](results.md), "The floor
 in 3D: the peel") turned the depth lines 20°, and its break line came out at 11° to the incoming
 crest, running at 40 m/s (28 m/s at the pool's size). On a long straight reef that cannot be: every
 place along the reef sees the same wave a little later, so the break line must run along the depth
@@ -82,7 +82,7 @@ wave, 0.5 m cells, with the strip made wider:
   only, so this is strong evidence, not proof in 3D.
 - **The 9 to 19% smaller tube comes from that same 16 m strip.** It may differ on a wide reef.
 
-**Where the break is.** The five [pool.md](pool.md) floors under 4 m of water, in 1D, against where
+**Where the break is.** The five [results.md](results.md) floors under 4 m of water, in 1D, against where
 and when the slice's face goes vertical. "30°" and "45°" are the first moment the front is that
 steep. "Slope only" leaves out the switch's `η/h` criterion, which fires on the ramp, too early:
 
@@ -146,13 +146,13 @@ What each part of the code does today that matters here:
   time-step watch and the guard (estimate, budget, background priority), but not the planning.
 - **The slice** (`crates/waveslice`). `Tank` is water between two fixed walls, started from a
   solitary wave (`solitary.rs`). `wavesim slice pool --ramp` builds pool floors, with the
-  results in [pool.md](pool.md). The hand-off from a 2D run (`handoff.rs`) waits for a settled
+  results in [results.md](results.md). The hand-off from a 2D run (`handoff.rs`) waits for a settled
   swell and cuts along `x`, so pools need a transient, oblique variant (step 10).
 - **Peel.** `tools/direction.py` reads the peel angle from a periodic run's first-harmonic
   phase (about 20° on Pipeline). A single pool wave has no phase to read, so the pool needs
   arrival times instead (step 3). Two 3D Basilisk runs give numbers to check a depth-averaged peel
-  against (step 5): the V1 slope on a 32 m strip ([3d-box.md](3d-box.md)) and the 1 in 6 pool floor
-  on a 16 m strip ([pool.md](pool.md)), both with the depth lines at 20°.
+  against (step 5): the V1 slope on a 32 m strip ([3d-box.md](../3d-box.md)) and the 1 in 6 pool floor
+  on a 16 m strip ([results.md](results.md)), both with the depth lines at 20°.
 - **The viewer** (`viewer/`) loads a whole run as `float32` (120 MB for Pipeline). There is no
   compact export, so nothing can be hosted yet.
 
@@ -252,11 +252,11 @@ made of. It cannot say whether the lip throws or spills, how big the tube is, or
 ratio. Those are what people judge a pool wave by on video, so a design is not finished without
 them.
 
-- **Cost.** A slice takes 6 to 25 minutes on one efficiency core (README, [pool.md](pool.md)).
+- **Cost.** A slice takes 6 to 25 minutes on one efficiency core (README, [results.md](results.md)).
   Three to five sections of one design is under two hours, a heavy job to put to Max, once per
   design. Inside an optimiser that evaluates 50 designs it would be 50 to 100 hours. So the loop
   (step 11) scores on depth-averaged metrics only, and slices check the best one or two.
-- **Scaling helps.** A slice is frictionless, so it scales by Froude's rule ([pool.md](pool.md)).
+- **Scaling helps.** A slice is frictionless, so it scales by Froude's rule ([results.md](results.md)).
   One set of slices covers the same design at every size.
 - **Where to cut.** Along the wave's own path at the break point, not along `x`. The front's
   arrival times (step 3) give the path.
@@ -285,7 +285,7 @@ wave crosses.
 | **Peel speed `V_p`** | `ds / dt_b`, a least-squares slope over a window along the line (10 m by default) | **Yes: within 5% of Basilisk on both 3D strips. The number to lead with** |
 | Peel angle `α` | The angle between the front (perpendicular to `∇T`) and the break line. 0° breaks all at once (a closeout); 90° never peels | Less: it depends on which part of a spread-out crest is followed |
 | Walker's relation | `V_p = c_b / sin α` (Walker 1974, as quoted by Scarfe et al. 2009), with `c_b` the front's speed there. A check on the two above, within 10% | Check |
-| Height along the break | The highest surface above still water at the break point, up to just after `t_b` | Yes. Shoreward of the break the heights are too tall ([surf-zone.md](surf-zone.md)); the metrics stop at the break line |
+| Height along the break | The highest surface above still water at the break point, up to just after `t_b` | Yes. Shoreward of the break the heights are too tall ([ocean/surf-zone.md](../ocean/surf-zone.md)); the metrics stop at the break line |
 | Breaker type | Grilli et al.'s (1997) slope parameter for a single wave, `S₀ = 1.521 s / √(H₀/h₀)`, with `s` the slope along the path. A rough guide only: the slice is the real answer | Rough |
 | Rideable stretch | A run of the break line where the height is at least `H_min` and the peel speed at most `V_max`. Both are parameters: 0.6 m and 10 m/s by default. One study of surfers' manoeuvres (PLOS ONE, PMC7173857, seen only as a search excerpt) has 9 to 11.5 m/s, so 10 m/s is already for good surfers. Hutt, Black & Mead (2001) rank breaks by peel angle and height on a ten-point scale; their limits are still to be read from the paper | Convention |
 | Ride length, duration | The arc length of the longest rideable stretch, and `∫ ds / V_p` along it | Convention, on robust inputs |
@@ -365,7 +365,7 @@ Step 1 lands on its own.
 | Focusing by a shaped floor | Whalin (1971), as tabulated in later Boussinesq papers (Madsen & Sørensen 1992 among them; the tabulated values still to be found) | Step 8 |
 | Breaking on a slope | Ting & Kirby (1994), already in `crates/wavecore/tests/data` | Already passing |
 | Peel on a shaped reef | Henriquez (2005), a TU Delft MSc thesis with laboratory peel angles over an artificial surf reef (whether the numbers are tabulated is still to check) | A check on the peel-angle metric, if usable |
-| The overturn of a pool wave | Feddersen et al. (2023): lidar of 22 Surf Ranch waves | Already used in V1 and [pool.md](pool.md) |
+| The overturn of a pool wave | Feddersen et al. (2023): lidar of 22 Surf Ranch waves | Already used in V1 and [results.md](results.md) |
 | A whole commercial pool | None found. Pool companies do not publish their floors or wave-maker motions | |
 
 ## Where the code goes
@@ -374,7 +374,7 @@ Step 1 lands on its own.
 know nothing of either: `wavecore` (the physics), `waveslice` (the side-on wave) and `waveio` (the
 files). The mix is in `crates/wavesim`. Its `lib.rs` is 2,343 lines and holds the swell planning,
 the stepping and the statistics together, and the pool's floors are in `slice.rs` beside the reef
-lines. The docs are all in one folder, with `pool.md` (results) next to `pools.md` (this plan).
+lines. The docs have already moved into `docs/ocean/` and `docs/pool/`.
 
 Where it ends up:
 
@@ -392,7 +392,7 @@ crates/wavesim/tests/                ocean.rs, pool.rs
 docs/
   data-format, dispersion, v1-breaking-wave, 3d-box    shared, stay where they are
   ocean/                             pipeline, bathymetry, surf-zone, spot-sheets, forecast-tables
-  pool/                              results.md (now pool.md), plan.md (now pools.md)
+  pool/                              results.md (was pool.md), plan.md (this plan, was pools.md)
 ```
 
 - **The rule.** `ocean/` and `pool/` may use the shared files and never each other. If both need
@@ -404,8 +404,7 @@ docs/
   Pool-only code goes into `pool/` from its first line (step 4). The existing ocean code moves once,
   in a PR of its own just before step 7 (step 7a), when `wavesim pool` first needs the shared
   running code. Moving it earlier would only hold up step 1.
-- **The docs move first**, in a small PR right after this plan merges. Moves and links only: the
-  README's map, the links between docs, and about ten files that name a doc in a comment.
+- **The docs moved first** (2026-12-14), in the same PR as this plan. Moves and links only.
 
 ## The steps
 
@@ -495,9 +494,9 @@ threads on the efficiency cores. It errs long.
 - **Effort.** 2 sessions.
 - **Compute.** Short tanks, seconds to a few minutes on one efficiency core each. The longer
   ones run on GitHub.
-- **To show.** A pool floor from [pool.md](pool.md) broken from a paddle stroke instead of a
+- **To show.** A pool floor from [results.md](results.md) broken from a paddle stroke instead of a
   solitary wave, in `slice.html`: the first paddle-to-lip run, fully nonlinear, in 2D. Also how
-  much the wave-maker changes the tube, which [pool.md](pool.md) lists as left out.
+  much the wave-maker changes the tube, which [results.md](results.md) lists as left out.
 
 ### Phase 2: a pool case and its metrics
 
@@ -528,7 +527,7 @@ threads on the efficiency cores. It errs long.
   `crates/wavesim/tests/pool.rs` (new).
 - **Known answers.**
   1. The break rule in 1D against the slice: within 3.5 m and 0.7 s on the five
-     [pool.md](pool.md) floors, always early. Then the same bound, set now, on two floors it has
+     [results.md](results.md) floors, always early. Then the same bound, set now, on two floors it has
      not seen (`8:0.6` and `5:0.4` under 4 m, two new slices).
   2. Ting & Kirby's two breakers with the slope-only switch: the break point still within the
      existing test's 0.5 m. If not, the pool setting is written up as for steep floors only.
@@ -575,7 +574,7 @@ threads on the efficiency cores. It errs long.
   with a hand-off and one `wavesim slice pool` give the same output as before, byte for byte
   (SHA-256), apart from any timings in the headers. No file in `ocean/` names `pool`, nor the
   reverse: a small test checks it.
-- **Effort.** 1 session, with the docs move.
+- **Effort.** 1 session.
 - **Compute.** Quiet tests. The three comparison runs are short and guarded, put to Max.
 - **To show.** Nothing new to see, but a repo someone can find their way around, which a hiring
   manager will look at.
@@ -657,7 +656,7 @@ threads on the efficiency cores. It errs long.
   per design, put to Max.
 - **To show.** Basin A's tube at three points along the break: its area over the height squared,
   against the Surf Ranch's measured range, with the 10 to 20% a 3D peel took off stated beside
-  it. The vortex ratio is reported, not aimed at: [pool.md](pool.md) found it a weak measure.
+  it. The vortex ratio is reported, not aimed at: [results.md](results.md) found it a weak measure.
   Added to the hosted page.
 
 ### Phase 3: wave sequence design
@@ -756,7 +755,7 @@ threads on the efficiency cores. It errs long.
 | 4 | Break rule and metrics module | 2 | 3 | 3 | quiet; two slices |
 | 5 | The peel against Basilisk and the exact answer | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
-| 7a | Docs and ocean code into their own folders | 2 | 1 | nothing | quiet; three short runs |
+| 7a | Ocean code into its own folder | 2 | 1 | nothing | quiet; three short runs |
 | 7 | `wavesim pool` and basin A | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
@@ -766,7 +765,7 @@ threads on the efficiency cores. It errs long.
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
 | 14 | Preprint and public page | 6 | 2–3 | 8, 9, 10 | none |
 
-In order: the docs move, then 1, 2, 3, 4, 5, 7a, 7, then 8 and 9, then 10, 11, 12 and 14. Step 6
+In order: 1, 2, 3, 4, 5, 7a, 7, then 8 and 9, then 10, 11, 12 and 14. Step 6
 can go any time, and fits beside steps 1 to 5 in its own worktree, since it touches only `waveslice`. Step 13 waits
 until there is a reason. Steps 1 to 5, 7a and 7 are about 12 to 13 sessions and give a pool
 with numbers. Everything is about 26 to 28 sessions, 29 to 31 with 2b and 13. Steps 3 to 5 do not need
@@ -786,7 +785,7 @@ Points along the way where there is something to show:
 
 - **A depth-averaged model breaks a wave as a bore.** The break line, the peel and the heights
   up to the break are its strength. The lip is the slice's job, one section at a time, in 2D.
-- **The inner surf zone is too tall** ([surf-zone.md](surf-zone.md)). The pool metrics stop at
+- **The inner surf zone is too tall** ([ocean/surf-zone.md](../ocean/surf-zone.md)). The pool metrics stop at
   the break line, and reset times read the whole pool, so the excess whitewater may make the
   reset time a little long. The slope-only switch of step 4 is a setting for where a pool wave
   first breaks, not a new try at the surf zone. That project stays closed.
@@ -817,7 +816,7 @@ Points along the way where there is something to show:
    rented machine.
 4. **Adding `wavesim pool` to the heavy-compute hook**, which lives outside the repo
    (`~/.claude/hooks/heavy-compute-guard.py`).
-5. **Whether to spend another 3D run**, and on what. [pool.md](pool.md) suggests a larger angle
+5. **Whether to spend another 3D run**, and on what. [results.md](results.md) suggests a larger angle
    (about 11 hours for a 16 m strip). On the trial's evidence a 16 m strip would mislead again: it
    needs 32 m or more, about twice the time. Step 5 first, then decide.
 
@@ -880,4 +879,4 @@ Points along the way where there is something to show:
   992–1012. Boundary options from the SWASH user manual,
   [swash.sourceforge.io](https://swash.sourceforge.io/online_doc/swashuse/swashuse.html).
 - Feddersen et al. (2023), Mead & Black (2001), Pick & Feddersen (2026): as in
-  [pool.md](pool.md).
+  [results.md](results.md).

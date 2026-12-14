@@ -368,7 +368,7 @@ impl Solver {
     /// the whole run, as if they were always breaking: the switch `phi` reads 0 there, so the
     /// dispersive terms are off and the reconstruction keeps the MC limiter, and a broken wave
     /// goes on as a shock, which dissipates it. For the surf zone shoreward of a known break
-    /// line (docs/surf-zone.md): with dispersion left on, the switch lets a broken wave go on as
+    /// line (docs/ocean/surf-zone.md): with dispersion left on, the switch lets a broken wave go on as
     /// a smooth bore that hardly loses height. Only the dynamics see it;
     /// [`Solver::breaking_indicator`] still reads the surface alone, so a run's breaking
     /// statistics stay comparable with runs without it. Panics if the length is not the

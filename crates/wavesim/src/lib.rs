@@ -76,13 +76,13 @@ pub struct RunOptions {
     /// Follow breaking fronts and give them an eddy viscosity (`wavecore::Breaking::viscosity`),
     /// so broken waves lose height on their way to the shore as the laboratory's do. Only with
     /// `dispersive`. Off by default: it breaks a plunging laboratory wave early, and has not
-    /// been tried on a reef (docs/surf-zone.md).
+    /// been tried on a reef (docs/ocean/surf-zone.md).
     pub breaking_viscosity: bool,
     /// Plain shallow water shoreward of this break line, the rest dispersive as usual
     /// ([`Solver::with_shallow_cells`]), so broken waves dissipate as shocks instead of going
     /// on as smooth bores. The line comes from an earlier run of the same bed and swell without
     /// it ([`BreakLine::from_run`]), so the break itself cannot move. Only with `dispersive`,
-    /// and not with `breaking_viscosity` or a hand-off. Experimental (docs/surf-zone.md).
+    /// and not with `breaking_viscosity` or a hand-off. Experimental (docs/ocean/surf-zone.md).
     pub shallow_inside: Option<BreakLine>,
     /// Run the swell's crossing on cells twice as large and only the reef on the bed's own
     /// cells, driven by the coarse run (see [`Fine`]); `false` runs everything on one grid.

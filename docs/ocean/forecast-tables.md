@@ -214,13 +214,13 @@ the provenance, and run a few points on both machines to bound the difference.
 ### Direction: can one bed serve every direction?
 
 **Not with today's side walls.** The wave-maker supports oblique incidence. `Drive` in
-[`crates/wavecore/src/forcing.rs`](../crates/wavecore/src/forcing.rs) sets
+[`crates/wavecore/src/forcing.rs`](../../crates/wavecore/src/forcing.rs) sets
 `k_y = k sin θ`, drives the phase `ωt − k_y y`, and divides the flux by `cos θ`. The Snell and
 wave-action test checks it, in shallow water with periodic `y`. Three things stop it serving a
 real bed:
 
 1. `wavesim run` never uses it: it builds the maker with `angle: 0.0`
-   ([`crates/wavesim/src/lib.rs:1241`](../crates/wavesim/src/lib.rs)).
+   ([`crates/wavesim/src/lib.rs:1241`](../../crates/wavesim/src/lib.rs)).
 2. The sides are walls, and a wall mirrors. A swell at θ reflects off each side wall as one at
    −θ, so the domain fills with the crossing pair, a pattern that stands along the shore. The
    wall is exact only for θ = 0 over a bed that is uniform along the shore, which is why it was
@@ -524,7 +524,7 @@ Parked with the rest of this doc; the live plan is [spot-sheets.md](spot-sheets.
    tool (the datum is checked, section 4).
 4. wavesim changes, each with a test. Done on 2026-11-04: how a run reads its break (the break
    point as the shoreward-most cell within 3% of the tallest, and `reflection` and `shore_break`
-   on every break point, see [data-format.md](data-format.md)). Still to do: wall time in
+   on every break point, see [data-format.md](../data-format.md)). Still to do: wall time in
    `run.json`, `tools/direction.py` reading the first harmonic a run now saves so direction and
    peel need no frames, `--no-frames`, and the resumable `wavesim table` batch driver with its reducer.
 5. Draw the Coxos lineup in the bed's frame.

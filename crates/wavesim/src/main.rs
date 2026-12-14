@@ -65,12 +65,12 @@ enum Command {
         dispersive: bool,
         /// Follow breaking fronts and give them an eddy viscosity, so broken waves lose height
         /// on the way to the shore. Experimental: at Coxos in 2D it breaks the reef
-        /// early (docs/surf-zone.md)
+        /// early (docs/ocean/surf-zone.md)
         #[arg(long)]
         breaking_viscosity: bool,
         /// Plain shallow water shoreward of the break line of an earlier run (its folder), which
         /// must have had the same bed, swell and tide without this or the breaking viscosity, so
-        /// broken waves dissipate as shocks. Experimental (docs/surf-zone.md)
+        /// broken waves dissipate as shocks. Experimental (docs/ocean/surf-zone.md)
         #[arg(long, value_name = "RUN")]
         shallow_inside: Option<PathBuf>,
         /// Run everything on the bed's own cells, on one grid, instead of carrying the swell

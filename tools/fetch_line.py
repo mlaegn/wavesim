@@ -17,7 +17,7 @@ across the strip lets it count in proportion. On Pipeline one 1 m line made a ba
 out of a pocket in the reef narrower than 20 m. A point any of the parallel lines has no data
 for stays a gap. `--width 0` takes the single line, written as `data/<bed>_line_<y>.json`.
 
-The default DEM is the 2013 USACE NCMP topobathy lidar of Oahu, 1 m (see docs/bathymetry.md),
+The default DEM is the 2013 USACE NCMP topobathy lidar of Oahu, 1 m (see docs/ocean/bathymetry.md),
 whose gaps are masked, not filled: a gap is written as null.
 """
 

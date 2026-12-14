@@ -1,5 +1,5 @@
 //! Cells held to plain shallow water (`Solver::with_shallow_cells`), the surf-zone fallback in
-//! docs/surf-zone.md: there the dispersive model must be exactly the shallow-water one, and
+//! docs/ocean/surf-zone.md: there the dispersive model must be exactly the shallow-water one, and
 //! the breaking statistics must not see the difference.
 
 use wavecore::{Bathymetry, Dispersion, GHOST, Grid, Order, Solver, State};

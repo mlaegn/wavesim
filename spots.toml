@@ -49,7 +49,7 @@ clip_above = 6.0
 
 # Neither source reaches from the surf zone to the wave-maker alone. Both are relative to lowest
 # astronomical tide; mean sea level is 2.0 m above it at Cascais (checked in
-# docs/forecast-tables.md, section 4). The LiDAR is EMODnet HR's 590_HR_Lidar_Centro (unzip
+# docs/ocean/forecast-tables.md, section 4). The LiDAR is EMODnet HR's 590_HR_Lidar_Centro (unzip
 # SDN_CPRD_590_HR_Lidar_Centro.zip); the DTM is EMODnet's 2024 mean depth, cut to
 # 9.56-9.36 W, 38.93-39.08 N.
 [coxos.merge]
@@ -60,7 +60,7 @@ shift_m = -2.0
 [coxos.sheet]
 # tools/spot_sheet.py. One table per swell below, and in it one row per open-sea direction;
 # `maker` is that direction at the wave-maker after the shelf has bent it, which depends on the
-# period and the maker's depth (Snell; docs/spot-sheets.md section 1). The trusted
+# period and the maker's depth (Snell; docs/ocean/spot-sheets.md section 1). The trusted
 # rows reach 150 m past the run's north margin line, over the point: there the 2400 m box agrees
 # with the 1200 m one within 16 m and 1% (340 deg, 2026-11-06). Reaching as far into the south
 # margin scattered break points far offshore, so the south edge stays at 300 m.

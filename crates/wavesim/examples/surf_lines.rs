@@ -1,4 +1,4 @@
-//! Step 2 of docs/surf-zone.md and its fallback: single cross-shore lines of Pipeline and Coxos,
+//! Step 2 of docs/ocean/surf-zone.md and its fallback: single cross-shore lines of Pipeline and Coxos,
 //! each run without a surf-zone fix and with one, and a table of what the fix changes. The fix is
 //! the breaking viscosity, or with `--fix shallow` plain shallow water shoreward of the break
 //! line the run without it found.
@@ -30,7 +30,7 @@ const ROW: usize = 1;
 /// Wall-clock limit per run, so a run that crawls cannot hold the laptop.
 const MAX_SECONDS: f64 = 20.0 * 60.0;
 
-/// The bounds fixed in docs/surf-zone.md before the first run.
+/// The bounds fixed in docs/ocean/surf-zone.md before the first run.
 const MOVE_M: f64 = 10.0;
 const DEPTH_SHARE: f64 = 0.10;
 const HEIGHT_SHARE: f64 = 0.10;

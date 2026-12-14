@@ -1,6 +1,6 @@
 # Pipeline: what the model finds
 
-Results of the 2D run and the slice solver on the Banzai Pipeline bed (`data/pipeline.json`, the 3 m NOAA CUDEM; see [bathymetry.md](bathymetry.md)), with the lines the slices break on taken from the 2013 USACE 1 m lidar. The short version is in the README, under [What it finds on Pipeline, in short](../README.md#break-one-wave-side-on), and so is how to break a wave on a real line. The first case below was run with:
+Results of the 2D run and the slice solver on the Banzai Pipeline bed (`data/pipeline.json`, the 3 m NOAA CUDEM; see [bathymetry.md](bathymetry.md)), with the lines the slices break on taken from the 2013 USACE 1 m lidar. The short version is in the README, under [What it finds on Pipeline, in short](../../README.md#break-one-wave-side-on), and so is how to break a wave on a real line. The first case below was run with:
 
 ```bash
 uv run --python 3.12 --with rasterio --with numpy --with scipy --with pyproj \
