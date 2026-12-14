@@ -676,7 +676,7 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
   beach (shallow water, dispersive, nested, and one that saves a wave for a slice) write the same 23
   files, byte for byte. So does a `wavesim slice pool` with a hand-off, run until its lip lands.
 
-**Step 7. The pool command and an original pool.** *Built 2026-12-14, except basin A's numbers.*
+**Step 7. The pool command and an original pool.** *Built 2026-12-14.*
 
 *What was built*
 
@@ -712,8 +712,26 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
   check says 8.7 m/s along a long reef at 55 degrees, pistons that would move 5.8 m if they were as deep
   as the water, and at most about 5 minutes on 4 efficiency cores. That stroke is long for a paddle: a
   solitary wave holds a lot of water, and deeper water only makes it more. A real pool would use a
-  shorter wave, or push the water in some other way. **The basin has not been run yet.** A slow test
+  shorter wave, or push the water in some other way. A slow test
   holds its arm to 8.7 m/s within 10%.
+- **Basin A's numbers.** One half, 120 s of water, 4.9 minutes on 4 efficiency cores (2026-12-14).
+  The other half is its mirror image.
+
+| | |
+|---|---|
+| Peel speed, over 10 m from the point and the side wall | 8.2 to 8.6 m/s, mean 8.5; designed for 8.7 |
+| Ride, each way | 96 m in 11.6 s |
+| Crest where it breaks | 1.39 m at the point, 1.13 m half way, 1.05 m at the end |
+| Where it breaks | just past the reef's edge, in 0.5 m of water |
+| Energy in the wave, both halves | 6.6 kWh |
+| Calm again | not within the 120 s, so no waves per hour: under about 35 |
+
+- **What is left over is slosh.** After about a minute roughly 2% of the wave's energy is left
+  (estimated from the surface alone). It runs slowly from side to side and over the shallow shelf, a
+  few centimetres high, and over the reef that still moves the water faster than the 0.1 m/s that
+  counts as calm. The walls send everything back and only the far end absorbs. A pool that wants more
+  waves an hour needs absorbers elsewhere too, which is a design question for the sweep (step 11).
+- **0.5 m over the reef is shallow** for a wave this size. It is a number in the file, to be varied.
 - **Left out.** A reef with a peak in the middle of its slope, and giving the modules a piston's stroke
   in the file. The waves are solitary waves only.
 
@@ -754,9 +772,8 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 - **Effort.** 2 to 3 sessions.
 - **Compute.** The whole basin for 60 s: about 4 minutes on 0.5 m cells and 35 minutes on 0.25 m,
   half of that for half the basin. 0.5 m is the working size; 0.25 m is over the 12-minute limit
-  either way, so it is one confirming run put to Max, or GitHub. `wavesim pool` must also be
-  added to the heavy-compute hook's list of guarded commands, beside `wavesim run` and `wavesim
-  slice` (the hook lives outside the repo).
+  either way, so it is one confirming run put to Max, or GitHub. The heavy-compute hook, which lives
+  outside the repo, guards `wavesim pool` beside `wavesim run` and `wavesim slice` (added 2026-12-14).
 - **To show.** The first pool numbers: peel speed and angle along the break, ride length and
   duration each way, height along the break, energy per wave in kWh, reset time and waves per
   hour. Locally in the viewer as an ordinary run.
@@ -894,7 +911,7 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 | 5 | The peel against Basilisk and the exact answer: **built** | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
 | 7a | Ocean code into its own folder: **built** | 2 | 1 | nothing | quiet; three short runs |
-| 7 | `wavesim pool` and basin A: **built**, basin A to be run | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
+| 7 | `wavesim pool` and basin A: **built** | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |
