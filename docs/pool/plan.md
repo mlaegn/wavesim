@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan, nothing built. It turns the broad roadmap (kept outside the repo, in
+A plan; step 1 is built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -44,8 +44,8 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   Whalin's (1971) focusing shoal, comes before any public pool page. The SWASH and FUNWAVE-TVD
   comparison comes after the pool case, because it needs a pool case to compare on. It runs on
   GitHub's machines, not the laptop.
-- **First PR that lands on its own:** step 1, a source line with a programmable flux history.
-  It changes no existing result and comes with exact linear answers.
+- **Built so far:** step 1, a wave-maker driven by a paddle's stroke. It changes no existing result
+  and makes waves within 0.5% of full theory for a piston.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -122,7 +122,8 @@ What each part of the code does today that matters here:
   boosted by `exp(k_x² σ² / 2)` to undo the Gaussian's roll-off. `Solver` holds at most one
   (`wavemaker: Option<Drive>`, `solver.rs`). The calibration depth is read on the middle row
   only (`rebuild_drive`). `Drive::source(x, y, t)` is already a pure function of place and
-  time, which is the right shape to generalise.
+  time, which is the right shape to generalise. (Step 1 has since added a second kind, driven by a
+  flux history.)
 - **Relaxation zones** (`Relaxation`) pull the water towards any target `(η, u, v)` the caller
   gives at every step. That is already a second wave-maker: Ting & Kirby's laboratory waves are
   made by relaxing towards a cnoidal wave (`tests/lab.rs`), and nesting uses it. It needs the
@@ -334,7 +335,7 @@ machine losses.
 ### 5. Sizes, and the first PR
 
 In the steps below. A session is one working session plus Max's review, about half a day.
-Step 1 lands on its own.
+Step 1 landed with this plan.
 
 ### 6. What a hosted viewer export looks like
 
@@ -417,38 +418,47 @@ threads on the efficiency cores. It errs long.
 
 ### Phase 1: programmable wave-makers
 
-**Step 1. A source line with a flux history.** *Lands on its own; build this first.*
+**Step 1. A source line with a flux history.** *Built 2026-12-14.*
 
-- **What changes.** `Drive` becomes a source line whose strength follows a history: the
-  existing sinusoid with its ramp, or a sampled flux `q(t)` (what a paddle face pushes, m²/s)
-  that is filtered once at setup by `c_g / c` and the Gaussian's roll-off, frequency by
-  frequency and cut at `kh` 1.5, with a small DFT written in wavecore. The line can stand against
-  a wall, where all of it goes one way, or in open water, where it is doubled. `σ` is set in
-  depths, 0.75 by default. `Solver` holds a list of drives
-  (`Vec<Drive>` in place of `Option<Drive>`). `WaveMaker` keeps its fields and its behaviour.
-  A paddle helper turns a stroke history `X(t)` into `q = h dX/dt` (piston) or `h dX/dt / 2`
-  (flap).
-- **Files.** `crates/wavecore/src/forcing.rs`, `solver.rs` (`rebuild_drive`, the source in
-  `rhs`), `lib.rs`; `crates/wavecore/tests/waves.rs`, `dispersion.rs`; README (Verification).
-- **Known answers.**
-  1. Nothing moves: the existing tests pass unchanged, and a synthetic `wavesim run` gives the
-     same `frames.f32`, byte for byte (SHA-256).
-  2. Mass: in a closed basin without sponges, the volume added equals `∫ Q dt` along the line
-     to 1e-12.
-  3. A piston at `kh` 0.3, 0.5 and 0.7, with and without dispersion: `H/S = kh` within 1%,
-     amplitude read from the first harmonic at a gauge as the existing tests do. Biésel's value
-     reported beside it.
-  4. A transient pulse (a stroke shaped as half a sine, 8 s long): the surface at a gauge 40 m
-     away matches the linear SGN prediction within 2% of its peak.
-  5. A solitary-wave stroke (the flux of the exact SGN solitary wave, `q = c η`) at `a/h` 0.1 and
-     0.2, against a wall: the crest within 3% of the target after 30 depths and a tail under 6% of
-     it. The trial gave 1% and 5% at 0.2, so these bounds are informed by it. `a/h` 0.3 is reported
-     (10% tail in the trial). The switch stays off at the source in all three.
-- **Effort.** 2 sessions.
-- **Compute.** Quiet: 1D grids of a few hundred cells by 4. Anything over a few seconds is
-  `#[ignore]`d and runs on GitHub.
-- **To show.** A table in this doc: wave height per stroke against `kh`, model against Biésel
-  and Ursell et al.'s flume, with the gap at pool `kh` under 1%.
+A wave-maker can now be driven by what its paddle does. `FluxSource` (`crates/wavecore/src/flux.rs`)
+takes a history of the water pushed per metre of width, `q(t)` in m²/s, which `FluxHistory` works
+out from a piston's or a flap's stroke. It stands in the pool's wall (`at_wall`) or in open water
+(`open`). `Solver::with_flux_source` adds one; call it again for more.
+
+The history is corrected once, at setup, as in question 1, and waves fade out between `kh` 1.5 and
+2. A history that jumps is refused: what can be made of it may stray at most 10% from what was
+asked. The source is 0.75 of the depth wide unless told otherwise. Nothing uses it yet outside the
+tests; `wavesim pool` will (step 7).
+
+Wave height over piston stroke, 3 m of water, 60 cells to a wavelength:
+
+| `kh` | Theory here, `H/S = kh` | wavecore, SGN | wavecore, shallow water | Biésel, full theory |
+|---|---|---|---|---|
+| 0.3 | 0.300 | 0.300 | 0.299 | 0.300 |
+| 0.5 | 0.500 | 0.500 | 0.498 | 0.499 |
+| 0.7 | 0.700 | 0.700 | 0.697 | 0.697 |
+
+Against Biésel's full theory that is within 0.5% at a pool's `kh`. A real flume is further off:
+Ursell, Dean & Yu (1960) measured heights 3.4% below theory at small steepness.
+
+| Check | Bound | Measured |
+|---|---|---|
+| Swell runs unchanged: shallow, SGN and nested, before and after | same bytes | same SHA-256, every output file |
+| Volume pushed into a closed basin, at a wall and in open water | 1e-8 | 7e-10 |
+| Two sources add up to one (shallow water) | 1e-12 | passes |
+| Piston, the table above | 1% | 0.5% at worst |
+| The same wave from this and from the swell wave-maker | 0.5%, 0.02 rad | 0.004%, under 0.001 rad |
+| Half-sine push, 8 s: the surface 40 m away against linear SGN theory | 2% of its peak | 1.1% |
+| Solitary wave 0.1 of the depth tall, after 30 depths | crest 3%, tail 6% | 0.2%, 0.8% |
+| The same at 0.2 | crest 3%, tail 6% | 0.9%, 3.5% |
+| The same at 0.3 | crest 3%, tail reported | 1.7%, 6.3% |
+| Breaking switch at the source, all three solitary waves | off | off |
+
+- **Changed from the plan.** The new source is a type of its own beside the swell's `WaveMaker`, not
+  one list of both, so the swell's code is untouched. The volume bound was planned at 1e-12 and is
+  1e-8: the correction reaches slightly ahead in time, and the sliver that falls before time zero is
+  never pushed in.
+- **Still open.** The depth is read on the middle row, as for the swell. Step 2 reads it per segment.
 
 **Step 2. Segments and stagger.**
 
@@ -459,7 +469,7 @@ threads on the efficiency cores. It errs long.
   middle row. The existing single-line `WaveMaker` keeps its middle-row calibration, so no
   swell run changes. A time stagger `Δt` between modules `d` apart sends the crest off at
   `sin θ = c Δt / d`.
-- **Files.** `forcing.rs`, `solver.rs`, `crates/wavecore/tests/waves.rs`; README.
+- **Files.** `flux.rs`, `solver.rs`, `crates/wavecore/tests/flux_source.rs`; README.
 - **Known answers.**
   1. N segments fired together are the single line to 1e-12.
   2. A stagger sends the wave at the angle `sin θ = c Δt / d` within 0.5°, read from the
@@ -749,7 +759,7 @@ threads on the efficiency cores. It errs long.
 
 | # | Step | Phase | Sessions | Needs | Compute |
 |---|---|---|---|---|---|
-| 1 | Source line with a flux history | 1 | 2 | nothing | quiet |
+| 1 | Source line with a flux history: **built** | 1 | 2 | nothing | quiet |
 | 2 | Segments, stagger (2b: moving source) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
 | 3 | Energy, arrival time, front steepness | 2 | 1 | nothing | quiet |
 | 4 | Break rule and metrics module | 2 | 3 | 3 | quiet; two slices |
