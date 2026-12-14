@@ -54,7 +54,7 @@ Design rules:
 | [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
 | [docs/ocean/pipeline.md](docs/ocean/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
 | [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, and the steps to Basilisk and 3D |
-| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
+| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5 and 7a built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
 | [docs/v1-breaking-wave.md](docs/v1-breaking-wave.md) | One breaking wave in waveslice, OpenFOAM and Basilisk, scored against Surf Ranch lidar: the short write-up, with figures |
 | [docs/3d-box.md](docs/3d-box.md) | A scope, parked after V1 and a first 3D strip: a 3D Basilisk box around the break, to see whether the peel makes a bigger tube. A made-up 20° peel says no: its tube is 9% smaller than straight |
 | [docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
@@ -464,11 +464,24 @@ wavesim/
     │   ├── src/{lib,bed,run,slice,error}.rs
     │   └── tests/{formats,golden}.rs
     ├── wavesim/                # the command line: `run`, `breaks`, `slice` and `info`
-    │   ├── src/{lib,main,slice,handoff}.rs
-    │   ├── src/pool/           # wave pools: where the wave breaks, how it peels, the ride
-    │   ├── src/front.rs        # when a wave's front arrives, and when it is steep, per cell
-    │   ├── examples/module_row.rs
-    │   └── tests/{run,fronts,pool}.rs
+    │   ├── src/
+    │   │   ├── main.rs         # the commands
+    │   │   ├── lib.rs          # the public names
+    │   │   ├── run.rs          # shared: stepping one grid, its statistics, frames, time estimate
+    │   │   ├── front.rs        # shared: when a wave's front arrives, and when it is steep, per cell
+    │   │   ├── slice.rs        # shared: one wave breaking side-on, over any floor
+    │   │   ├── approach.rs     # shared: the main model carries a wave up to where a slice starts
+    │   │   ├── ocean/          # a swell over a real coast
+    │   │   │   ├── plan.rs     # where the wave-maker goes, the two grids, how long to run
+    │   │   │   ├── swell.rs    # `wavesim run`
+    │   │   │   ├── breaks.rs   # where each row breaks, how, and what the shore sends back
+    │   │   │   ├── handoff.rs  # saving a wave of the swell for a slice
+    │   │   │   └── line.rs     # a slice along a real line of seabed
+    │   │   └── pool/           # a wave pool
+    │   │       ├── floor.rs    # floors of straight ramps
+    │   │       └── metrics.rs  # where the wave breaks, how it peels, the ride
+    │   ├── examples/{module_row,surf_lines}.rs
+    │   └── tests/{ocean,pool,fronts}.rs, layout.rs  # layout: ocean and pool never use each other
     └── waveslice/              # side-on slice, potential flow; no dependencies
         ├── src/{lib,bem,linalg}.rs
         ├── src/{tank,solitary}.rs  # the surface moving in time between walls; a starting wave

@@ -220,7 +220,7 @@ wave-action test checks it, in shallow water with periodic `y`. Three things sto
 real bed:
 
 1. `wavesim run` never uses it: it builds the maker with `angle: 0.0`
-   ([`crates/wavesim/src/lib.rs:1241`](../../crates/wavesim/src/lib.rs)).
+   ([`crates/wavesim/src/ocean/swell.rs`](../../crates/wavesim/src/ocean/swell.rs)).
 2. The sides are walls, and a wall mirrors. A swell at θ reflects off each side wall as one at
    −θ, so the domain fills with the crossing pair, a pattern that stands along the shore. The
    wall is exact only for θ = 0 over a bed that is uniform along the shore, which is why it was
