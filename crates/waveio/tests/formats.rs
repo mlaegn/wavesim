@@ -303,7 +303,7 @@ fn a_run_without_statistics_has_none() {
     assert!(back.header.stats.is_none() && back.stats.is_none());
     let text = std::fs::read_to_string(dir.join("run.json")).unwrap();
     assert!(
-        !text.contains("stats"),
+        !text.contains("stats") && !text.contains("pool"),
         "an absent field should not be written"
     );
 }

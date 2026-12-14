@@ -9,6 +9,7 @@
 
 pub mod front;
 pub mod handoff;
+pub mod pool;
 pub mod slice;
 
 use std::path::PathBuf;

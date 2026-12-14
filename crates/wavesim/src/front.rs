@@ -8,7 +8,7 @@ use wavecore::{Bathymetry, Grid, State};
 const THIN: f64 = 0.05;
 
 /// The first time, per interior cell (row-major, `y` outer), that a front arrives and that it is
-/// steep. NaN where that has not happened.
+/// steep, and how high the surface then gets. NaN where that has not happened.
 ///
 /// Arrival is not taken at the highest surface. On a steep bed a crest spreads out and lags while
 /// its front runs on, and what the shore sends back comes later and can be higher.
@@ -22,6 +22,9 @@ pub struct Fronts {
     slope: Vec<f64>,
     arrival: Vec<f64>,
     steep: Vec<f64>,
+    crest: Vec<f64>,
+    /// Whether the first wave has been and gone.
+    passed: Vec<bool>,
 }
 
 impl Fronts {
@@ -40,6 +43,8 @@ impl Fronts {
             slope: vec![0.0; cells],
             arrival: vec![f64::NAN; cells],
             steep: vec![f64::NAN; cells],
+            crest: vec![f64::NAN; cells],
+            passed: vec![false; cells],
         }
     }
 
@@ -78,6 +83,13 @@ impl Fronts {
             if self.arrival[n].is_nan() && risen >= self.rise {
                 self.arrival[n] = when(risen_before, risen, self.rise);
             }
+            if !self.arrival[n].is_nan() && !self.passed[n] {
+                if risen >= self.rise {
+                    self.crest[n] = self.crest[n].max(surface);
+                } else {
+                    self.passed[n] = true;
+                }
+            }
             if self.steep[n].is_nan() && slope >= self.steepness {
                 self.steep[n] = when(self.slope[n], slope, self.steepness);
             }
@@ -95,6 +107,13 @@ impl Fronts {
     /// When the front was first steep in each cell, in seconds; NaN where it has not been.
     pub fn steep(&self) -> &[f64] {
         &self.steep
+    }
+
+    /// The highest the surface got in each cell while the first wave passed, in metres above still
+    /// water: from its arrival until the surface fell back below the mark it arrived by. What the
+    /// shore sends back later does not count. NaN where no wave has arrived.
+    pub fn crest(&self) -> &[f64] {
+        &self.crest
     }
 }
 
@@ -177,6 +196,20 @@ mod tests {
             let t = front.steep()[n];
             assert!((t - 5.77).abs() < 1e-9, "cell {n}: {t}");
             assert!(back.steep()[n].is_nan());
+        }
+    }
+
+    #[test]
+    fn the_crest_is_the_first_wave_s_and_not_a_taller_one_s_after_it() {
+        let grid = Grid::new(20, 4, 0.5, 0.5);
+        let bed = Bathymetry::flat(&grid, 4.0);
+        let hump = |t: f64, height: f64| height * (1.0 - t * t).max(0.0);
+        let fronts = watch(grid, &bed, (0.4, 9.0), (100, 0.1), |_, _, t| {
+            hump(t - 3.0, 1.0) + hump(t - 7.0, 1.5)
+        });
+        for (crest, arrival) in fronts.crest().iter().zip(fronts.arrival()) {
+            assert!((crest - 1.0).abs() < 1e-9, "{crest}");
+            assert!(*arrival < 3.0);
         }
     }
 
