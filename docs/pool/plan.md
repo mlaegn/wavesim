@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; steps 1 to 5, 7a, 7 and 8 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 to 5, 7a, 7, 8 and 9 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -49,7 +49,8 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   it peels and how long the ride is. They change no existing result. A piston's waves are within
   0.5% of full theory, and a row fired for 30° sends its wave at 30.1°. Step 7a then put the ocean code
   in its own folder, and step 7 added `wavesim pool`, which runs a whole pool from a file. Step 8
-  checked waves focused by a shaped floor against a laboratory tank.
+  checked waves focused by a shaped floor against a laboratory tank, and step 9 made a run small enough
+  to put on a web page and gave the viewer a pool mode.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -159,7 +160,7 @@ What each part of the code does today that matters here:
   against (step 5): the V1 slope on a 32 m strip ([3d-box.md](../3d-box.md)) and the 1 in 6 pool floor
   on a 16 m strip ([results.md](results.md)), both with the depth lines at 20°.
 - **The viewer** (`viewer/`) loads a whole run as `float32` (120 MB for Pipeline). There is no
-  compact export, so nothing can be hosted yet.
+  compact export, so nothing can be hosted yet. (Step 9 added one.)
 
 ## Answers to the open questions
 
@@ -779,7 +780,34 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
   duration each way, height along the break, energy per wave in kWh, reset time and waves per
   hour. Locally in the viewer as an ordinary run.
 
-**Step 9. Export and a pool mode in the viewer.**
+**Step 9. Export and a pool mode in the viewer.** *Built 2026-12-14.*
+
+*What was built*
+
+- **`wavesim export <run>`** writes a pool run again as `wavesim-run` version 2: cells averaged 2 × 2,
+  the surface and the bed in whole millimetres, breaking in one byte. `--until` leaves out the end,
+  where the pool only calms down. Basin A takes 31 KB a frame, so its first 45 s at 5 frames a second
+  are 6.9 MB. That is under the 10 MB without compression, so there is none.
+- **The viewer's pool mode** (`viewer/src/pool.ts`): the break line coloured by peel speed, thick where
+  it can be ridden and grey where it is too fast, a ring where each surfer takes off, a ball where
+  the wave is breaking for them now, and a panel with the numbers.
+- **Half a pool is shown whole.** Basin A is run as one half of a symmetric pool. The viewer adds the
+  mirror image, so there are a left and a right, two surfers and twice the energy.
+- **It works as a static site** from any folder, and on a phone.
+
+*Different from the plan*
+
+- **No crop past the wave-maker.** It would save 5% of basin A and move every coordinate in the `pool`
+  block. The viewer hides that strip already.
+- **Only pool runs.** Ocean runs record widths in cells and one break point per row, which averaging
+  would have to rewrite. That can wait until somebody wants to host one.
+- **Frames every 0.2 s, not 0.5.** In half a second the steep front moves three cells of the export, and
+  between two such frames it turned into steps. Basin A's file now asks for 0.2 s, in which the front
+  moves about one.
+- **No side views of slices in the export.** There are none of basin A before step 10.
+
+*The plan, as it was written*
+
 
 - **What changes.** `wavesim export` as in question 6. The viewer reads version 2. A pool mode
   draws the break line coloured by peel speed, the rideable stretches, the takeoff points, and
@@ -956,7 +984,7 @@ peak. The test itself runs on 5 cm cells, on GitHub.
 | 7a | Ocean code into its own folder: **built** | 2 | 1 | nothing | quiet; three short runs |
 | 7 | `wavesim pool` and basin A: **built** | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal: **built** | 4 | 1–2 | 1 | slow tests on GitHub |
-| 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
+| 9 | Export and viewer pool mode: **built** | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |
 | 11 | Optimiser | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
 | 12 | SWASH and FUNWAVE-TVD | 4 | 3 | 7, 8 | GitHub only |

@@ -1,6 +1,6 @@
 # Data formats
 
-Three main formats connect the pieces: a **bed file**, written by the fetch tool and read by the solver; a **run**, written by the solver and meant for a viewer; and a **slice**, one wave breaking side-on, written by `wavesim slice` for the viewer's side view. Each is a small JSON header next to raw little-endian `float32` data, so anything that can read JSON and bytes can read them (Rust, Python, JavaScript).
+Three main formats connect the pieces: a **bed file**, written by the fetch tool and read by the solver; a **run**, written by the solver and meant for a viewer; and a **slice**, one wave breaking side-on, written by `wavesim slice` for the viewer's side view. Each is a small JSON header next to raw little-endian data, `float32` except in an exported run, so anything that can read JSON and bytes can read them (Rust, Python, JavaScript).
 
 All have `format` and `version` fields. Readers must reject a `format` they do not know and a `version` they do not support.
 
@@ -50,7 +50,7 @@ The data file holds exactly `nx · ny` values: element `j·nx + i` is the bed el
 
 `stats.cells_clipped_above` / `below` count cells the fetch tool flattened to `clip_above` / `clip_below` from `spots.toml`. Land higher than the ceiling is flattened because waves never reach it; deep water is flattened to keep the time step large.
 
-## Run (`wavesim-run`, version 1)
+## Run (`wavesim-run`, versions 1 and 2)
 
 A directory written by `wavesim run`:
 
@@ -101,11 +101,23 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 | `ride.min_height_m`, `ride.max_speed_ms`, `ride.min_length_m` | what counts as a ride (defaults 0.6, 10 and 30) |
 | `max_duration_s`, `frame_interval_s` | the run stops when the pool is calm, and no later than this; how often it writes a frame |
 
+**Exported runs (version 2).** `wavesim export <run>` writes a pool run again, small enough for a web page. It averages blocks of cells (2 x 2 unless `--coarsen` says otherwise), which keeps the water's volume, and stops at `--until` seconds if that is given. Its files are `run.json`, `bed.bin` and `frames.bin`. `version` is 2, `dtype` is `"packed"`, and `encoding` says how the bed and each field are stored, by name:
+
+| `encoding` | One value |
+|---|---|
+| `"f32-le"` | a little-endian `float32`, as in version 1 |
+| `"i16-mm"` | a little-endian `int16` of whole millimetres, for metres within 32.767 of zero |
+| `"u8-unit"` | one byte of 255ths, for a share from 0 to 1 |
+
+The bed and `eta` are in `"i16-mm"`, so `eta` still equals the bed where a cell is dry, and `breaking` is in `"u8-unit"`. The blocks follow one another as in version 1 without padding, so an `int16` can start at an odd byte. The `pool` block is the run's own: its `break_line` still has one entry per row of the finer cells, so look places up by their `y_m`. `waves` gains `exported_from_cell_m` and `run_end_s`, when the whole run ended. There is no `stats`.
+
 **Nested runs.** `wavesim run` writes the reef, on the bed's own cells, as the run in the output directory, and the coarse run that carried the swell across the shelf, with the wave-maker, as a run of its own in `coarse/` inside it. The reef's run has no wave-maker; its `waves` record `nested_in` (`"coarse"`), `coarse_cell_m`, `fine_start_s` (its first frame is then, not at 0), `edge_depth_m` (the depth where the reef grid begins), `zone_offshore_cells` (the relaxation zone along its offshore edge, which is the coarse run, not this one; `near_field_end_m` is its end, and `sponge_offshore_cells` its width, so a viewer starts past it and marks it as a model zone) and `coarse_breaking_in_zone` (the largest fraction of the time the coarse run spent breaking under that zone, in the middle half of the width, which should be 0). A reader must not assume `times` starts at 0.
 
-**Writing over a run.** A run into a directory that already holds one replaces it: before its first frame it removes the old run's `run.json`, `bed.f32`, `frames.f32` and `stats.f32`, its `handoff_y*.json` lines, and those four files in `coarse/` (and `coarse/` itself if nothing else is in it), so nothing of the old run is read as the new one's. Other files in the directory are kept. `run.json` is written last, so a run that stopped part-way, crashed or killed, has frames but no header, and cannot be read; one stopped by `--max-minutes` finishes normally and says so (`truncated`).
+**Writing over a run.** A run into a directory that already holds one replaces it: before its first frame it removes the old run's `run.json`, `bed.f32`, `frames.f32` and `stats.f32` (or `bed.bin` and `frames.bin`), its `handoff_y*.json` lines, and those four files in `coarse/` (and `coarse/` itself if nothing else is in it), so nothing of the old run is read as the new one's. Other files in the directory are kept. `run.json` is written last, so a run that stopped part-way, crashed or killed, has frames but no header, and cannot be read; one stopped by `--max-minutes` finishes normally and says so (`truncated`).
 
 ## Reading a run
+
+Version 1; for version 2 read each block by its `encoding`.
 
 Python:
 

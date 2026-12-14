@@ -56,7 +56,7 @@ Design rules:
 | [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
 | [docs/ocean/pipeline.md](docs/ocean/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
 | [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, and the steps to Basilisk and 3D |
-| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a, 7 and 8 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
+| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a, 7, 8 and 9 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
 | [docs/v1-breaking-wave.md](docs/v1-breaking-wave.md) | One breaking wave in waveslice, OpenFOAM and Basilisk, scored against Surf Ranch lidar: the short write-up, with figures |
 | [docs/3d-box.md](docs/3d-box.md) | A scope, parked after V1 and a first 3D strip: a 3D Basilisk box around the break, to see whether the peel makes a bigger tube. A made-up 20° peel says no: its tube is 9% smaller than straight |
 | [docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
@@ -226,7 +226,7 @@ The page draws the bed as terrain and the surface as a mesh displaced by the sto
 - **Cameras.** *Oblique* along the break, *Top*, and *Beach*, a surf-cam view from the waterline looking out along the lineup.
 - **Controls.** Play and pause (space), scrub, step by a frame (arrow keys), speed, and a **Height ×** slider (default 4) that stretches heights so small waves show.
 
-`npm run build` makes a static site in `viewer/dist`; it contains no runs, which are large and git-ignored.
+`npm run build` makes a static site in `viewer/dist`, which works from any folder of a web server. It contains no runs, which are large and git-ignored: put exported ones in `runs/<name>` beside its `index.html`, and name them in `runs/index.json`: `{ "runs": ["basin-a"], "slices": [] }`.
 
 ## Break one wave side-on
 
@@ -295,9 +295,12 @@ To watch it, start the viewer (see above) and open **Side view of a break**, or 
 ```bash
 cargo run --release -p wavesim -- pool pools/basin-a.json --check   # the design, and what to expect
 cargo run --release -p wavesim -- pool pools/basin-a.json           # run it
+cargo run --release -p wavesim -- export out/pool/basin-a --until 45  # a small copy, for a web page
 ```
 
 A pool is a small file: the basin, the depth, the wave, the row of modules that makes it, the reef and the absorbing beach ([the format](docs/data-format.md)). `--check` refuses a design the model could not be believed on, and says why. A run sends one wave down the pool, stops once the water is calm again, and prints where the wave broke, the rides it gave, the energy it took and the waves an hour the pool could make. It writes an ordinary run directory, `out/pool/<name>`. The guards are those of `wavesim run`: the efficiency cores, 4 threads, 12 minutes.
+
+**In the browser.** The viewer shows a pool with the line where the wave breaks on the water, coloured by how fast it peels and thick where it can be ridden, a ring where each surfer takes off, a ball where the wave is breaking for them at that moment, and the numbers beside it. A run of half a symmetric pool is shown whole. `wavesim export` writes a copy a tenth of the size in `out/export/<name>`, on cells twice as wide, for a web page (under "View a run").
 
 `pools/basin-a.json` is a pool of our own: a straight wave meets a V-shaped reef and peels both ways from its point. The model, what it can and cannot say about a pool, and what comes next are in [docs/pool/plan.md](docs/pool/plan.md).
 
@@ -388,8 +391,9 @@ Choose the order with `Solver::with_order`; the default is `Order::Second`. Add 
 | A pool from a file | The reef of an earlier test, described in a file and with the wave made by modules, breaks within one cell of the same place on every row, 0.1 s and 5% of the height (measured one cell, 0.05 s and 1.4%); a pool with walls all round keeps its water to 1e-9; the wave's energy is within 5% of the exact solitary wave's (measured 4% over); a design that breaks a rule is refused with the reason |
 | Budget | A run estimated to take longer than its budget is refused before it writes anything; one that runs over its limit anyway stops and keeps a valid shorter run |
 | Coarsening | 2 x 2 blocks are averaged, the leftover edge cells dropped |
-| Viewer data layer | 38 tests: header and file validation, frame offsets, cubic interpolation (follows a wave with under 2% error where a straight line errs by 10%; never puts water below the bed), runs that start after zero, the side margins, the breaker colour scale, slice files and their speed colours, and reading the exact bytes the Rust writer produces |
-| Rust and viewer agree | `waveio`'s golden test writes a tiny run and compares it byte for byte with the fixture the viewer's tests read; if the format drifts, one of them fails |
+| Viewer data layer | 51 tests: header and file validation, frame offsets, cubic interpolation (follows a wave with under 2% error where a straight line errs by 10%; never puts water below the bed), runs that start after zero, the side margins, the breaker colour scale, slice files and their speed colours, and reading the exact bytes the Rust writer produces |
+| A small copy of a run | `wavesim export` averages 2 x 2 cells and stores whole millimetres: what comes back is within 0.5 mm of the average and breaking within 1/255, dry cells stay dry, and a value that does not fit is refused |
+| Rust and viewer agree | `waveio`'s golden test writes a tiny run, in both versions of the format, and compares it byte for byte with the fixture the viewer's tests read; if the format drifts, one of them fails |
 | Slice potential solve | Curved three-node elements: a uniform flow comes out exact (to 6e-13); a standing wave in a closed basin and a wavy surface over a bumpy bed converge at second order or better everywhere, including where the surface meets the walls (measured 1.0e-4 and 4.4e-4 of the largest surface flux on the finest edges). Straight elements were tried first and were only first order at those corners |
 | Slice in time | The surface's nodes follow the water, four solves a step. A 1 mm standing wave has the period of linear theory within 0.05% (measured 0.0008%); a steep one (`ka` 0.25) keeps its energy and volume within 0.1% over four periods (measured 0.004% and 0.001%); a solitary wave 0.2 of the depth travels within 0.05% of Grimshaw's fully nonlinear speed (measured 0.037% fast, where the depth-averaged theory's speed is 0.064% further), its crest steady within 1% (0.93%). Bounds set before the first run. The solitary wave's margins are thin, and the first run failed both: started with the depth-averaged velocity on the surface it was still swinging; it now starts from the velocity profile of the depth-averaged theory |
 | Slice breaking | Solitary waves on a 1:15 slope against Grilli, Svendsen & Subramanya's (1997) slope parameter, which sorts plunging from surging from not breaking. Their plunging case (0.3 of the depth, parameter 0.19) overturns, throws a lip over an open tube and lands, with energy within 0.5% until then (measured 0.37%); a wave 0.07 of the depth (0.38, beyond their 0.37 limit) does not overturn before 0.1 m of water (its face never passes 3°). The landing time agrees between node spacings of 0.04 and 0.05 m (5.985 and 5.986 s). Bounds set before the first run |
@@ -430,6 +434,7 @@ wavesim/
 │   ├── vite.config.ts          # also serves out/ as /runs/
 │   ├── src/
 │   │   ├── run.ts              # header checks, frames, interpolation (no DOM)
+│   │   ├── pool.ts             # a pool's break line, rides and surfers (no DOM)
 │   │   ├── load.ts             # fetch or file loading
 │   │   ├── view.ts             # terrain, water shader, camera, overlays
 │   │   ├── profile.ts          # the side view of one line across the break
@@ -439,8 +444,9 @@ wavesim/
 │   │   └── style.css, sidewave.css
 │   └── tests/
 │       ├── run.test.ts
+│       ├── pool.test.ts
 │       ├── slice.test.ts
-│       └── fixtures/tiny/      # written by waveio's golden test
+│       └── fixtures/tiny/, tiny-packed/  # written by waveio's golden test
 ├── tools/
 │   ├── fetch_spot.py           # crop, rotate and resample a remote GeoTIFF
 │   ├── merge_bed.py            # lay a fine seabed over a coarse one, onto mean sea level
@@ -496,6 +502,7 @@ wavesim/
     │   │   └── pool/           # a wave pool
     │   │       ├── spec.rs     # a pool's file, its floor and modules, and the design checks
     │   │       ├── run.rs      # `wavesim pool`
+    │   │       ├── export.rs   # `wavesim export`: a small copy of a run
     │   │       ├── floor.rs    # floors of straight ramps, for a slice
     │   │       └── metrics.rs  # where the wave breaks, how it peels, the ride
     │   ├── examples/{module_row,surf_lines}.rs
@@ -549,7 +556,7 @@ The results do not depend on threads or priority: a run on 1 thread and on 4 giv
 - The sponge reflects a little (a few percent at about one wavelength wide); measure well away from it.
 - Real bathymetry exists at 3 m only where measured surveys exist (see [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md)). For most coasts, including Portugal's, no open reef-scale data was found.
 - `wavesim run` sends one monochromatic swell along `+x` of the bed's frame; the direction is fixed when the bed is fetched.
-- The viewer loads a whole run into memory (120 MB for the Pipeline run) and needs WebGL2. There is no compact export yet, so runs are for local viewing, not hosting.
+- The viewer loads a whole run into memory (120 MB for the Pipeline run) and needs WebGL2. Only pool runs can be exported small enough to host; the others are for local viewing.
 - The wave-maker's amplitude is calibrated for the depth along the middle row; where the depth along its line varies (23.5 to 25.8 m at Pipeline), so does the amplitude, by about half as much in proportion.
 - The sides are walls, which mirror the bed; see *What the run plans for itself*.
 
