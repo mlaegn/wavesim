@@ -11,6 +11,22 @@
 //! (with `c_g` the group speed), as [`crate::WaveMaker`] has it. The two differ by `c_g / c` at
 //! each frequency, and a source of width `sigma` loses `exp(-k^2 sigma^2 / 2)` of it, so the
 //! history is corrected once, at setup, frequency by frequency.
+//!
+//! # A row of modules
+//!
+//! A pool's wall holds many paddles side by side. Each is a [`FluxSource`] over its own stretch of
+//! the wall ([`FluxSource::row`]), pushing at its own time, and a row fired one after another
+//! sends its wave off at an angle. The ends of a module are blurred along the wall by the same
+//! Gaussian the source has across it. That makes the source lose `exp(-k^2 sigma^2 / 2)` whatever
+//! way a wave leaves, so one correction serves every angle, and neighbours still add up to one
+//! unbroken paddle.
+//!
+//! For modules `b` wide, each `delay` after its neighbour, linear theory is exact and simple. The
+//! wave asked for leaves at `sin(theta) = c delay / b`. The steps between modules also make waves
+//! whose wavenumber along the wall is `2 pi n / b` away from the first one's, for every whole `n`,
+//! and each of those leaves the wall too if it is below `k`. With `ky` its wavenumber along the
+//! wall and `theta` its own angle, each is `q / (c cos(theta)) sin(ky b / 2) / (ky b / 2)` high.
+//! Modules narrower than `L / (1 + sin(theta))` make none but the one asked for.
 
 use std::f64::consts::{PI, TAU};
 
@@ -35,9 +51,11 @@ pub const MAX_LOSS: f64 = 0.1;
 pub const SIGMA_DEPTHS: f64 = 0.75;
 
 /// Volume pushed into the water per second and per metre of wave-maker, in m^2/s, sampled every
-/// `dt` seconds from time zero. Between samples it is a straight line, outside them zero.
+/// `dt` seconds. Between samples it is a straight line, outside them zero.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FluxHistory {
+    /// Time of the first sample, in seconds.
+    pub start: f64,
     /// Time between samples, in seconds.
     pub dt: f64,
     /// The samples, in m^2/s. Positive pushes water in.
@@ -50,6 +68,7 @@ impl FluxHistory {
         assert!(dt > 0.0 && duration >= dt, "a history needs two samples");
         let n = (duration / dt).round() as usize;
         Self {
+            start: 0.0,
             dt,
             q: (0..=n).map(|i| q(i as f64 * dt)).collect(),
         }
@@ -59,6 +78,7 @@ impl FluxHistory {
     /// seconds: `h dX/dt`, as if the whole face moved together.
     pub fn piston(stroke: &[f64], dt: f64, depth: f64) -> Self {
         Self {
+            start: 0.0,
             dt,
             q: rate(stroke, dt).map(|u| depth * u).collect(),
         }
@@ -70,9 +90,23 @@ impl FluxHistory {
         Self::piston(stroke, dt, 0.5 * depth)
     }
 
+    /// The same push, `by` seconds later.
+    pub fn delayed(self, by: f64) -> Self {
+        Self {
+            start: self.start + by,
+            ..self
+        }
+    }
+
+    /// The same push, `by` times as strong.
+    pub fn scaled(mut self, by: f64) -> Self {
+        self.q.iter_mut().for_each(|q| *q *= by);
+        self
+    }
+
     /// The flux at time `t`.
     pub fn at(&self, t: f64) -> f64 {
-        let s = t / self.dt;
+        let s = (t - self.start) / self.dt;
         if s < 0.0 || s > (self.q.len() - 1) as f64 {
             return 0.0;
         }
@@ -121,6 +155,8 @@ pub struct FluxSource {
     /// Standard deviation of its Gaussian profile, in still-water depths.
     pub sigma_depths: f64,
     pub stand: Stand,
+    /// The stretch of `y` it covers, from and to, in metres; `None` for all of it.
+    pub span: Option<(f64, f64)>,
     pub history: FluxHistory,
 }
 
@@ -131,6 +167,7 @@ impl FluxSource {
             x,
             sigma_depths: SIGMA_DEPTHS,
             stand: Stand::Wall,
+            span: None,
             history,
         }
     }
@@ -141,6 +178,22 @@ impl FluxSource {
             stand: Stand::Open,
             ..Self::at_wall(x, history)
         }
+    }
+
+    /// This source cut into `count` modules of equal width side by side from `from` to `to`, each
+    /// pushing `delay` seconds after the one before it, going up in `y`. If `delay` is negative the
+    /// last one goes first. The first to push does so when this source would have.
+    pub fn row(&self, from: f64, to: f64, count: usize, delay: f64) -> Vec<Self> {
+        assert!(count > 0 && from < to, "a row needs modules and a length");
+        let edge = |m: usize| from + (to - from) * m as f64 / count as f64;
+        let first = (delay * (count - 1) as f64).min(0.0);
+        (0..count)
+            .map(|m| Self {
+                span: Some((edge(m), edge(m + 1))),
+                history: self.history.clone().delayed(m as f64 * delay - first),
+                ..*self
+            })
+            .collect()
     }
 
     /// How far the flux strays from the history once the waves too short for `depth` metres of
@@ -161,8 +214,8 @@ struct Corrected {
 /// the ones past [`KH_FULL`]. The volume pushed in is frequency zero, which both leave alone.
 ///
 /// The correction reaches a little before and after each moment, so the history is set in still
-/// water on both sides first. What falls before time zero cannot be made; it is as small as the
-/// loss is, since the history is zero there.
+/// water on both sides first. What falls before the run starts cannot be made; it is as small as
+/// the loss is, since the history is zero there.
 fn correct(history: &FluxHistory, depth: f64, sigma: f64, dispersive: bool) -> Corrected {
     let (dt, q) = (history.dt, &history.q);
     let cut = omega_at(KH_CUT, depth, dispersive);
@@ -219,8 +272,9 @@ fn correct(history: &FluxHistory, depth: f64, sigma: f64, dispersive: bool) -> C
     let loss = if largest > 0.0 { astray / largest } else { 0.0 };
     Corrected {
         history: FluxHistory {
+            start: history.start - pad as f64 * dt,
             dt,
-            q: out.split_off(pad),
+            q: out,
         },
         loss,
     }
@@ -236,11 +290,19 @@ fn omega_at(kh: f64, depth: f64, dispersive: bool) -> f64 {
 pub(crate) struct FluxDrive {
     /// Share of the flux that lands in each interior column, per metre of `x`.
     profile: Vec<f64>,
+    /// How much of it each interior row gets: 1 along the source, 0 away from it.
+    across: Vec<f64>,
     history: FluxHistory,
 }
 
 impl FluxDrive {
-    pub(crate) fn new(spec: &FluxSource, grid: &Grid, still_depth: f64, dispersive: bool) -> Self {
+    pub(crate) fn new(
+        spec: &FluxSource,
+        grid: &Grid,
+        still_depth: f64,
+        dispersive: bool,
+        periodic_y: bool,
+    ) -> Self {
         assert!(still_depth > 0.0, "a flux source must sit in water");
         assert!(
             spec.sigma_depths > 0.0 && spec.history.dt > 0.0 && spec.history.q.len() >= 2,
@@ -279,18 +341,79 @@ impl FluxDrive {
         for p in &mut profile {
             *p *= sides / total;
         }
-        Self { profile, history }
+        let across = match spec.span {
+            None => vec![1.0; grid.ny],
+            Some(span) => across(span, sigma, grid, periodic_y),
+        };
+        Self {
+            profile,
+            across,
+            history,
+        }
     }
 
-    /// The flux at time `t`, to be spread with [`FluxDrive::share`].
+    /// The flux at time `t`, to be spread over the rows and then the columns.
     pub(crate) fn flux(&self, t: f64) -> f64 {
         self.history.at(t)
     }
 
-    /// The share of the flux that lands in interior column `i`, per metre.
-    pub(crate) fn share(&self, i: usize) -> f64 {
-        self.profile[i]
+    /// How much of the flux interior row `j` gets.
+    pub(crate) fn across(&self, j: usize) -> f64 {
+        self.across[j]
     }
+
+    /// The share of a row's flux that lands in each interior column, per metre.
+    pub(crate) fn profile(&self) -> &[f64] {
+        &self.profile
+    }
+}
+
+/// A module's push along `y`, per interior row: 1 over `span`, its ends blurred by a Gaussian of
+/// width `sigma`. What the blur carries past a side wall comes back, as a wave would: the wall is
+/// a mirror, so the module's image stands behind it. In a periodic domain it goes round instead.
+/// Modules that fill the width so add up to 1 in every row.
+fn across(span: (f64, f64), sigma: f64, grid: &Grid, periodic_y: bool) -> Vec<f64> {
+    let length = grid.ny as f64 * grid.dy;
+    let (from, to) = span;
+    assert!(
+        from < to && from > -1e-9 * length && to < (1.0 + 1e-9) * length,
+        "a module must lie within the domain's {length} m, not from {from} to {to}"
+    );
+    let step = |y: f64| 0.5 * erf(y / (std::f64::consts::SQRT_2 * sigma));
+    let module = |y: f64| step(y - from) - step(y - to);
+    // Images far enough out that the blur of the last one cannot reach the domain.
+    let images = (8.0 * sigma / length).ceil() as i32 + 1;
+    (0..grid.ny)
+        .map(|j| {
+            let y = (j as f64 + 0.5) * grid.dy;
+            let sum: f64 = (-images..=images)
+                .map(|n| {
+                    let n = f64::from(n);
+                    if periodic_y {
+                        module(y + n * length)
+                    } else {
+                        module(y + 2.0 * n * length) + module(2.0 * n * length - y)
+                    }
+                })
+                .sum();
+            if sum < 1e-15 { 0.0 } else { sum }
+        })
+        .collect()
+}
+
+/// The error function, to rounding: its series of positive terms, which converges everywhere.
+fn erf(x: f64) -> f64 {
+    let a = x.abs();
+    if a > 6.0 {
+        return x.signum();
+    }
+    let (mut term, mut sum, mut n) = (a, a, 0.0);
+    while term > 1e-17 * sum {
+        n += 1.0;
+        term *= 2.0 * a * a / (2.0 * n + 1.0);
+        sum += term;
+    }
+    x.signum() * 2.0 / PI.sqrt() * (-a * a).exp() * sum
 }
 
 #[cfg(test)]
@@ -315,7 +438,7 @@ mod tests {
                 let out = correct(&burst(omega, duration), h, sigma, dispersive);
                 let expected = (0.5 * (kh * sigma / h).powi(2)).exp()
                     / if dispersive { 1.0 + kh * kh / 3.0 } else { 1.0 };
-                let middle = (out.history.q.len() * 3 / 10)..(out.history.q.len() / 2);
+                let middle = (out.history.q.len() * 2 / 5)..(out.history.q.len() * 3 / 5);
                 let peak = out.history.q[middle].iter().fold(0.0f64, |a, b| a.max(*b));
                 assert!(
                     (peak / expected - 1.0).abs() < 0.01,
@@ -332,6 +455,53 @@ mod tests {
         let out = correct(&pulse, 4.0, 3.0, true);
         let (before, after) = (pulse.volume(), out.history.volume());
         assert!((after / before - 1.0).abs() < 1e-6, "{before} -> {after}");
+    }
+
+    #[test]
+    fn the_error_function_has_its_tabulated_values() {
+        for (x, value) in [
+            (0.0, 0.0),
+            (0.1, 0.112_462_916_018_284_9),
+            (1.0, 0.842_700_792_949_714_9),
+            (-2.0, -0.995_322_265_018_952_7),
+            (3.5, 0.999_999_256_901_627_7),
+            (9.0, 1.0),
+        ] {
+            assert!((erf(x) - value).abs() < 1e-14, "erf({x}) = {}", erf(x));
+        }
+    }
+
+    #[test]
+    fn a_row_covers_the_wall_once_and_each_module_its_own_width() {
+        // Modules of 5 m, so wide a blur (3 m) that each reaches past its neighbours.
+        let grid = Grid::new(10, 80, 1.0, 0.5);
+        for periodic_y in [false, true] {
+            let mut total = vec![0.0; grid.ny];
+            for m in 0..8 {
+                let span = (f64::from(m) * 5.0, f64::from(m + 1) * 5.0);
+                let one = across(span, 3.0, &grid, periodic_y);
+                let width = one.iter().sum::<f64>() * grid.dy;
+                assert!((width - 5.0).abs() < 1e-9, "module {m} is {width} m wide");
+                total.iter_mut().zip(&one).for_each(|(t, w)| *t += w);
+            }
+            for (j, t) in total.iter().enumerate() {
+                assert!((t - 1.0).abs() < 1e-13, "row {j}: {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_fires_in_turn_from_either_end() {
+        let one = FluxSource::at_wall(0.0, FluxHistory::from_fn(0.1, 10.0, |t| t));
+        let starts = |delay: f64| -> Vec<f64> {
+            let row = one.row(0.0, 12.0, 3, delay);
+            assert_eq!(row[1].span, Some((4.0, 8.0)));
+            row.iter().map(|s| s.history.start).collect()
+        };
+        assert_eq!(starts(0.5), [0.0, 0.5, 1.0]);
+        assert_eq!(starts(-0.5), [1.0, 0.5, 0.0]);
+        let late = one.history.clone().delayed(2.0).scaled(3.0);
+        assert!((late.at(5.0) - 9.0).abs() < 1e-12 && late.at(1.0) == 0.0);
     }
 
     #[test]

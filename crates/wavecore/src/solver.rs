@@ -330,11 +330,16 @@ impl Solver {
     }
 
     /// Add a source that pushes water in as a history says, such as a paddle's stroke. Call again
-    /// for more of them. The still-water depth is read at its line on the middle row, as for
-    /// [`Solver::with_wavemaker`]. Panics if the history changes too abruptly for the depth: see
-    /// [`FluxSource::loss`].
-    pub fn with_flux_source(mut self, source: FluxSource) -> Self {
-        self.flux_specs.push(source);
+    /// for more of them, or add a row at once with [`Solver::with_flux_sources`]. The still-water
+    /// depth is read at its line, in the middle of the stretch it covers. Panics if the history
+    /// changes too abruptly for the depth: see [`FluxSource::loss`].
+    pub fn with_flux_source(self, source: FluxSource) -> Self {
+        self.with_flux_sources([source])
+    }
+
+    /// Add several sources, such as a row of modules from [`FluxSource::row`].
+    pub fn with_flux_sources(mut self, sources: impl IntoIterator<Item = FluxSource>) -> Self {
+        self.flux_specs.extend(sources);
         self.rebuild_drives();
         self
     }
@@ -411,21 +416,29 @@ impl Solver {
     }
 
     /// The wave-makers' strengths depend on the linear wave relation, so they are worked out
-    /// again whenever a wave-maker or the dispersion changes.
+    /// again whenever a wave-maker, the dispersion or the side edges change.
     fn rebuild_drives(&mut self) {
         let g = &self.grid;
         let dispersive = self.dispersion.is_some();
-        let depth_at = |x: f64| {
+        let depth_at = |x: f64, j: usize| {
             let i = ((x / g.dx - 0.5).round().max(0.0) as usize).min(g.nx - 1) + GHOST;
-            -self.bed.b[g.idx(i, GHOST + g.ny / 2)]
+            -self.bed.b[g.idx(i, GHOST + j)]
+        };
+        let row_of = |span: Option<(f64, f64)>| {
+            span.map_or(g.ny / 2, |(from, to)| {
+                ((0.5 * (from + to) / g.dy) as usize).min(g.ny - 1)
+            })
         };
         self.wavemaker = self
             .wavemaker_spec
-            .map(|spec| Drive::new(spec, g, depth_at(spec.x), dispersive));
+            .map(|spec| Drive::new(spec, g, depth_at(spec.x, g.ny / 2), dispersive));
         self.flux_drives = self
             .flux_specs
             .iter()
-            .map(|spec| FluxDrive::new(spec, g, depth_at(spec.x), dispersive))
+            .map(|spec| {
+                let depth = depth_at(spec.x, row_of(spec.span));
+                FluxDrive::new(spec, g, depth, dispersive, self.periodic_y)
+            })
             .collect();
         self.check_periodic();
     }
@@ -436,7 +449,7 @@ impl Solver {
     pub fn with_periodic_y(mut self) -> Self {
         self.periodic_y = true;
         wrap_ghosts_y(&self.grid, &mut self.bed.b);
-        self.check_periodic();
+        self.rebuild_drives();
         self
     }
 
@@ -709,6 +722,12 @@ impl Solver {
                 if j < GHOST || j >= g.ny + GHOST {
                     return;
                 }
+                // The sources that push into this row, and how hard.
+                let pushes: Vec<(&[f64], f64)> = fluxes
+                    .iter()
+                    .map(|(drive, flux)| (drive.profile(), drive.across(j - GHOST) * flux))
+                    .filter(|(_, push)| *push != 0.0)
+                    .collect();
                 for i in GHOST..g.nx + GHOST {
                     let x = axis_terms(
                         std::array::from_fn(|m| cell(i + m - 3, j, true)),
@@ -737,8 +756,8 @@ impl Solver {
                         let (px, py) = g.centre(i, j);
                         rh[i] += drive.source(px, py, t);
                     }
-                    for (drive, flux) in &fluxes {
-                        rh[i] += drive.share(i - GHOST) * flux;
+                    for (profile, push) in &pushes {
+                        rh[i] += profile[i - GHOST] * push;
                     }
                 }
             },

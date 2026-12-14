@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; step 1 is built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 and 2 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -44,8 +44,9 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   Whalin's (1971) focusing shoal, comes before any public pool page. The SWASH and FUNWAVE-TVD
   comparison comes after the pool case, because it needs a pool case to compare on. It runs on
   GitHub's machines, not the laptop.
-- **Built so far:** step 1, a wave-maker driven by a paddle's stroke. It changes no existing result
-  and makes waves within 0.5% of full theory for a piston.
+- **Built so far:** steps 1 and 2, a wave-maker driven by a paddle's stroke and a row of them along
+  a wall. They change no existing result. A piston's waves are within 0.5% of full theory, and a row
+  fired for 30° sends its wave at 30.1°.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -224,8 +225,8 @@ Why not a moving boundary in wavecore:
   throughout.
 - **Segment edges must be smooth.** Neighbouring segments firing at different times make a
   surface that jumps along the line. That is short-crested energy with a large `k_y`, which the
-  dispersive solve carries wrongly past `kh` of about 2. Each segment gets a raised-cosine
-  window in `y` that overlaps its neighbours so that the windows add up to one. Fired together,
+  dispersive solve carries wrongly past `kh` of about 2. Each segment gets a smooth window in `y`
+  that overlaps its neighbours so that the windows add up to one. Fired together,
   N segments are then exactly the single line.
 - **Segments must be narrower than the wave.** The stepped phase of a staggered row of modules
   has harmonics at `k_y + 2πn/b`. A free spurious wave appears when `2π/b` is within `k (1 + sin
@@ -458,31 +459,52 @@ Ursell, Dean & Yu (1960) measured heights 3.4% below theory at small steepness.
   one list of both, so the swell's code is untouched. The volume bound was planned at 1e-12 and is
   1e-8: the correction reaches slightly ahead in time, and the sliver that falls before time zero is
   never pushed in.
-- **Still open.** The depth is read on the middle row, as for the swell. Step 2 reads it per segment.
 
-**Step 2. Segments and stagger.**
+**Step 2. Segments and stagger.** *Built 2026-12-14.*
 
-- **What changes.** A generator of many segments along a straight wall. Each has its own
-  history, delay and amplitude, and a raised-cosine window in `y` overlapping its neighbours,
-  with the windows adding up to one, right up to the side walls. A curved bank is left for later:
-  on this grid a curved wall is a staircase. The calibration depth is read per segment, not on the
-  middle row. The existing single-line `WaveMaker` keeps its middle-row calibration, so no
-  swell run changes. A time stagger `Δt` between modules `d` apart sends the crest off at
-  `sin θ = c Δt / d`.
-- **Files.** `flux.rs`, `solver.rs`, `crates/wavecore/tests/flux_source.rs`; README.
-- **Known answers.**
-  1. N segments fired together are the single line to 1e-12.
-  2. A stagger sends the wave at the angle `sin θ = c Δt / d` within 0.5°, read from the
-     alongshore phase as the Snell test already does. Then on a beach the wave turns as Snell's
-     law says, and its amplitude follows wave action (both within the existing test's bounds).
-  3. The module-width limit: modules narrower than `L / (1 + sin θ)` leave under 1% of the
-     energy in spurious waves. Wider ones make a spurious wave at the angle the Fourier series
-     predicts, within 2°.
-  4. The switch stays at 1 at every source cell for a design at the refusal limit (crest
-     0.28 of the total depth).
-- **Effort.** 2 sessions.
-- **Compute.** Quiet unit tests. The 2D tests (about 200 × 100 cells) run on GitHub.
-- **To show.** A crest leaving a row of 20 modules at 30°, as an image in this doc.
+A pool's wall can now hold a row of modules. `FluxSource::row` cuts a source into modules of equal
+width that push one after another, and `Solver::with_flux_sources` adds them. Each has its own
+history, so each can also have its own timing and strength (`FluxHistory::delayed`, `scaled`), and
+each reads the depth in front of it.
+
+![The surface of a pool, its modules fired together and one after another](../../img/pool/module-row.png)
+
+*Twenty modules of 5 m (the black bars) in a pool 100 m wide and 4 m deep, each asked for a 0.8 m
+solitary wave; on the dashed line, where a straight crest at 30° would be. Seconds are from the
+middle of the first module's push. From `crates/wavesim/examples/module_row.rs`.*
+
+**What the picture says about a pool.** Fired together, the crest is 0.81 m high all along. Fired in
+turn for 30°, it is not one height: after 14 s it is 0.39 m at the end that fired first, where it
+spreads into still water, and 1.24 m at the other, where it runs along the side wall and piles up.
+Only a stretch in the middle keeps the angle. So a stagger between straight side walls makes an
+uneven wave. That backs basin A's choice (step 7): fire together, and turn the reef.
+
+| Check | Bound | Measured |
+|---|---|---|
+| 8 modules fired together against one source, side walls and periodic (shallow water) | 1e-12 | 5e-15 |
+| 20 modules of 5 m, 50 m wave, fired for 30°: angle | 0.5° | 30.1° |
+| Its height against theory | 1% | under 1% |
+| Energy in waves nobody asked for | 1% | under 0.001% |
+| 40 m wave at 30° (limit 26.7 m): modules of 8 and 20 m | no second wave, 1% elsewhere | none, 0.2% |
+| The same with modules of 32 m: a second wave at −48.6° in theory | 2°, 3% of its height | −47.7°, about 3% low |
+| On a beach the wave turns as Snell says and keeps its wave action | 0.05 rad, 2% | 0.003 rad, 0.3% |
+| A 1.2 m wave in 4 m of water at 30°: breaking where it is made | none | none, at 0.29 of the total depth |
+| Swell runs unchanged, before and after | same bytes | same SHA-256, every output file |
+
+- **The theory is simple.** A module `b` wide gives each wave `q / (c cos θ)` times
+  `sin(k_y b / 2) / (k_y b / 2)`, for the wave asked for and the spurious ones alike. The factor is
+  0.4% off for 5 m modules and 24% for the 32 m ones.
+- **Changed from the plan.** A module's ends are blurred along the wall by the same Gaussian the
+  source has across it, not by a raised cosine. Then one correction is right for every angle, where
+  the planned one would have made oblique waves a per cent or two too tall. The side walls mirror
+  the blur, so a row still adds up to one source right into the corners.
+- **A trap in the tests.** In a domain that wraps around, modules started one after another leave a
+  slow wave along the wall, because the start itself does not wrap. It made the first gauges of the
+  beach test 5% uneven. There the modules keep their timing but grow together. A real pool has side
+  walls and does not wrap.
+- **Left for later.** A curved bank: on this grid a curved wall is a staircase. And the refusal of a
+  design whose crest passes 0.28 of the total depth where it is made, which belongs to `wavesim
+  pool` (step 7).
 - **2b, optional: a moving source.** A source and sink of no net volume travelling along `y` at
   speed `V`.
   Known answer: the Mach wedge `arcsin(√(g h) / V)` within 1° in shallow water, with the
@@ -760,7 +782,7 @@ Ursell, Dean & Yu (1960) measured heights 3.4% below theory at small steepness.
 | # | Step | Phase | Sessions | Needs | Compute |
 |---|---|---|---|---|---|
 | 1 | Source line with a flux history: **built** | 1 | 2 | nothing | quiet |
-| 2 | Segments, stagger (2b: moving source) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
+| 2 | Segments, stagger: **built** (2b, moving source, is not) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
 | 3 | Energy, arrival time, front steepness | 2 | 1 | nothing | quiet |
 | 4 | Break rule and metrics module | 2 | 3 | 3 | quiet; two slices |
 | 5 | The peel against Basilisk and the exact answer | 2 | 1 | 3, 4 | slow tests on GitHub |
