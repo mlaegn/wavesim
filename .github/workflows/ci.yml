@@ -5,10 +5,14 @@
 # simulations, `#[ignore]`d locally) run once a week and on demand: Actions > CI > Run workflow,
 # with "slow" ticked, or `gh workflow run ci.yml -f slow=true --ref <branch>`.
 #
-# The Rust jobs run on macOS on Apple silicon, the laptop's platform, so a result checked here
-# is the result a run there gives. They use the laptop's Rust too, RUST below: each new stable
-# brings new clippy lints, which would turn CI red for code the laptop passes. Raise it together
-# with `rustup update` on the laptop.
+# The fast Rust checks run on Linux on ARM. GitHub is often short of Macs: about one macOS job in
+# four waited 5 minutes or more, and some never started and failed after 15. The slow tests stay
+# on macOS on Apple silicon, the laptop's platform, so a result checked there is the result a run
+# on the laptop gives. They also run the fast tests, so the code only macOS builds (`taskpolicy`
+# in crates/wavesim/src/main.rs) is tested there every week, and by the laptop's own quick tests.
+#
+# Both use the laptop's Rust, RUST below: each new stable brings new clippy lints, which would
+# turn CI red for code the laptop passes. Raise it together with `rustup update` on the laptop.
 name: CI
 
 env:
@@ -33,8 +37,9 @@ concurrency:
 
 jobs:
   rust:
-    if: github.event_name != 'schedule'
-    runs-on: macos-latest
+    # Not in a slow run: `slow` runs these tests too, and a pull request has its own run.
+    if: github.event_name != 'schedule' && !inputs.slow
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
