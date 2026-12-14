@@ -476,7 +476,8 @@ export class RunView {
     this.run.sampleInto(t, this.etaData);
     this.etaTexture.needsUpdate = true;
     if (this.run.hasField("breaking")) {
-      this.run.sampleFieldInto("breaking", t, this.breakData);
+      if (this.pool) this.run.sampleBreakingInto(t, this.breakData);
+      else this.run.sampleFieldInto("breaking", t, this.breakData);
       this.breakTexture.needsUpdate = true;
     }
     for (const s of this.surfers) {

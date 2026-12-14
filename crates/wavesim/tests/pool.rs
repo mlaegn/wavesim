@@ -220,7 +220,9 @@ fn an_export_is_the_run_on_wider_cells_to_half_a_millimetre() {
             let eta = f64::from(b.frame(k)[n]);
             assert!((eta - mean(a.frame(k), i, j)).abs() < 0.501e-3);
             let breaking = f64::from(b.field("breaking", k).unwrap()[n]);
-            let expected = mean(a.field("breaking", k).unwrap(), i, j);
+            // It only grows along a row and from row to row, so a block's last cell has the most.
+            let expected = a.field("breaking", k).unwrap()[(2 * j + 1) * 12 + 2 * i + 1];
+            let expected = f64::from(expected);
             assert!((breaking - expected).abs() < 0.501 / 255.0);
             assert!((f64::from(coarse[n]) - mean(&fine, i, j)).abs() < 0.501e-3);
         }

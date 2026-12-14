@@ -100,6 +100,27 @@ describe("half a pool", () => {
   });
 });
 
+describe("a front that moves its own width between frames", () => {
+  it("is at full strength somewhere at every moment", () => {
+    const run = half();
+    // Broken in the first cell in one frame, in the last in the next.
+    run.field("breaking", 0).set([1, 0, 0, 0, 0, 0, 0, 0]);
+    run.field("breaking", 1).set([0, 0, 0, 0, 0, 0, 0, 1]);
+    const out = new Float32Array(8);
+    const ends = (t: number) => {
+      run.sampleBreakingInto(t, out);
+      return [out[0], out[7]];
+    };
+    expect(ends(-1)).toEqual([1, 0]);
+    expect(ends(0)).toEqual([1, 0]);
+    expect(ends(0.25)).toEqual([1, 0.5]);
+    expect(ends(0.5)).toEqual([1, 1]);
+    expect(ends(0.75)).toEqual([0.5, 1]);
+    expect(ends(1)).toEqual([0, 1]);
+    expect(ends(9)).toEqual([0, 1]);
+  });
+});
+
 describe("a surfer", () => {
   it("waits at the start, moves with the break, and stays at the end", () => {
     const ride = parsePool(half())?.rides[0] as PoolRide;

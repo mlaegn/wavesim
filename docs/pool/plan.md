@@ -787,7 +787,7 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 - **`wavesim export <run>`** writes a pool run again as `wavesim-run` version 2: cells averaged 2 × 2,
   the surface and the bed in whole millimetres, breaking in one byte. `--until` leaves out the end,
   where the pool only calms down. Basin A takes 31 KB a frame, so its first 45 s at 5 frames a second
-  are 6.9 MB. That is under the 10 MB without compression, so there is none.
+  are 7.0 MB. That is under the 10 MB without compression, so there is none.
 - **The viewer's pool mode** (`viewer/src/pool.ts`): the break line coloured by peel speed, thick where
   it can be ridden and grey where it is too fast, a ring where each surfer takes off, a ball where
   the wave is breaking for them now, and a panel with the numbers.
@@ -804,6 +804,9 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 - **Frames every 0.2 s, not 0.5.** In half a second the steep front moves three cells of the export, and
   between two such frames it turned into steps. Basin A's file now asks for 0.2 s, in which the front
   moves about one.
+- **Breaking is not averaged.** The front breaks over two or three cells, and an average over 2 × 2 of
+  them lost the foam in a third to two thirds of the rows. The export keeps the most of each block. The
+  viewer hands it from frame to frame instead of blending, for the same reason.
 - **No side views of slices in the export.** There are none of basin A before step 10.
 
 *The plan, as it was written*

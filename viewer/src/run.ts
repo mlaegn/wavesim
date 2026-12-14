@@ -323,6 +323,23 @@ export class Run {
     this.sample(name, t, out);
   }
 
+  /**
+   * `breaking` at time `t`, handed over from each frame to the next instead of blended: one is
+   * full until the next one is. A pool's front breaks over a couple of cells and moves as far
+   * between frames, so blended it would be half as strong in both places, and look unbroken.
+   */
+  sampleBreakingInto(t: number, out: Float32Array): void {
+    const times = this.header.times;
+    const next = times.findIndex((at) => at > t);
+    const f = this.fieldIndex("breaking");
+    if (next <= 0) return void out.set(this.block(f, next < 0 ? this.frameCount - 1 : 0));
+    const [t0, t1] = [times[next - 1] as number, times[next] as number];
+    const u = (t - t0) / (t1 - t0);
+    const [a, b] = [this.block(f, next - 1), this.block(f, next)];
+    const [wa, wb] = [Math.min(2 - 2 * u, 1), Math.min(2 * u, 1)];
+    for (let n = 0; n < out.length; n++) out[n] = Math.max(wa * (a[n] as number), wb * (b[n] as number));
+  }
+
   private sample(name: string, t: number, out: Float32Array): void {
     if (out.length !== this.cells) throw new RangeError("output has the wrong size");
     const f = this.fieldIndex(name);

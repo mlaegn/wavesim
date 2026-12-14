@@ -101,7 +101,7 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 | `ride.min_height_m`, `ride.max_speed_ms`, `ride.min_length_m` | what counts as a ride (defaults 0.6, 10 and 30) |
 | `max_duration_s`, `frame_interval_s` | the run stops when the pool is calm, and no later than this; how often it writes a frame |
 
-**Exported runs (version 2).** `wavesim export <run>` writes a pool run again, small enough for a web page. It averages blocks of cells (2 x 2 unless `--coarsen` says otherwise), which keeps the water's volume, and stops at `--until` seconds if that is given. Its files are `run.json`, `bed.bin` and `frames.bin`. `version` is 2, `dtype` is `"packed"`, and `encoding` says how the bed and each field are stored, by name:
+**Exported runs (version 2).** `wavesim export <run>` writes a pool run again, small enough for a web page. It averages the surface and the bed over blocks of cells (2 x 2 unless `--coarsen` says otherwise), which keeps the water's volume, takes the largest `breaking` of each block, and stops at `--until` seconds if that is given. Its files are `run.json`, `bed.bin` and `frames.bin`. `version` is 2, `dtype` is `"packed"`, and `encoding` says how the bed and each field are stored, by name:
 
 | `encoding` | One value |
 |---|---|

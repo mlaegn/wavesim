@@ -28,9 +28,21 @@ pub struct Exported {
     pub bytes: u64,
 }
 
-/// Write the pool run in `dir` again as a version 2 run: the surface and the bed in whole
-/// millimetres, how close it is to breaking in 255ths, and the `pool` block as it is. The
-/// statistics stay behind.
+/// The largest value of each `n` by `n` block of a field `nx` cells wide.
+fn largest(field: &[f32], nx: usize, n: usize) -> Vec<f32> {
+    let wide = nx / n;
+    let mut out = vec![f32::NEG_INFINITY; field.len() / (n * n)];
+    for (k, &v) in field.iter().enumerate() {
+        let to = &mut out[k / nx / n * wide + k % nx / n];
+        *to = to.max(v);
+    }
+    out
+}
+
+/// Write the pool run in `dir` again as a version 2 run. The surface and the bed are averaged, in
+/// whole millimetres. Of how close it is to breaking, in 255ths, each block keeps the most: a
+/// front breaks over two or three cells, and an average would thin it out. The `pool` block goes
+/// along as it is, and the statistics stay behind.
 pub fn export(dir: &Path, opts: &ExportOptions) -> Result<Exported, Error> {
     let run = Run::read(dir)?;
     let h = &run.header;
@@ -81,10 +93,8 @@ pub fn export(dir: &Path, opts: &ExportOptions) -> Result<Exported, Error> {
     ];
     let mut writer = RunWriter::create_packed(&out, &bed, &fields, h.waves.clone())?;
     for (k, &time) in h.times[..frames].iter().enumerate() {
-        let [eta, breaking] = fields.map(|(name, _)| {
-            let field = run.field(name, k).expect("checked above");
-            averaged(field, h.nx, n)
-        });
+        let [eta, breaking] = fields.map(|(name, _)| run.field(name, k).expect("checked above"));
+        let (eta, breaking) = (averaged(eta, h.nx, n), largest(breaking, h.nx, n));
         writer.write_frame(time, &[&eta, &breaking])?;
     }
     writer.note("exported_from_cell_m", h.dx.into());
