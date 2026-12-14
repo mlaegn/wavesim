@@ -1,5 +1,8 @@
 import { parseHeader, Run, RunError, runFromBuffers } from "./run";
 
+/** Where runs are: beside the page, wherever that is served from. */
+export const RUNS = `${import.meta.env.BASE_URL}runs`;
+
 export type Progress = (loadedBytes: number, totalBytes: number, what: string) => void;
 
 async function fetchBytes(url: string, what: string, onProgress?: Progress): Promise<ArrayBuffer> {
@@ -61,7 +64,7 @@ export async function loadRunFromFiles(files: File[]): Promise<Run> {
 /** Names of the runs the dev server can see, or an empty list if there is no listing. */
 export async function listRuns(): Promise<string[]> {
   try {
-    const response = await fetch("/runs/index.json");
+    const response = await fetch(`${RUNS}/index.json`);
     if (!response.ok) return [];
     const body: unknown = await response.json();
     if (typeof body === "object" && body !== null && "runs" in body && Array.isArray(body.runs)) {

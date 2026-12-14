@@ -13,13 +13,17 @@
       <strong class="brand">wavesim</strong>
       <select id="runs" aria-label="Run"></select>
       <label class="button" for="files">Open files…</label>
-      <a class="button" href="/slice.html">Side view of a break</a>
+      <a class="button" href="slice.html">Side view of a break</a>
       <input id="files" type="file" multiple hidden />
       <span id="meta"></span>
     </header>
 
     <aside id="info" hidden>
       <dl id="facts"></dl>
+      <div id="peel-legend" hidden>
+        <p>The line on the water is where the wave breaks, coloured by how fast the break runs along it. Thick: it can be ridden. Ring: where a surfer takes off. Ball: where the wave breaks for them now.</p>
+        <div><span id="peel-slow"></span><span id="peel-ramp"></span><span id="peel-fast"></span><span id="peel-none"></span>too fast, or all at once</div>
+      </div>
       <p id="credit"></p>
     </aside>
 
@@ -34,7 +38,7 @@
     </section>
 
     <div id="overlay">
-      <p id="message">Choose a run above, or drop <code>run.json</code>, <code>bed.f32</code> and <code>frames.f32</code> here.</p>
+      <p id="message">Choose a run above, or drop <code>run.json</code> and the files beside it here.</p>
       <progress id="progress" max="1" value="0" hidden></progress>
     </div>
 

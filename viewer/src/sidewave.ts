@@ -2,6 +2,7 @@
  * The side view of one breaking wave: the bed, the water and its surface coloured by how fast
  * the water moves against the wave, played back in slow motion.
  */
+import { RUNS } from "./load";
 import { listSlices, loadSlice, type Slice, speedColour } from "./slice";
 
 function el<T extends HTMLElement>(id: string): T {
@@ -316,7 +317,7 @@ async function open(name: string): Promise<void> {
   message.textContent = `Loading ${name}…`;
   message.hidden = false;
   try {
-    slice = await loadSlice(`/runs/${encodeURIComponent(name)}`);
+    slice = await loadSlice(`${RUNS}/${name.split("/").map(encodeURIComponent).join("/")}`);
   } catch (e) {
     message.textContent = String(e instanceof Error ? e.message : e);
     return;

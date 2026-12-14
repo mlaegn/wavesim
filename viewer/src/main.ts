@@ -1,7 +1,8 @@
-import { listRuns, loadRunFromFiles, loadRunFromUrl } from "./load";
+import { listRuns, loadRunFromFiles, loadRunFromUrl, RUNS } from "./load";
+import { openPool, SLOW_PEEL, type Pool, type PoolBreak } from "./pool";
 import { drawProfile } from "./profile";
 import type { Run } from "./run";
-import { RunView, type Overlay, type Preset } from "./view";
+import { breakColour, peelColour, RunView, type Overlay, type Preset } from "./view";
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -17,6 +18,7 @@ const controls = el("controls");
 const info = el("info");
 const facts = el("facts");
 const credit = el("credit");
+const legend = el("peel-legend");
 const meta = el("meta");
 const runsSelect = el<HTMLSelectElement>("runs");
 const playButton = el<HTMLButtonElement>("play");
@@ -54,10 +56,40 @@ function hideOverlay(): void {
 const fmt = (v: unknown, unit = "", digits = 1): string | null =>
   typeof v === "number" ? `${Number.isInteger(v) ? v : v.toFixed(digits)}${unit}` : null;
 
-function showFacts(run: Run): void {
+/** What one wave gives its surfers, as rows for the facts. */
+function poolFacts(run: Run, pool: Pool): [string, string | null][] {
+  const spec = run.header.waves.pool_spec as Record<string, unknown> | undefined;
+  const best = pool.rides[0];
+  // An export may stop before the run did.
+  const ended = run.header.waves.run_end_s;
+  const end = typeof ended === "number" ? ended : run.duration;
+  const { nx, ny, dx, dy } = run.header;
+  return [
+    ["Pool", `${(nx * dx).toFixed(0)} × ${(ny * dy).toFixed(0)} m, ${fmt(spec?.depth_m, " m") ?? "?"} deep`],
+    ["Wave, where it is made", fmt(run.header.waves.wave_height_m, " m")],
+    ["Surfers on one wave", String(pool.riders)],
+    ["Longest ride", best ? `${best.length.toFixed(0)} m in ${best.duration.toFixed(1)} s` : "none"],
+    ["It peels at", best ? `${(best.length / best.duration).toFixed(1)} m/s` : null],
+    ["Crest along the ride", best ? `${best.height.toFixed(1)} m` : null],
+    ["Energy in the wave", pool.energyJ === null ? null : `${(pool.energyJ / 3.6e6).toFixed(1)} kWh`],
+    ["Calm again after", pool.resetS === null ? `not by ${end.toFixed(0)} s` : `${pool.resetS.toFixed(0)} s`],
+    ["Waves an hour", pool.wavesPerHour === null ? null : pool.wavesPerHour.toFixed(0)],
+  ];
+}
+
+/** Say what the colours of a pool's break line mean. */
+function showLegend(pool: Pool): void {
+  const stops = [0, 0.25, 0.5, 0.75, 1].map((t) => peelColour(SLOW_PEEL + t * (pool.maxSpeed - SLOW_PEEL), pool.maxSpeed));
+  el("peel-ramp").style.background = `linear-gradient(to right, ${stops.join(", ")})`;
+  el("peel-slow").textContent = `${SLOW_PEEL}`;
+  el("peel-fast").textContent = `${pool.maxSpeed} m/s`;
+  el("peel-none").style.background = peelColour(null, pool.maxSpeed);
+}
+
+function showFacts(run: Run, pool: Pool | null): void {
   const h = run.header;
   const w = h.waves;
-  const rows: [string, string | null][] = [
+  const rows: [string, string | null][] = pool ? poolFacts(run, pool) : [
     ["Wave height", fmt(w.wave_height_m, " m")],
     ["Period", fmt(w.wave_period_s, " s")],
     ["Tide", fmt(w.tide_m, " m")],
@@ -83,7 +115,27 @@ function showFacts(run: Run): void {
   if (s && typeof s.datum === "string" && s.datum) parts.push(`Datum: ${s.datum}`);
   parts.push(`Model: ${typeof w.model === "string" ? w.model : "shallow water"}`);
   credit.textContent = parts.join(" · ");
+  legend.hidden = !pool;
+  if (pool) showLegend(pool);
   info.hidden = false;
+}
+
+/** The place nearest to `y` where a pool's wave breaks, if it does within a cell of there. */
+function poolBreakAt(run: Run, pool: Pool, y: number): PoolBreak | null {
+  const away = (p: PoolBreak) => Math.abs(p.y - y);
+  const near = pool.breakLine.reduce<PoolBreak | null>((a, b) => (a && away(a) <= away(b) ? a : b), null);
+  return near && away(near) <= run.header.dy ? near : null;
+}
+
+/** Where, when and how fast a pool's wave breaks along one line. */
+function poolBreakText(p: PoolBreak | null, pool: Pool): string {
+  if (!p) return "It does not break along this line.";
+  const crest = p.height === null ? "" : `, its crest ${p.height.toFixed(1)} m above still water`;
+  const speed =
+    p.speed === null
+      ? "It breaks all at once here"
+      : `The break runs along at ${Math.abs(p.speed).toFixed(1)} m/s${Math.abs(p.speed) > pool.maxSpeed ? ", too fast to ride" : ""}`;
+  return `It breaks at x = ${p.x.toFixed(0)} m after ${p.t.toFixed(1)} s, in ${p.depth.toFixed(1)} m of water${crest}. ${speed}.`;
 }
 
 /** What happened along one line over the whole run: where it got steepest and where it breaks. */
@@ -127,7 +179,15 @@ function updateProfile(): void {
   transectAt.textContent = `y = ${y.toFixed(0)} m`;
   view.setTransect(y);
   const box = run.viewBox;
-  const readout = drawProfile(profileCanvas, run, view.eta, view.breaking, row, box.x0, Math.min(run.shoreline + 40, box.x1));
+  const pool = view.pool;
+  const inPool = pool && poolBreakAt(run, pool, y);
+  const onReef = run.breakLine[row];
+  const mark = inPool
+    ? { x: inPool.x, colour: peelColour(inPool.speed, (pool as Pool).maxSpeed) }
+    : onReef
+      ? { x: onReef.x, colour: breakColour(onReef.surfSimilarity) }
+      : null;
+  const readout = drawProfile(profileCanvas, run, view.eta, view.breaking, row, box.x0, Math.min(run.shoreline + 40, box.x1), mark);
   const parts: string[] = [];
   if (readout.steepest) {
     const { slope, x, depth } = readout.steepest;
@@ -137,13 +197,14 @@ function updateProfile(): void {
   // Where the breaking switch reads breaking at this instant is not said: on cells of a few metres
   // it reads late, while the wave is already losing height. Where it breaks comes from the
   // whole run, below.
-  parts.push(wholeRun(run, row));
+  parts.push(pool ? poolBreakText(inPool, pool) : wholeRun(run, row));
   profileReadout.textContent = parts.filter(Boolean).join(" ");
 }
 
-function setRun(run: Run, label: string): void {
+function setRun(loaded: Run, label: string): void {
+  const { run, pool } = openPool(loaded);
   view?.dispose();
-  view = new RunView(canvas, run);
+  view = new RunView(canvas, run, pool);
   time = run.start;
   scrub.min = String(run.start);
   scrub.max = String(run.duration);
@@ -161,7 +222,7 @@ function setRun(run: Run, label: string): void {
   transect.max = String(Math.floor(box.y1 / run.header.dy) - 1);
   transect.value = String(Math.round((Number(transect.min) + Number(transect.max)) / 2));
   profilePanel.hidden = !side.checked;
-  showFacts(run);
+  showFacts(run, pool);
   meta.textContent = `${label} · ${run.header.nx} × ${run.header.ny} cells`;
   controls.hidden = false;
   hideOverlay();
@@ -186,7 +247,7 @@ async function load(task: () => Promise<Run>, label: string): Promise<void> {
 }
 
 function openByName(name: string): Promise<void> {
-  const base = /^(https?:)?\/\//.test(name) || name.startsWith("/") ? name : `/runs/${encodeURIComponent(name)}`;
+  const base = /^(https?:)?\/\//.test(name) || name.startsWith("/") ? name : `${RUNS}/${name.split("/").map(encodeURIComponent).join("/")}`;
   const url = new URL(location.href);
   url.searchParams.set("run", name);
   history.replaceState(null, "", url);
@@ -307,6 +368,8 @@ declare global {
 window.wavesim = { seek, pause: () => setPlaying(false), view: () => view };
 
 async function start(): Promise<void> {
+  // On a phone the side view would cover the water.
+  if (window.matchMedia("(max-width: 640px)").matches) side.checked = false;
   const names = await listRuns();
   runsSelect.replaceChildren(...names.map((n) => new Option(n, n)));
   runsSelect.hidden = names.length === 0;

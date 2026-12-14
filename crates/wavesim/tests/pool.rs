@@ -205,6 +205,7 @@ fn an_export_is_the_run_on_wider_cells_to_half_a_millimetre() {
     let (a, b) = (Run::read(&from).unwrap(), Run::read(&to).unwrap());
     assert_eq!(b.header.pool, a.header.pool);
     assert_eq!(b.header.waves["near_field_end_m"], 1.0);
+    assert_eq!(b.header.waves["run_end_s"], 1.0);
     assert_eq!((b.header.dx, b.header.dy), (1.0, 1.0));
     assert_eq!(b.header.times, [0.0, 0.5]);
     let mean = |f: &[f32], i: usize, j: usize| {

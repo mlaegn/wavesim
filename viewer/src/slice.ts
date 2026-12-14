@@ -4,6 +4,8 @@
  * bed between two walls.
  */
 
+import { RUNS } from "./load";
+
 export class SliceError extends Error {}
 
 export interface Curl {
@@ -210,7 +212,7 @@ export async function loadSlice(base: string): Promise<Slice> {
 /** Names of the slices the dev server can see. */
 export async function listSlices(): Promise<string[]> {
   try {
-    const response = await fetch("/runs/index.json");
+    const response = await fetch(`${RUNS}/index.json`);
     if (!response.ok) return [];
     const body: unknown = await response.json();
     if (typeof body === "object" && body !== null && "slices" in body && Array.isArray(body.slices)) {

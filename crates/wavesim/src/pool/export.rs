@@ -88,6 +88,8 @@ pub fn export(dir: &Path, opts: &ExportOptions) -> Result<Exported, Error> {
         writer.write_frame(time, &[&eta, &breaking])?;
     }
     writer.note("exported_from_cell_m", h.dx.into());
+    // The numbers in `pool` are of the whole run, however little of it is here to watch.
+    writer.note("run_end_s", h.times[h.frame_count - 1].into());
     writer.pool(pool.clone());
     let header = writer.finish()?;
     let bytes = ["run.json", "bed.bin", "frames.bin"]
