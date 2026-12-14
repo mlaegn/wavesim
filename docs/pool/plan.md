@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; steps 1 to 5 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 to 5, 7a and 7 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -46,7 +46,9 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   GitHub's machines, not the laptop.
 - **Built so far:** steps 1 to 5: a wave-maker driven by a paddle's stroke, a row of them along a
   wall, measures of a wave's energy, arrival and steepness, and from those where it breaks, how fast
-  it peels and how long the ride is. They change no existing result. A piston's waves are within 0.5% of full theory, and a row fired for 30° sends its wave at 30.1°.
+  it peels and how long the ride is. They change no existing result. A piston's waves are within
+  0.5% of full theory, and a row fired for 30° sends its wave at 30.1°. Step 7a then put the ocean code
+  in its own folder, and step 7 added `wavesim pool`, which runs a whole pool from a file.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -139,16 +141,16 @@ What each part of the code does today that matters here:
   fifth-order reconstruction from `η/h` 0.30 to 0.55 or a slope of 0.40 to 0.65. A source must
   sit where the switch stays at 1. Otherwise the generation zone becomes plain shallow water
   and the wave steepens into a bore before it leaves.
-- **Runs** (`crates/wavesim/src/lib.rs`). `wavesim run` is built around a monochromatic swell.
+- **Runs** (`crates/wavesim/src/ocean/`). `wavesim run` is built around a monochromatic swell.
   It places the maker where the second harmonic is at most 10% (`plan`), waits for the sea to
   settle (`SETTLE_PERIODS`) and records statistics at every step over the last four periods
   (`Stats`: `eta_max`, `eta_min`, `wave_height`, `break_fraction`, the first harmonic). It
   finds the break point per row as the tallest wave (`break_line`). A pool sends one transient
-  wave at a time, so a pool needs its own command. It can reuse `Stage`, the frame writer, the
-  time-step watch and the guard (estimate, budget, background priority), but not the planning.
+  wave at a time, so a pool needs its own command. It can reuse what is in `run.rs` (`Stage`, the
+  frame writer, the time-step watch, the time estimate), but not the planning.
 - **The slice** (`crates/waveslice`). `Tank` is water between two fixed walls, started from a
   solitary wave (`solitary.rs`). `wavesim slice pool --ramp` builds pool floors, with the
-  results in [results.md](results.md). The hand-off from a 2D run (`handoff.rs`) waits for a settled
+  results in [results.md](results.md). The hand-off from a 2D run (`ocean/handoff.rs`) waits for a settled
   swell and cuts along `x`, so pools need a transient, oblique variant (step 10).
 - **Peel.** `tools/direction.py` reads the peel angle from a periodic run's first-harmonic
   phase (about 20° on Pipeline). A single pool wave has no phase to read, so the pool needs
@@ -274,7 +276,7 @@ against Basilisk's, before any pool metric is trusted.
 
 Frames are too coarse for this: a swell run samples every 2 s and catches about 40% of the
 cells that break. So everything below comes from statistics updated at every step, as `Stats`
-in `crates/wavesim/src/lib.rs` already does, plus two new fields. The pool's frame has `+x`
+in `crates/wavesim/src/run.rs` already does, plus two new fields. The pool's frame has `+x`
 across the pool towards the reef and the beach, and `y` along it, so each row `j` is a line the
 wave crosses.
 
@@ -374,23 +376,22 @@ Step 1 landed with this plan.
 
 **One shared engine, with ocean and pool side by side on top.** Three of the four crates already
 know nothing of either: `wavecore` (the physics), `waveslice` (the side-on wave) and `waveio` (the
-files). The mix is in `crates/wavesim`. Its `lib.rs` is 2,343 lines and holds the swell planning,
-the stepping and the statistics together, and the pool's floors are in `slice.rs` beside the reef
-lines. The docs have already moved into `docs/ocean/` and `docs/pool/`.
+files). `crates/wavesim` is where the two meet, and step 7a sorted it into folders. The docs are in
+`docs/ocean/` and `docs/pool/`.
 
-Where it ends up:
+Where it is, with what later steps add to `pool/`:
 
 ```text
 crates/wavecore, waveslice, waveio   shared engine, stays as it is
 crates/wavesim/src/
   main.rs                            the commands: run (ocean), pool, slice
   lib.rs                             the public names, so `wavesim::run` keeps working
-  run.rs                             shared: stepping, statistics, frames, time estimate and limit
-  slice.rs                           shared: one wave side-on
+  run.rs, front.rs                   shared: stepping, statistics, frames, time estimate, fronts
+  slice.rs, approach.rs              shared: one wave side-on, and the main model carrying it there
   ocean/                             swell planning and the two grids, break points of a swell,
                                      hand-off of a swell to a slice, reef lines for a slice
   pool/                              floors, the pool spec, metrics, the wave's hand-off, the search
-crates/wavesim/tests/                ocean.rs, pool.rs
+crates/wavesim/tests/                ocean.rs, pool.rs, and layout.rs, which checks the rule below
 docs/
   data-format, dispersion, v1-breaking-wave, 3d-box    shared, stay where they are
   ocean/                             pipeline, bathymetry, surf-zone, spot-sheets, forecast-tables
@@ -403,9 +404,8 @@ docs/
 - **Not split.** `tools/` and `spots.toml` are ocean only and stay. `cases/` compares the same wave
   in other codes and stays. The viewer plays both, and its pool mode gets its own file (step 9).
 - **What goes where, step by step.** Steps 1, 2, 3 and 6 are engine work and go in the shared part.
-  Pool-only code goes into `pool/` from its first line (step 4). The existing ocean code moves once,
-  in a PR of its own just before step 7 (step 7a), when `wavesim pool` first needs the shared
-  running code. Moving it earlier would only hold up step 1.
+  Pool-only code goes into `pool/` from its first line (step 4). The ocean code moved once, just
+  before step 7 (step 7a), because `wavesim pool` is the first to need the shared running code.
 - **The docs moved first** (2026-12-14), in the same PR as this plan. Moves and links only.
 
 ## The steps
@@ -414,7 +414,7 @@ Compute rules for every step: the quiet `cargo test` is fine without asking. Any
 slice, the slow tests, Docker or a release build goes through the guarded paths and is put to Max
 first, with the thermal state and power source. Tests that run whole simulations are `#[ignore]`d
 locally and run on GitHub (`gh workflow run ci.yml -f slow=true`), as the slow tests are now.
-Pool run times below come from `estimate_seconds` in `crates/wavesim/src/lib.rs`, for four
+Pool run times below come from `estimate_seconds` in `crates/wavesim/src/ocean/plan.rs`, for four
 threads on the efficiency cores. It errs long.
 
 ### Phase 1: programmable wave-makers
@@ -654,26 +654,88 @@ but for the last row, which is at the pool's size:
   run's peel speed within 6%, its walls included. Both 3D runs are at 20°: at 55° there is only the
   exact answer to check against.
 
-**Step 7a. Ocean code into its own folder.** *A PR of its own: moves, nothing new.*
+**Step 7a. Ocean code into its own folder.** *Built 2026-12-14. Moves, nothing new.*
 
-- **What changes.** `crates/wavesim/src/lib.rs` is split into `run.rs` (shared) and `ocean/`.
-  `handoff.rs` and the reef-line half of `slice.rs` go to `ocean/`, and the pool floors (`PoolBed`)
-  to `pool/`. `lib.rs` keeps exporting the same names. Two shared pieces hold swell-only parts
-  today: the main loop in `run` feeds the hand-off's `Catch`, and `Stats` carries the swell's first
-  harmonic. Both become optional parts that `ocean/` fills in. And `slice.rs` picks its floor from a list that names pools
-  and reef lines; it should take any floor and starting wave, and leave the choice to `main.rs`.
-  Those are the places where this is more than moving text.
-- **Files.** `crates/wavesim/src/`, `crates/wavesim/tests/`, the README's Project Structure.
-- **Known answers.** Every test passes with no expected value changed. A synthetic `wavesim run`, one
-  with a hand-off and one `wavesim slice pool` give the same output as before, byte for byte
-  (SHA-256), apart from any timings in the headers. No file in `ocean/` names `pool`, nor the
-  reverse: a small test checks it.
-- **Effort.** 1 session.
-- **Compute.** Quiet tests. The three comparison runs are short and guarded, put to Max.
-- **To show.** Nothing new to see, but a repo someone can find their way around, which a hiring
-  manager will look at.
+`crates/wavesim/src/lib.rs` was 2,346 lines of swell planning, stepping and statistics. It is now 59
+lines of public names, and the code sits where [the map above](#where-the-code-goes) says.
 
-**Step 7. The pool command and an original pool.**
+- **Where it was more than moving text.**
+  - *Stepping and statistics.* A grid in `run.rs` records what any run needs: breaking time, highest
+    and lowest water. The height of each wave and the swell's first harmonic are the ocean's, which
+    wraps that grid and adds them to the same file.
+  - *The slice.* `run_slice` takes water with a wave on it, whatever the floor. `main.rs` chooses:
+    a made-up beach, a pool floor or a real line.
+  - *The hand-off.* Carrying one wave up to a slice works on any floor, pools included, so that half
+    of `handoff.rs` is shared (`approach.rs`). Only the swell's half is in `ocean/`.
+- **The rule is tested.** `tests/layout.rs` fails if `ocean/` and `pool/` use each other, or if a
+  shared file uses either.
+- **Names.** Everything `lib.rs` exported keeps its name. In `slice`, `PoolBed` is now `pool::PoolBed`,
+  `LINE_PERIOD` is `ocean::line::LINE_PERIOD`, and a slice starts from a `Start`. The `handoff` module
+  is no longer public; only a slice used it.
+- **Nothing it computes changed.** No test's expected value changed. Four small swell runs on a made-up
+  beach (shallow water, dispersive, nested, and one that saves a wave for a slice) write the same 23
+  files, byte for byte. So does a `wavesim slice pool` with a hand-off, run until its lip lands.
+
+**Step 7. The pool command and an original pool.** *Built 2026-12-14.*
+
+*What was built*
+
+- **The command.** `wavesim pool pools/basin-a.json` reads a pool from a file, checks the design, runs
+  one wave, and stops by itself once the pool has been calm for 10 s. It writes an ordinary run with
+  the `pool` block in it. `--check` only checks the design and says what to expect: the peel speed on
+  a long reef at that angle, the stroke, and how long a run could take.
+- **Files.** `pool/spec.rs` (the file, the floor, the modules, the checks) and `pool/run.rs`. The file
+  format is in [data-format.md](../data-format.md). It is read in `pool/`, not in `waveio`.
+- **It refuses, with the reason:** a crest over 0.28 of the depth where it is made; modules too wide
+  for the angle they are fired at; a push too abrupt for the depth; a reef too close to the modules; a
+  beach narrower than the wave is long there, or one that starts over the reef's slope; and cells over
+  1/2.4 of the wave's height. The last came out of testing: at 1 m cells a 1.2 m wave's front never
+  got to 30 degrees, so the wave seemed never to break and the pool never to be calm.
+- **What the tests found.**
+
+| Check | Bound | Found |
+|---|---|---|
+| Step 5's reef, 20 degrees, from a file and with modules making the wave: each row's break point | one cell, 0.1 s, 5% of the height | 0.5 m, 0.05 s, 1.4% |
+| Water in a pool with walls all round, 26 s to 39 s | 1e-9 of it | 3e-10 |
+| Water the modules push in, against what they were asked for | 1% | 0.5% short |
+| Energy of the wave, per metre of crest, against the exact 190 kJ | 5% | 197.5 kJ, 4% over |
+| A pool with a beach calms down, and the run stops 10 s later | | 48 s after it broke |
+
+- **Three bounds are not the ones planned.** The plan asked for step 5's peel angle to 1 degree; the
+  first run was 1.8 degrees off. Moving the same reef along the pool moves the fitted angle by 2
+  degrees (16.5, 18.9 and 18.3 with its foot at 30, 60 and 90 m), because 8 m of this line crosses
+  only 6 cells. So the test compares the break points row by row. The plan also asked for the volume
+  to 1e-10, the injected part included. Frames are in single precision, which shows 1e-9. And the
+  modules push in 0.5% less than asked: correcting the push for the depth spreads it a little both
+  ways in time, and what falls before the run starts is not made.
+- **Basin A** is in `pools/basin-a.json`, as one half, 60 × 170 m, with 12 of the 24 modules. The
+  check says 8.7 m/s along a long reef at 55 degrees, pistons that would move 5.8 m if they were as deep
+  as the water, and at most about 5 minutes on 4 efficiency cores. That stroke is long for a paddle: a
+  solitary wave holds a lot of water, and deeper water only makes it more. A real pool would use a
+  shorter wave, or push the water in some other way. A slow test
+  holds its arm to 8.7 m/s within 10%.
+- **Basin A's numbers.** One half, 120 s of water, 4.9 minutes on 4 efficiency cores (2026-12-14).
+  The other half is its mirror image.
+
+| | |
+|---|---|
+| Peel speed, over 10 m from the point and the side wall | 8.2 to 8.6 m/s, mean 8.5; designed for 8.7 |
+| Ride, each way | 96 m in 11.6 s |
+| Crest where it breaks | 1.39 m at the point, 1.13 m half way, 1.05 m at the end |
+| Where it breaks | just past the reef's edge, in 0.5 m of water |
+| Energy in the wave, both halves | 6.6 kWh |
+| Calm again | not within the 120 s, so no waves per hour: under about 35 |
+
+- **What is left over is slosh.** After about a minute roughly 2% of the wave's energy is left
+  (estimated from the surface alone). It runs slowly from side to side and over the shallow shelf, a
+  few centimetres high, and over the reef that still moves the water faster than the 0.1 m/s that
+  counts as calm. The walls send everything back and only the far end absorbs. A pool that wants more
+  waves an hour needs absorbers elsewhere too, which is a design question for the sweep (step 11).
+- **0.5 m over the reef is shallow** for a wave this size. It is a number in the file, to be varied.
+- **Left out.** A reef with a peak in the middle of its slope, and giving the modules a piston's stroke
+  in the file. The waves are solitary waves only.
+
+*The plan, as it was written*
 
 - **What changes.** `wavesim pool <spec>` with a `wavesim-pool` spec file (JSON): the basin,
   the floor from simple shapes (ramps, a turned reef, a peak), the modules and their histories,
@@ -710,9 +772,8 @@ but for the last row, which is at the pool's size:
 - **Effort.** 2 to 3 sessions.
 - **Compute.** The whole basin for 60 s: about 4 minutes on 0.5 m cells and 35 minutes on 0.25 m,
   half of that for half the basin. 0.5 m is the working size; 0.25 m is over the 12-minute limit
-  either way, so it is one confirming run put to Max, or GitHub. `wavesim pool` must also be
-  added to the heavy-compute hook's list of guarded commands, beside `wavesim run` and `wavesim
-  slice` (the hook lives outside the repo).
+  either way, so it is one confirming run put to Max, or GitHub. The heavy-compute hook, which lives
+  outside the repo, guards `wavesim pool` beside `wavesim run` and `wavesim slice` (added 2026-12-14).
 - **To show.** The first pool numbers: peel speed and angle along the break, ride length and
   duration each way, height along the break, energy per wave in kWh, reset time and waves per
   hour. Locally in the viewer as an ordinary run.
@@ -740,7 +801,7 @@ but for the last row, which is at the pool's size:
   hand-off refuses a crest past 0.30 of the total depth, which a 1.2 m wave reaches in about 2.8 m
   of water, so the hand-off is at the foot of the reef.
 - **Files.** `crates/wavesim/src/pool/handoff.rs` (new), `slice.rs`. What it shares with the swell's
-  hand-off moves from `ocean/handoff.rs` to the shared part.
+  hand-off is in `approach.rs` already.
 - **Known answers.** On a pool whose depth lines are straight and whose crest is parallel to
   them, the section along `x` reproduces the plain `slice pool` run of the same floor within
   the existing hand-off bounds (face vertical within 2 m and 0.2 s, crest within 5%, lip throw
@@ -849,8 +910,8 @@ but for the last row, which is at the pool's size:
 | 4 | Break rule and metrics module: **built** | 2 | 3 | 3 | quiet; two slices |
 | 5 | The peel against Basilisk and the exact answer: **built** | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
-| 7a | Ocean code into its own folder | 2 | 1 | nothing | quiet; three short runs |
-| 7 | `wavesim pool` and basin A | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
+| 7a | Ocean code into its own folder: **built** | 2 | 1 | nothing | quiet; three short runs |
+| 7 | `wavesim pool` and basin A: **built** | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |

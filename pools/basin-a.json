@@ -1,0 +1,17 @@
+{
+  "format": "wavesim-pool",
+  "version": 1,
+  "name": "basin-a",
+  "description": "A pool of our own, from first principles: a straight wave meets a reef shaped as a V and peels both ways from its point, a left and a right from one wave. This is one half.",
+  "length_m": 170,
+  "width_m": 60,
+  "cell_m": 0.5,
+  "depth_m": 4,
+  "mirrored": true,
+  "wave": { "height_m": 1.2 },
+  "modules": { "count": 12 },
+  "reef": { "point_m": [25, 0], "angle_deg": 55, "ramps": [[6, 0.5]] },
+  "beach": { "width_m": 20, "strength": 1.5 },
+  "max_duration_s": 120,
+  "frame_interval_s": 0.5
+}

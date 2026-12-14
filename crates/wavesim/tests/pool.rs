@@ -4,8 +4,8 @@ use wavecore::{Bathymetry, Dispersion, G, Grid, Order, Solver, State};
 use waveio::{Bed, Run, RunWriter};
 use wavesim::Fronts;
 use wavesim::pool::metrics::{BreakPoint, Metrics, Passage, Report, Settings, metrics};
-use wavesim::pool::{STEEP, breaking};
-use wavesim::slice::{Case, PoolBed};
+use wavesim::pool::spec::{Beach, Modules, POOL_FORMAT, Reef as PoolReef, Ride, Wave};
+use wavesim::pool::{PoolBed, PoolOptions, PoolSpec, PoolSummary, STEEP, breaking, run_pool};
 
 const DEPTH: f64 = 4.0;
 const HEIGHT: f64 = 1.2;
@@ -71,7 +71,7 @@ fn one_wave(
 fn over(ramps: &[&str], dx: f64, end: f64) -> Metrics {
     let ramps: Vec<String> = ramps.iter().map(ToString::to_string).collect();
     let floor = PoolBed::parse(&ramps, Some(30.0)).unwrap();
-    let profile = Case::Pool(floor).profile(DEPTH);
+    let profile = floor.profile(DEPTH);
     let length = profile.last().unwrap().0;
     let grid = Grid::new((length / dx) as usize, 4, dx, dx);
     let floor = |x, _| depth_at(&profile, x);
@@ -379,4 +379,214 @@ fn a_reef_turned_55_degrees_gives_a_ride_and_only_the_walls_spoil_it() {
     let whole = 64.0 / 55f64.to_radians().cos();
     assert!((0.85..1.0).contains(&(ride.length_m / whole)), "{ride:?}");
     assert!((ride.length_m / ride.duration_s / exact - 1.0).abs() < 0.10);
+}
+
+// ---- The whole command ---------------------------------------------------------------------
+
+/// A pool with a straight reef turned `angle` degrees, 1 in 6 down the pool as in step 5.
+fn strip(name: &str, angle: f64, length: f64, width: f64) -> PoolSpec {
+    PoolSpec {
+        format: POOL_FORMAT.into(),
+        version: 1,
+        name: name.into(),
+        description: String::new(),
+        length_m: length,
+        width_m: width,
+        cell_m: 0.5,
+        depth_m: DEPTH,
+        mirrored: false,
+        wave: Wave { height_m: HEIGHT },
+        modules: Modules {
+            count: 4,
+            delay_s: 0.0,
+        },
+        reef: PoolReef {
+            point_m: (30.0, 0.0),
+            angle_deg: angle,
+            ramps: vec![(6.0 * angle.to_radians().cos(), 0.12 * DEPTH)],
+        },
+        beach: None,
+        ride: Ride::default(),
+        max_duration_s: 20.0,
+        frame_interval_s: 1.0,
+    }
+}
+
+/// Run a pool in a directory of its own, and read back what it wrote.
+fn run_in_scratch(spec: &PoolSpec) -> (PoolSummary, Run) {
+    let dir = std::env::temp_dir().join(format!("wavesim-{}-{}", spec.name, std::process::id()));
+    let opts = PoolOptions {
+        out: dir.clone(),
+        threads: 1,
+        background: false,
+        max_wall_seconds: None,
+    };
+    let summary = run_pool(spec, &opts, |_, _| {}).unwrap();
+    let run = Run::read(&dir).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    (summary, run)
+}
+
+/// Bounds set before the first run: 5% of the solitary wave's energy. Of the water pushed in, 1%: the
+/// correction for the depth starts a little before the run does, and that part is not made. The peel
+/// is compared row by row. Its angle, fitted over the 6 cells that 8 m of this line crosses, moves
+/// by 2 degrees when the reef is moved along the pool, so the first bound, 1 degree, asked for more
+/// than the strip can say.
+#[test]
+fn a_pool_from_a_file_breaks_like_the_reef_it_describes_and_keeps_its_water() {
+    let (s, run) = run_in_scratch(&strip("closed", 20.0, 80.0, 16.0));
+    // Step 5's reef, with its foot at 60 m and not 30, and a solitary wave put on the water whole.
+    let same = Reef {
+        depth: DEPTH,
+        ..POOL
+    };
+    let (there, here) = (same.breaks(16.0, 0.5), &s.report.metrics);
+    let rows: Vec<(BreakPoint, BreakPoint)> = there
+        .break_line
+        .iter()
+        .zip(&here.break_line)
+        .map(|(a, b)| (a.expect("it breaks"), b.expect("it breaks")))
+        .collect();
+    let later = rows.iter().map(|(a, b)| b.t_s - a.t_s).sum::<f64>() / rows.len() as f64;
+    let worst = |of: &dyn Fn(&(BreakPoint, BreakPoint)) -> f64| {
+        rows.iter().map(|r| of(r).abs()).fold(0.0, f64::max)
+    };
+    let x = worst(&|(a, b)| b.x_m + 30.0 - a.x_m);
+    let t = worst(&|(a, b)| b.t_s - later - a.t_s);
+    let h = worst(&|(a, b)| b.height_m.unwrap() / a.height_m.unwrap() - 1.0);
+    println!(
+        "at worst {x:.2} m, {t:.3} s and {:.1}% of the height apart",
+        100.0 * h
+    );
+    assert!(x <= 0.5 + 1e-9, "more than a cell apart: {x} m");
+    assert!(t < 0.1, "{t} s apart");
+    assert!(h < 0.05, "{h} of the height apart");
+
+    let pushed = strip("closed", 20.0, 80.0, 16.0).pushed_volume();
+    println!("{:.2} m3 in, {pushed:.2} asked", s.gained_m3);
+    assert!((s.gained_m3 / pushed - 1.0).abs() < 0.01);
+
+    // The exact solitary wave's energy, docs/pool/plan.md question 3.
+    let per_metre = s.report.energy_j.unwrap() / 16.0;
+    println!("{:.1} kJ per metre of crest", per_metre / 1e3);
+    assert!((per_metre / 190e3 - 1.0).abs() < 0.05, "{per_metre}");
+
+    // Nothing takes the wave out of this pool.
+    assert_eq!(s.report.reset_s, None);
+    let pool = run.header.pool.as_ref().unwrap();
+    assert_eq!(pool["energy_j"], s.report.energy_j.unwrap());
+    assert_eq!(run.header.waves["pool_spec"]["name"], "closed");
+    assert_eq!(run.header.times.len(), s.frames);
+    let steep = run.stat("steep").unwrap();
+    let p = s.report.metrics.break_line[10].unwrap();
+    let n = 10 * run.header.nx + (p.x_m / 0.5) as usize;
+    assert!((f64::from(steep[n]) - p.t_s).abs() < 1e-5);
+}
+
+/// To 1e-9 of the water, which is what frames in single precision can show.
+#[test]
+fn a_pool_with_walls_all_round_keeps_its_water_while_the_wave_runs_about_in_it() {
+    let spec = PoolSpec {
+        max_duration_s: 39.0,
+        frame_interval_s: 13.0,
+        ..strip("kept", 0.0, 80.0, 2.0)
+    };
+    let (_, run) = run_in_scratch(&spec);
+    // The modules' push is over for good by the third frame. No cell runs dry.
+    assert_eq!(run.header.times.len(), 4);
+    let bed = spec.bed();
+    let water = |k: usize| -> f64 {
+        let deep = run.frame(k).iter().zip(&bed.elevation);
+        deep.map(|(&e, &b)| f64::from(e) - f64::from(b)).sum()
+    };
+    let (then, later) = (water(2), water(3));
+    println!("{:e} of the water gone", 1.0 - later / then);
+    assert!((later / then - 1.0).abs() < 1e-9);
+    assert!(water(2) > 1.05 * water(0), "the modules pushed some in");
+}
+
+#[test]
+fn a_pool_with_a_beach_calms_down_and_the_run_stops() {
+    let spec = PoolSpec {
+        beach: Some(Beach {
+            width_m: 20.0,
+            strength: 1.5,
+        }),
+        max_duration_s: 300.0,
+        ..strip("beach", 0.0, 80.0, 2.0)
+    };
+    let (s, _) = run_in_scratch(&spec);
+    let reset = s.report.reset_s.expect("it calms down");
+    let broke = s.report.metrics.break_line[0].unwrap().t_s;
+    println!(
+        "broke at {broke:.1} s, calm {reset:.1} s later, stopped at {:.1} s",
+        s.seconds
+    );
+    // It is watched for ten more seconds, and no longer.
+    assert!((s.seconds - (broke + reset + 10.0)).abs() < 0.5);
+    assert!(
+        s.gained_m3.abs() < 0.02 * spec.pushed_volume(),
+        "{}",
+        s.gained_m3
+    );
+    assert!((s.report.waves_per_hour.unwrap() * reset - 3600.0).abs() < 1e-6);
+    // Square on, it closes out.
+    assert!(s.report.metrics.rides.is_empty());
+}
+
+#[test]
+fn a_pool_run_over_its_limit_is_refused_before_it_starts() {
+    let out = std::env::temp_dir().join(format!("wavesim-pool-limit-{}", std::process::id()));
+    let opts = PoolOptions {
+        out: out.clone(),
+        threads: 1,
+        background: true,
+        max_wall_seconds: Some(1.0),
+    };
+    let e = run_pool(&strip("limit", 20.0, 80.0, 16.0), &opts, |_, _| {}).unwrap_err();
+    assert!(e.to_string().contains("more than its limit"), "{e}");
+    assert!(!out.exists());
+}
+
+#[test]
+fn every_pool_file_in_the_repo_passes_the_design_checks() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../pools");
+    let mut found = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        PoolSpec::read(&entry.unwrap().path()).unwrap();
+        found += 1;
+    }
+    assert!(found > 0);
+}
+
+/// Basin A (docs/pool/plan.md, step 7): its arm peels as a long reef does, away from the point of
+/// the V and the side wall. Bound set with the plan: 10%.
+#[test]
+#[ignore = "slow physics check: cargo test --release -- --include-ignored"]
+fn basin_a_peels_at_the_speed_it_was_designed_for() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../pools/basin-a.json");
+    let spec = PoolSpec::read(std::path::Path::new(path)).unwrap();
+    let (s, _) = run_in_scratch(&spec);
+    let exact = spec.expected_peel().unwrap();
+    for p in s.report.metrics.break_line.iter().flatten() {
+        let (wall, v) = (p.y_m.min(spec.width_m - p.y_m), p.peel_speed_ms);
+        println!(
+            "y = {:.2} m: breaks at x = {:.1} m in {:.2} m, {:.2} m high, peels at {:.2} m/s",
+            p.y_m,
+            p.x_m,
+            p.depth_m,
+            p.height_m.unwrap_or(f64::NAN),
+            v.unwrap_or(f64::NAN)
+        );
+        if wall > 10.0 {
+            let ratio = v.expect("a speed") / exact;
+            assert!((ratio - 1.0).abs() < 0.10, "y = {}: {ratio}", p.y_m);
+        }
+    }
+    println!("{:?}", s.report.metrics.rides);
+    println!(
+        "energy {:?} J, reset {:?} s",
+        s.report.energy_j, s.report.reset_s
+    );
+    assert_eq!(s.report.metrics.riders, 1);
 }

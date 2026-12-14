@@ -128,7 +128,7 @@ These are guesses, good to a factor of about three.
    fine grid's trusted width (outside `side_margin_cells`), or whose offshore edge lies seaward of
    the fine grid's relaxation zone. The data is small: about 600 edge points, five fields, and a
    few thousand steps come to tens of MB.
-2. **The velocity profile in depth, in 2D.** `handoff.rs` already uses the SGN profile at the
+2. **The velocity profile in depth, in 2D.** `approach.rs` already uses the SGN profile at the
    surface (`u = ubar − H²/3 ubar_xx`). The box needs it at every height `ζ` above the bed:
    `u(ζ) = ū + (H²/6 − ζ²/2) ∇(∇·ū)` and `w(ζ) = −ζ ∇·ū − ū·∇h`. This belongs in `wavecore` as a
    pure function and is tested against the surface rule (`ζ = H`) and against linear theory.

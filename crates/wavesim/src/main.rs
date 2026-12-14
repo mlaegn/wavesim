@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use wavesim::slice::{Case, PoolBed, SliceOptions, run_slice};
+use wavesim::ocean::line;
+use wavesim::pool::{PoolBed, PoolOptions, PoolSpec, estimate_pool, run_pool};
+use wavesim::slice::{Case, SliceOptions, Start, run_slice, solitary};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
 
 /// The made-up seabeds a slice can break on.
@@ -164,6 +166,32 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Send one wave down a wave pool: where it breaks, how fast it peels, the rides it gives, and
+    /// how long the water takes to calm down.
+    Pool {
+        /// The pool's file, e.g. pools/basin-a.json
+        spec: PathBuf,
+        /// Only check the design, and say what to expect and how long a run could take
+        #[arg(long)]
+        check: bool,
+        /// Cells this wide, in metres, instead of the file's. Half as wide takes about eight times
+        /// as long
+        #[arg(long)]
+        cell: Option<f64>,
+        /// Threads for the solver, at most half the machine's cores (0 = that limit)
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// The most wall-clock minutes the run may take, as in `wavesim run` (0 = no limit)
+        #[arg(long, default_value_t = 12.0)]
+        max_minutes: f64,
+        /// Scheduling priority; `background` (the default) keeps the run on macOS's
+        /// efficiency cores
+        #[arg(long, value_enum, default_value_t = Priority::Background)]
+        priority: Priority,
+        /// Output directory (default: out/pool/<the pool's name>)
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Measure again the tube each finished slice's lip closed, from its last frame, with its
     /// leaning ellipse and Mead & Black's vortex ratio (nothing is simulated or written)
     Tube {
@@ -223,21 +251,20 @@ fn real_main() -> Result<(), Error> {
                     "--ramp and --shelf shape the pool: give the pool case with them".into(),
                 ));
             }
-            let case = match case {
-                SliceCase::Gentle => Case::Gentle,
-                SliceCase::Steep => Case::Steep,
-                SliceCase::Reef => Case::Reef,
+            let made_up = |case: Case| (case.name().to_string(), case.profile(depth));
+            let (name, profile) = match case {
+                SliceCase::Gentle => made_up(Case::Gentle),
+                SliceCase::Steep => made_up(Case::Steep),
+                SliceCase::Reef => made_up(Case::Reef),
                 SliceCase::Pool => {
                     let bed = PoolBed::parse(&ramp, shelf)?;
                     bed.check(depth)?;
-                    Case::Pool(bed)
+                    (bed.label(), bed.profile(depth))
                 }
             };
+            let height = height.unwrap_or(0.3 * depth);
             lower_priority(priority);
             let opts = SliceOptions {
-                case: case.clone(),
-                depth,
-                height: height.unwrap_or(0.3 * depth),
                 finest: finest.unwrap_or(0.05 * depth),
                 frame_every: frame_every.max(1),
                 out: out.unwrap_or_else(|| {
@@ -248,18 +275,69 @@ fn real_main() -> Result<(), Error> {
                                 .map(|s| s.to_string_lossy())
                                 .unwrap_or_default()
                         ),
-                        (None, Some(d)) => format!("slice-{}-handoff-{d}", case.name()),
-                        (None, None) => format!("slice-{}", case.name()),
+                        (None, Some(d)) => format!("slice-{name}-handoff-{d}"),
+                        (None, None) => format!("slice-{name}"),
                     };
                     PathBuf::from("out").join(name)
                 }),
                 max_wall_seconds: (max_minutes > 0.0).then_some(max_minutes * 60.0),
-                handoff_depth,
-                line,
-                period,
-                handoff_file,
             };
-            slice(&opts)
+            let start = match &line {
+                Some(path) => {
+                    let file = path.display();
+                    match &handoff_file {
+                        Some(saved) => println!(
+                            "the wave saved in {}, onto the line in {file}",
+                            saved.display()
+                        ),
+                        None => println!(
+                            "a swell {height} m high and {} s long, onto the line in {file}",
+                            period.unwrap_or(line::LINE_PERIOD)
+                        ),
+                    }
+                    let source = line::Source::choose(handoff_file, handoff_depth)?;
+                    line::start(path, source, height, period, opts.finest)?
+                }
+                None => {
+                    println!(
+                        "a wave {height} m high in {depth} m of water, onto the {name} seabed"
+                    );
+                    solitary(&name, profile, depth, height, opts.finest, handoff_depth)?
+                }
+            };
+            slice(start, &opts)
+        }
+        Command::Pool {
+            spec,
+            check,
+            cell,
+            threads,
+            max_minutes,
+            priority,
+            out,
+        } => {
+            let mut spec = PoolSpec::read(&spec)?;
+            if let Some(cell) = cell {
+                spec.cell_m = cell;
+                spec.check()?;
+            }
+            // A check runs nothing, so it has nothing to keep cool.
+            let background = if check {
+                cfg!(target_os = "macos") && priority == Priority::Background
+            } else {
+                lower_priority(priority)
+            };
+            let opts = PoolOptions {
+                out: out.unwrap_or_else(|| PathBuf::from("out/pool").join(&spec.name)),
+                threads: use_threads(threads),
+                background,
+                max_wall_seconds: (max_minutes > 0.0).then_some(max_minutes * 60.0),
+            };
+            describe(&spec, &opts);
+            if check {
+                return Ok(());
+            }
+            pool(&spec, &opts)
         }
         Command::Run {
             bed,
@@ -487,29 +565,8 @@ fn moved(status: std::io::Result<std::process::ExitStatus>) -> Result<(), String
     }
 }
 
-fn slice(opts: &SliceOptions) -> Result<(), Error> {
-    match &opts.line {
-        Some(line) => match &opts.handoff_file {
-            Some(file) => println!(
-                "the wave saved in {}, onto the line in {}",
-                file.display(),
-                line.display()
-            ),
-            None => println!(
-                "a swell {} m high and {} s long, onto the line in {}",
-                opts.height,
-                opts.period.unwrap_or(wavesim::slice::LINE_PERIOD),
-                line.display()
-            ),
-        },
-        None => println!(
-            "a wave {} m high in {} m of water, onto the {} seabed",
-            opts.height,
-            opts.depth,
-            opts.case.name()
-        ),
-    }
-    let s = run_slice(opts)?;
+fn slice(start: Start, opts: &SliceOptions) -> Result<(), Error> {
+    let s = run_slice(start, opts)?;
     println!(
         "ended: {} after {} steps and {} (estimated {}); {} frames in {}",
         s.ended,
@@ -543,6 +600,106 @@ fn slice(opts: &SliceOptions) -> Result<(), Error> {
             );
         }
     }
+    Ok(())
+}
+
+/// What a pool is and what to expect of it, before it runs.
+fn describe(spec: &PoolSpec, opts: &PoolOptions) {
+    let PoolSpec {
+        length_m, width_m, ..
+    } = *spec;
+    println!(
+        "{}: {length_m} m long and {width_m} m wide{}, {} m deep at the modules, {} m over the reef",
+        spec.name,
+        if spec.mirrored {
+            " (half of a pool twice as wide)"
+        } else {
+            ""
+        },
+        spec.depth_m,
+        spec.shelf()
+    );
+    println!(
+        "a {} m wave from {} modules, {:.1} m/s; pistons as deep as the water would move {:.1} m",
+        spec.wave.height_m,
+        spec.modules.count,
+        spec.speed(),
+        spec.stroke()
+    );
+    match spec.expected_peel() {
+        Some(v) => println!("along a long straight reef at this angle it would peel at {v:.1} m/s"),
+        None => println!("the wave meets the reef square on: it would close out"),
+    }
+    println!(
+        "at most about {} on {} thread(s){} (a rough guess)",
+        human(estimate_pool(spec, opts)),
+        opts.threads,
+        if opts.background {
+            " on the efficiency cores"
+        } else {
+            ""
+        }
+    );
+}
+
+fn pool(spec: &PoolSpec, opts: &PoolOptions) -> Result<(), Error> {
+    let mut last = -1;
+    let s = run_pool(spec, opts, |time, frames| {
+        let tens = (time / 10.0) as i32;
+        if tens != last {
+            last = tens;
+            eprintln!("  t = {time:5.1} s  ({frames} frames)");
+        }
+    })?;
+    println!(
+        "{:.0} simulated seconds, {} steps in {}; {} frames",
+        s.seconds,
+        s.steps,
+        human(s.wall_seconds),
+        s.frames
+    );
+    let r = &s.report;
+    let broken = r.metrics.break_line.iter().flatten().count();
+    println!(
+        "it breaks on {broken} of {} rows{}",
+        r.metrics.break_line.len(),
+        if spec.mirrored {
+            " (all numbers are of this half)"
+        } else {
+            ""
+        }
+    );
+    for ride in &r.metrics.rides {
+        println!(
+            "  a ride of {:.0} m in {:.1} s ({:.1} m/s) from ({:.0}, {:.0}) to ({:.0}, {:.0}) m, on a \
+             wave {:.2} m high",
+            ride.length_m,
+            ride.duration_s,
+            ride.length_m / ride.duration_s,
+            ride.from_m.0,
+            ride.from_m.1,
+            ride.to_m.0,
+            ride.to_m.1,
+            ride.height_m
+        );
+    }
+    println!(
+        "{} long enough for a surfer of its own ({} m)",
+        r.metrics.riders, r.settings.min_ride_m
+    );
+    if let Some(e) = r.energy_j {
+        println!("the wave holds {:.2} kWh", e / 3.6e6);
+    }
+    match (r.reset_s, r.waves_per_hour) {
+        (Some(reset), Some(rate)) => {
+            println!("calm again {reset:.0} s after it broke: {rate:.0} waves an hour");
+        }
+        _ => println!("the pool was not calm again by the end"),
+    }
+    if s.truncated {
+        println!("stopped at its time limit: a shorter run, but a complete one");
+    }
+    println!("wrote {}", s.header.display());
     Ok(())
 }
 
