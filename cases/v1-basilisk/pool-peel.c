@@ -1,5 +1,5 @@
 /**
-# A pool floor in 3D, peeling: what the peel does to the tube (docs/pool.md)
+# A pool floor in 3D, peeling: what the peel does to the tube (docs/pool/results.md)
 
 `pool.c`'s floor and wave in `v1-peel.c`'s strip: the water 8 m deep, flat for 120 m, the
 ramps given on the command line, a shelf to the wall at 258 m, a solitary wave 2.4 m high with
@@ -13,7 +13,7 @@ ANGLE 0 is the straight control: `pool.c` in 3D.
 The domain is a cube 258 m on a side (as `v1-peel.c`'s `full` version): level 10 is 0.252 m,
 level 12 0.063 m. No cell is larger than 1 m (level 8) below +4 m.
 
-The vortex ratio needs 0.063 m cells (docs/pool.md), and a 3D run at 0.063 m throughout is
+The vortex ratio needs 0.063 m cells (docs/pool/results.md), and a 3D run at 0.063 m throughout is
 about 200 core-hours. Two things cut that, both given by `coarse:LEVEL:UNTIL:X0:X1`:
 
 - until UNTIL, shortly before the face goes vertical, the cells are no finer than level LEVEL

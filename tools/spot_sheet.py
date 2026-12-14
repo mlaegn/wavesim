@@ -30,7 +30,7 @@ rows to trust. For each run the sheet gives, in latitude and longitude:
   (0 = no data; v = 1 + round(ratio / HEIGHT_TOP * 254)) that the page colours itself. Inside the
   breaking zone it is capped, not modelled: the model's broken waves stay about as tall as the
   water is deep, so there the height is held under a share of the depth falling to SURF_HD
-  (`surf_cap`, docs/surf-zone.md), and the moving wave's swing with it.
+  (`surf_cap`, docs/ocean/surf-zone.md), and the moving wave's swing with it.
 
 A break point more than STRAY_M seaward or shoreward of the median of its neighbours (STRAY_ROWS
 either side) is a misreading of a single row on the 15 m bed, and is left out. So is one where
@@ -63,7 +63,7 @@ G = 9.81
 RIDE_M = 150.0  # how far along the shore from the takeoff the numbers are read
 STRAY_M, STRAY_ROWS = 40.0, 10  # a break point this far off its neighbours' median is dropped
 STRAY_HD = 0.4  # ... and one where the wave is under this share of the depth
-# The model's broken waves stay about as tall as the water is deep (docs/surf-zone.md), so inside
+# The model's broken waves stay about as tall as the water is deep (docs/ocean/surf-zone.md), so inside
 # each row's breaking zone the height map and the moving wave are capped at gamma * depth, gamma
 # falling from the run's own H/h at the break point to SURF_HD over SURF_TRANSITION break depths:
 # Ting & Kirby's regular spilling breaker, 0.58-0.61 across its inner surf zone, which began 1.1 m

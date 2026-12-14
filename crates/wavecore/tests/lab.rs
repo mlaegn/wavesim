@@ -451,7 +451,7 @@ fn a_spilling_breaker_loses_height_across_the_surf_zone_as_ting_and_kirby_saw() 
     against_the_laboratory(&b);
 }
 
-// The surf-zone fallback in docs/surf-zone.md: no viscosity, but plain shallow water from the
+// The surf-zone fallback in docs/ocean/surf-zone.md: no viscosity, but plain shallow water from the
 // break point the run without it found, so the broken wave goes on as a shock. Bounds set
 // before the first run (2026-11-24): those of the test above for the spilling breaker; for both
 // breakers, the break point where the run without it had it, within 0.2 m (four cells), and so

@@ -31,13 +31,13 @@ It is a depth-averaged model. It captures shoaling and breaking as a bore, not a
 | **Grid** | Uniform Cartesian grid in metres, with three ghost layers on every side |
 | **Bathymetry** | Bed generators: flat, plane beach, rough bed |
 | **State** | Depth `h` and momentum `hu`, `hv`; reflective walls; volume and momentum diagnostics |
-| **Forcing** | Internal wave-maker (oblique incidence supported), absorbing sponge layers, Manning bottom friction, optional periodic boundaries in `y` |
+| **Forcing** | Internal wave-maker (oblique incidence supported), a second one driven by a paddle's stroke, alone or as a row of modules fired in turn, for wave pools, absorbing sponge layers, Manning bottom friction, optional periodic boundaries in `y` |
 | **Bed files** | A documented format for a real seabed; `tools/fetch_spot.py` crops one from a remote GeoTIFF, rotated so `+x` is the wave direction, and `tools/merge_bed.py` first lays a fine seabed over a coarse one where no single source reaches from the surf zone to the wave-maker (Coxos) |
 | **Runs** | `wavesim run` sends a swell over a bed and writes frames (the surface and a breaking indicator) in a documented format a viewer can read. It carries the swell across the shelf on cells twice as large and runs the reef on the bed's own cells, and it refuses to start a run it estimates would take longer than its limit |
 | **Viewer** | `viewer/`: a browser replay of a run in 3D (Three.js and TypeScript): terrain from the bed, the surface animated from the frames, foam where the model says the wave breaks, a side view of one line across the break, and maps of where waves break and how steep they get |
 | **Solver** | Well-balanced finite-volume scheme: hydrostatic reconstruction, HLL flux, and first order, second order (MUSCL with an MC limiter), or fifth order (unlimited where the wave is smooth, blended back to the limiter near steep fronts), with SSP-RK2 |
 | **Dispersion** | Serre–Green–Naghdi correction solved by preconditioned conjugate gradients, switched off where waves break; see [docs/dispersion.md](docs/dispersion.md) |
-| **Slice** | `waveslice`: one line across a reef seen side-on, solved as fully nonlinear potential flow by a boundary element method, for the shape of the lip that a depth-averaged model cannot show. `wavesim slice` breaks one wave over a made-up seabed (a pool's floor among them, [docs/pool.md](docs/pool.md)), or one wave of a 2D run's swell over a real line of reef from the 1 m lidar, and the viewer's side view plays it in slow motion |
+| **Slice** | `waveslice`: one line across a reef seen side-on, solved as fully nonlinear potential flow by a boundary element method, for the shape of the lip that a depth-averaged model cannot show. `wavesim slice` breaks one wave over a made-up seabed (a pool's floor among them, [docs/pool/results.md](docs/pool/results.md)), or one wave of a 2D run's swell over a real line of reef from the 1 m lidar, and the viewer's side view plays it in slow motion |
 
 Design rules:
 
@@ -51,14 +51,15 @@ Design rules:
 |---|---|
 | [docs/data-format.md](docs/data-format.md) | The bed and run file formats, the coordinate frame, and how to read a run from Python or JavaScript |
 | [docs/dispersion.md](docs/dispersion.md) | The dispersive model, the breaking switch, what was tried and dropped, the verification numbers and the limits |
-| [docs/bathymetry.md](docs/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
-| [docs/pipeline.md](docs/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
-| [docs/pool.md](docs/pool.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, and the steps to Basilisk and 3D |
+| [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
+| [docs/ocean/pipeline.md](docs/ocean/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
+| [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, and the steps to Basilisk and 3D |
+| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 3 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
 | [docs/v1-breaking-wave.md](docs/v1-breaking-wave.md) | One breaking wave in waveslice, OpenFOAM and Basilisk, scored against Surf Ranch lidar: the short write-up, with figures |
 | [docs/3d-box.md](docs/3d-box.md) | A scope, parked after V1 and a first 3D strip: a 3D Basilisk box around the break, to see whether the peel makes a bigger tube. A made-up 20° peel says no: its tube is 9% smaller than straight |
-| [docs/spot-sheets.md](docs/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
-| [docs/forecast-tables.md](docs/forecast-tables.md) | A scope, parked: per-spot tables from offshore swell to the wave at the spot, for gogo's score |
-| [docs/surf-zone.md](docs/surf-zone.md) | Broken waves stay too tall on their way to the shore. The eddy-viscosity fix, tried on reef lines (2026-11-23), leaves the break point alone; it brings the surf zone down on 2 m cells or finer but hardly on the 2D runs' 3 m. In 2D on 2 m cells (2026-11-24) it breaks Coxos early, 66 m further out, so it stays off. Shallow water shoreward of a known break line (2026-11-24) passes the laboratory beach but not the reef lines, where the tallest wave is often well seaward of the break. So the spot sheets cap their heights inside the break at a share of the depth falling to 0.60, the laboratory's (2026-11-25) |
+| [docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
+| [docs/ocean/forecast-tables.md](docs/ocean/forecast-tables.md) | A scope, parked: per-spot tables from offshore swell to the wave at the spot, for gogo's score |
+| [docs/ocean/surf-zone.md](docs/ocean/surf-zone.md) | Broken waves stay too tall on their way to the shore. The eddy-viscosity fix, tried on reef lines (2026-11-23), leaves the break point alone; it brings the surf zone down on 2 m cells or finer but hardly on the 2D runs' 3 m. In 2D on 2 m cells (2026-11-24) it breaks Coxos early, 66 m further out, so it stays off. Shallow water shoreward of a known break line (2026-11-24) passes the laboratory beach but not the reef lines, where the tallest wave is often well seaward of the break. So the spot sheets cap their heights inside the break at a share of the depth falling to 0.60, the laboratory's (2026-11-25) |
 
 ## Architecture
 
@@ -166,7 +167,7 @@ Send a swell over it:
 cargo run --release -p wavesim -- run data/pipeline.json --height 2.5 --period 14
 ```
 
-That writes `out/pipeline/` (both `data/` and `out/` are git-ignored): the reef on the bed's own cells, and in `out/pipeline/coarse/` the coarse run that carried the swell across the shelf. Options: `--tide` (metres above mean sea level), `--duration`, `--frame-interval`, `--manning`, `--dispersive false` (plain shallow water, for comparison), `--breaking-viscosity` (experimental: broken waves lose height on the way to the shore as the laboratory's do, but at Coxos in 2D it starts breaking too early, see [docs/surf-zone.md](docs/surf-zone.md); recorded in `run.json` as `breaking_viscosity`, and not with `--handoff-y`), `--shallow-inside <run>` (experimental: plain shallow water from the break line of an earlier run of the same bed, swell and tide to the shore, so broken waves dissipate as shocks; right on the laboratory beach, not on the reef lines; recorded as `shallow_inside_from`, see [docs/surf-zone.md](docs/surf-zone.md)), `--single` (everything on the bed's own cells, on one grid), `--max-minutes`, `--priority`, `--threads`, `--out`.
+That writes `out/pipeline/` (both `data/` and `out/` are git-ignored): the reef on the bed's own cells, and in `out/pipeline/coarse/` the coarse run that carried the swell across the shelf. Options: `--tide` (metres above mean sea level), `--duration`, `--frame-interval`, `--manning`, `--dispersive false` (plain shallow water, for comparison), `--breaking-viscosity` (experimental: broken waves lose height on the way to the shore as the laboratory's do, but at Coxos in 2D it starts breaking too early, see [docs/ocean/surf-zone.md](docs/ocean/surf-zone.md); recorded in `run.json` as `breaking_viscosity`, and not with `--handoff-y`), `--shallow-inside <run>` (experimental: plain shallow water from the break line of an earlier run of the same bed, swell and tide to the shore, so broken waves dissipate as shocks; right on the laboratory beach, not on the reef lines; recorded as `shallow_inside_from`, see [docs/ocean/surf-zone.md](docs/ocean/surf-zone.md)), `--single` (everything on the bed's own cells, on one grid), `--max-minutes`, `--priority`, `--threads`, `--out`.
 
 **What the run plans for itself.**
 
@@ -189,7 +190,7 @@ uv run --python 3.12 --with rasterio --with numpy --with scipy --with pyproj \
     tools/fetch_spot.py coxos --from 300 --out data/coxos
 ```
 
-Once a spot's runs are done, one per direction and tide, `tools/spot_sheet.py` boils them down to its spot sheet ([docs/spot-sheets.md](docs/spot-sheets.md)): for each run, the breaking zone, the break points and the takeoffs, in latitude and longitude, written to `out/sheets/<spot>.json` with a preview map beside it (`out/sheets/<spot>.html`, on satellite imagery). The runs it reads are listed under `[<spot>.sheet]` in `spots.toml`.
+Once a spot's runs are done, one per direction and tide, `tools/spot_sheet.py` boils them down to its spot sheet ([docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md)): for each run, the breaking zone, the break points and the takeoffs, in latitude and longitude, written to `out/sheets/<spot>.json` with a preview map beside it (`out/sheets/<spot>.html`, on satellite imagery). The runs it reads are listed under `[<spot>.sheet]` in `spots.toml`.
 
 ```bash
 uv run --python 3.12 --with numpy --with scipy --with pyproj --with contourpy tools/spot_sheet.py coxos
@@ -257,7 +258,7 @@ The run is guarded like `wavesim run`: on the efficiency cores, it times its fir
 
 The earlier hand-off is the closer, as it should be: the main model is the more accurate the deeper the water. This is the way to real reefs: the main model brings a swell across the shelf, the slice solver breaks it. macOS reported no thermal warning, slowdown or power limit at any of 26 readings, 30 s apart, through both hand-off runs.
 
-**What it finds on Pipeline, in short** (on the 2013 lidar, swells from 310° but for one from 290°; the details are in [docs/pipeline.md](docs/pipeline.md)):
+**What it finds on Pipeline, in short** (on the 2013 lidar, swells from 310° but for one from 290°; the details are in [docs/ocean/pipeline.md](docs/ocean/pipeline.md)):
 
 - **Where it breaks.** The bigger and longer the swell, the further out and the deeper: on y = 421.5 m a 1.5 m, 16 s swell stands up in 2.3 m of water, a 3.5 m one 118 m further out in 6.5 m, and a 5 m one breaks on the outer reef instead, another 450 to 570 m out, in 9 to 11 m. The slice and the 2D run agree on where within 20 m. From 290° instead of 310°, the 3.5 m swell is focused by the outer reef, half as tall again in 8 m of water, and breaks there.
 - **How heavy.** Most waves plunge, but only just: the lip closes a tube about a metre across or less, for every swell from 1.5 to 5 m. Some of the smaller swells' lips never land at all, only curling at the top, which is how a spilling break starts. The one big barrel, 2.5 by 3.7 m on y = 511.5 m, comes from a single 1 m line of lidar and is gone once the bed is averaged across 20 m.
@@ -279,7 +280,7 @@ The saved file records the run's tide and swell, so the slice puts the wave over
 
 The slice hands over only the followed wave, between the troughs either side of its crest, tapered to still water beyond: in a swell the wave ahead is breaking where this one will, and its foam cannot be followed this way. The water ahead is therefore still, not the previous wave's backwash, and the velocity across the line is dropped, a slice being two-dimensional. The slice's bed is the averaged line, simplified to the points that keep it within 10 cm, and it ends in a wall where the water is half a metre deep. The results below, up to the check that led to the averaging, were run on single 1 m lines (`--width 0`); the averaging changes the tube, and little else.
 
-What that line, six more along the reef and other swells and seabeds give is in [docs/pipeline.md](docs/pipeline.md): one line across Pipeline, seven along the reef, heavy and mellow swells, the surf-similarity rule on plane beaches, the swell's direction, and the check against the real place.
+What that line, six more along the reef and other swells and seabeds give is in [docs/ocean/pipeline.md](docs/ocean/pipeline.md): one line across Pipeline, seven along the reef, heavy and mellow swells, the surf-similarity rule on plane beaches, the swell's direction, and the check against the real place.
 
 `--handoff-y` can be given several times: one 2D run then saves every line, each at its own first settled crest, so several lines along the reef cost one run. The hand-off point must lie at least about half a wavelength inside the fine grid, so that the trough behind the wave is in the saved line. The fine grid starts in water about 2.5 wave heights deep, so for a small swell it would start shoreward of a deep hand-off point; the 2D run then starts it further offshore, as far as each point needs. Only where the wave-maker leaves no room for that does it refuse, at once and saying why, rather than after minutes of running. A slice whose line still does not reach back far enough is refused too, and so is a wave saved with its crest past 0.30 of the total depth, where the 2D run's breaking switch has begun to act on it, or one saved shoreward of where the run's waves broke: a wave that has broken and re-formed is low again, so its crest does not show it. The run says so when it ends, and records where in the saved line (`broke_seaward_at`).
 
@@ -341,6 +342,9 @@ Choose the order with `Solver::with_order`; the default is `Order::Second`. Add 
 | A swell crossing a shelf on coarse cells | 14 s in 12 m on 6 m cells (24 to a wavelength): at least 97% of its height after 1 km, bound set before the first run (measured 100.7%; the third-order scheme keeps 94.2% and fails) |
 | Exact SGN solitary wave | `a/h = 0.2` for 20 s: amplitude 0.2001, crest within 0.01 m of the exact position, shape error 0.2%; shallow water steepens and ends 57% off |
 | Wave-maker with dispersion | Amplitude 0.0498 and 0.0499 against 0.05, wavelength within 0.1 rad of the SGN phase lag over 40 m (shallow water would be off by 0.25 rad) |
+| Wave-maker driven by a paddle's stroke | A piston's waves are `kh` times its stroke high within 1% at `kh` 0.3 to 0.7 (measured 0.5% at worst; Biésel's full theory is within 0.5% too); the volume pushed into a closed basin is the stroke's to 1e-8; an 8 s push arrives 40 m away as linear theory says within 2% of its peak (measured 1.1%); a solitary wave 0.2 of the depth tall keeps its crest within 3% and trails a tail under 6% after 30 depths (measured 0.9% and 3.5%); a stroke too abrupt for the depth is refused ([docs/pool/plan.md](docs/pool/plan.md), step 1) |
+| A row of wave-maker modules | Fired together they are one source to 1e-12; fired in turn for 30° they send the wave at 30.1° (bound 0.5°) and as high as theory says within 1%; modules wider than `L / (1 + sin θ)` send a second wave, at the angle theory says within 2° (measured 0.9°), and narrower ones do not; on a beach the wave turns as Snell's law says; a wave 0.29 of the total depth tall does not break where it is made ([docs/pool/plan.md](docs/pool/plan.md), step 2) |
+| A wave's energy and arrival | The exact solitary wave's energy within 0.5%, kept within 0.5% over 20 s (measured 0.01%); a linear wave has `ρ g H² / 8` per square metre; arrival times give a solitary wave's speed within 1% ([docs/pool/plan.md](docs/pool/plan.md), step 3) |
 | Big swell in deep water | A 2.5 m, 14 s swell in 8 m keeps at least 90% of its energy over 400 m (measured 95%); shallow water keeps 14% |
 | Shoaling and breaking on a 1:30 beach | Shoaling from 6 to 3.5 m of x1.15 matches Green's law (x1.14); the tallest wave has `H/h` 0.81 at 2.8 m depth (textbook 0.55 to 1.2; Goda about 0.9); the surf zone stays depth-limited, its height falling steadily with the depth (`H/h` up to 1.01 in 1 to 2.5 m, where saturated surf zones sit at 0.5 to 0.65: too tall, see the surf-zone row below) |
 | Breaking against a laboratory beach | Ting & Kirby's (1994) spilling (0.125 m, 2 s) and plunging (0.128 m, 5 s) breakers on a 1:35 slope, made by a relaxation zone pulling towards a cnoidal wave tuned to the measured incident height: the wave is tallest within 0.5 m of where the laboratory saw it break, a bound set before the first run (measured 0.26 m late and 0.31 m early on 5 cm cells, depth at breaking within 1 cm; within 0.4 m on 10 and 2.5 cm cells too, when the incident wave was still tuned on the envelope). Where the switch first reads breaking moves with the cell size and is reported, not tested |
@@ -401,7 +405,8 @@ wavesim/
 │   ├── v1-steep/               # OpenFOAM: case set-up, measurement, run.sh with a thermal watchdog
 │   └── v1-basilisk/            # Basilisk: 2D, 3D strip and peel cases, figures, run.sh likewise
 ├── img/
-│   └── header-banner.png
+│   ├── header-banner.png
+│   └── peel/, pool/, v1/       # the docs' figures
 ├── viewer/                     # browser replay: Vite, TypeScript, Three.js
 │   ├── index.html
 │   ├── slice.html              # the side view of one breaking wave
@@ -425,6 +430,7 @@ wavesim/
 │   ├── fetch_line.py           # one cross-shore line of a bed's frame from a finer DEM
 │   ├── direction.py            # which way a run's waves travel where they break, and their peel
 │   ├── spot_sheet.py           # a spot's runs boiled down to its sheet: breaking zone, takeoffs, map
+│   ├── module_row.py           # the picture of a row of wave-maker modules
 │   ├── sheet_preview.html      # the sheet's preview map (Leaflet on satellite imagery)
 │   └── tests/test_{fetch_spot,merge_bed,fetch_line,direction,spot_sheet}.py
 └── crates/
@@ -435,6 +441,8 @@ wavesim/
     │   │   ├── bathymetry.rs   # flat, plane beach, rough bed, from raw values
     │   │   ├── dispersion.rs   # SGN correction: operator, conjugate gradients, smoothness switch
     │   │   ├── eddy.rs         # breaking fronts and their eddy viscosity (Kennedy et al.), opt-in
+    │   │   ├── energy.rs       # the energy the water holds, as the equations count it
+    │   │   ├── flux.rs         # wave-maker driven by a paddle's stroke, for pools
     │   │   ├── forcing.rs      # wave-maker, sponge layers, relaxation zones, Manning friction
     │   │   ├── par.rs          # row loops, threaded on big grids with the `parallel` feature
     │   │   ├── state.rs        # h, hu, hv, time, boundaries, diagnostics
@@ -443,6 +451,9 @@ wavesim/
     │       ├── well_balanced.rs  # still water stays still; conservation
     │       ├── common/mod.rs     # harmonic analysis shared by the wave tests
     │       ├── stoker.rs         # dam breaks against exact solutions
+    │       ├── energy.rs         # the energy of waves whose energy is known
+    │       ├── flux_source.rs    # the paddle-driven wave-maker against theory
+    │       ├── module_row.rs     # a row of them, fired together and in turn
     │       ├── waves.rs          # wave-maker, shoaling, refraction, friction, runup
     │       ├── dispersion.rs     # dispersion relation, solitary wave, deep swell, beach breaking
     │       ├── lab.rs            # breaking against Ting & Kirby's laboratory beach (data/)
@@ -452,7 +463,9 @@ wavesim/
     │   └── tests/{formats,golden}.rs
     ├── wavesim/                # the command line: `run`, `breaks`, `slice` and `info`
     │   ├── src/{lib,main,slice,handoff}.rs
-    │   └── tests/run.rs
+    │   ├── src/front.rs        # when a wave's front arrives, and when it is steep, per cell
+    │   ├── examples/module_row.rs
+    │   └── tests/{run,fronts}.rs
     └── waveslice/              # side-on slice, potential flow; no dependencies
         ├── src/{lib,bem,linalg}.rs
         ├── src/{tank,solitary}.rs  # the surface moving in time between walls; a starting wave
@@ -492,7 +505,7 @@ The results do not depend on threads or priority: a run on 1 thread and on 4 giv
 - Cells much finer than the water is deep admit ripples a few cells long, which these equations carry wrongly (their dispersion is right only for waves longer than about twice the depth) and which read as breaking: in Ting & Kirby's 0.4 m flume, 2.5 cm cells do and 5 cm cells do not. Keep cells no finer than about an eighth of the depth where waves break.
 - **The breaker type is only as good as the reef shape, and the rule averages it.** On the Pipeline bed the reef rises at 1:30 to 1:40 over the half wavelength where the waves break, so most of the coast reads as spilling (surf similarity 0.2 to 0.4), against Pipeline's name for hollow plunging waves. The bed is not the problem at that scale: the 2013 USACE lidar of Oahu, published as a 1 m DEM (`USACE_Oahu_HI_LMSL_DEM_2013_9365` in the same NOAA bucket), has no gaps in 1 to 10 m of water along the lines checked and agrees with the 3 m bed within 0.25 m on average. What the 3 m bed softens are short steep steps, 1:3.5 over 10 m on one line where it reads 1:8.7, which can pitch a lip forward and which a slope averaged over 50 m does not see. The cross-section solver, on the 1 m data, is what can.
 - On 3 m cells the height at breaking is about 9% low against 1.5 m cells, which are converged (on a Pipeline reef line; the break point itself moves under 4 m). See [docs/dispersion.md](docs/dispersion.md).
-- **The inner surf zone is too tall by default.** It loses energy too slowly once a wave has broken: `H/h` stays near 1.0, where saturated surf zones sit at 0.5 to 0.65 (Ting & Kirby measured 0.58 to 0.61; Surfline's cameras at Oceanside 0.50 to 0.68, Mitchell-Wynne et al., EarthArXiv 15662). The 0.78 often quoted is for a single wave at the moment it breaks, not for the surf zone. On Ting & Kirby's beach the model is 1.66 times the measured height there, and on the Coxos runs the height rises 0.8 m per metre of tide in 1 to 3 m of water. Following breaking fronts (`Breaking::viscosity`) brings Ting & Kirby to 1.04, but it is off by default because it breaks their plunging breaker 0.86 m early, and at Coxos in 2D on 2 m cells it starts breaking 66 m too far out, in 6 m of water ([docs/surf-zone.md](docs/surf-zone.md) has the reef tries). Where the wave breaks and how tall it is there are not affected; heights shoreward of the break read high in the runs, and the spot sheets cap them (`tools/spot_sheet.py`, `surf_cap`).
+- **The inner surf zone is too tall by default.** It loses energy too slowly once a wave has broken: `H/h` stays near 1.0, where saturated surf zones sit at 0.5 to 0.65 (Ting & Kirby measured 0.58 to 0.61; Surfline's cameras at Oceanside 0.50 to 0.68, Mitchell-Wynne et al., EarthArXiv 15662). The 0.78 often quoted is for a single wave at the moment it breaks, not for the surf zone. On Ting & Kirby's beach the model is 1.66 times the measured height there, and on the Coxos runs the height rises 0.8 m per metre of tide in 1 to 3 m of water. Following breaking fronts (`Breaking::viscosity`) brings Ting & Kirby to 1.04, but it is off by default because it breaks their plunging breaker 0.86 m early, and at Coxos in 2D on 2 m cells it starts breaking 66 m too far out, in 6 m of water ([docs/ocean/surf-zone.md](docs/ocean/surf-zone.md) has the reef tries). Where the wave breaks and how tall it is there are not affected; heights shoreward of the break read high in the runs, and the spot sheets cap them (`tools/spot_sheet.py`, `surf_cap`).
 - Dispersion costs about three times as much as shallow water per step (78 ms against 25 ms on 200,000 cells, single-threaded).
 - The surf zone is where the scheme falls back to the MC limiter, so the break itself is resolved only as well as its cells allow; on a 1:30 beach, 3 m cells under-predict surf-zone heights against 1.5 m ones (see [docs/dispersion.md](docs/dispersion.md)).
 - A sinusoidal wave in the cnoidal regime (Ursell number above about 25) changes shape as it travels, so its crest-to-trough height is not the requested height; its energy is.
@@ -500,7 +513,7 @@ The results do not depend on threads or priority: a run on 1 thread and on 4 giv
 - Wave input is monochromatic and calibrated for long waves; there is no irregular sea state or spectrum.
 - Non-dispersive waves steepen as they travel, so a sinusoid loses first-harmonic amplitude to higher harmonics over long distances.
 - The sponge reflects a little (a few percent at about one wavelength wide); measure well away from it.
-- Real bathymetry exists at 3 m only where measured surveys exist (see [docs/bathymetry.md](docs/bathymetry.md)). For most coasts, including Portugal's, no open reef-scale data was found.
+- Real bathymetry exists at 3 m only where measured surveys exist (see [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md)). For most coasts, including Portugal's, no open reef-scale data was found.
 - `wavesim run` sends one monochromatic swell along `+x` of the bed's frame; the direction is fixed when the bed is fetched.
 - The viewer loads a whole run into memory (120 MB for the Pipeline run) and needs WebGL2. There is no compact export yet, so runs are for local viewing, not hosting.
 - The wave-maker's amplitude is calibrated for the depth along the middle row; where the depth along its line varies (23.5 to 25.8 m at Pipeline), so does the amplitude, by about half as much in proportion.

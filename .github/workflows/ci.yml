@@ -5,10 +5,15 @@
 # simulations, `#[ignore]`d locally) run once a week and on demand: Actions > CI > Run workflow,
 # with "slow" ticked, or `gh workflow run ci.yml -f slow=true --ref <branch>`.
 #
-# The Rust jobs run on macOS on Apple silicon, the laptop's platform, so a result checked here
-# is the result a run there gives. They use the laptop's Rust too, RUST below: each new stable
-# brings new clippy lints, which would turn CI red for code the laptop passes. Raise it together
-# with `rustup update` on the laptop.
+# The Rust jobs run on Linux on ARM, except the weekly slow one. GitHub is often short of Macs:
+# about one macOS job in four waited 5 minutes or more, and some never started and failed after
+# 15. The weekly run stays on macOS on Apple silicon, the laptop's platform, so a result checked
+# there is the result a run on the laptop gives. It also runs the fast tests, so the code only
+# macOS builds (`taskpolicy` in crates/wavesim/src/main.rs) is tested there every week, and by the
+# laptop's own quick tests.
+#
+# All use the laptop's Rust, RUST below: each new stable brings new clippy lints, which would
+# turn CI red for code the laptop passes. Raise it together with `rustup update` on the laptop.
 name: CI
 
 env:
@@ -21,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       slow:
-        description: "Also run the slow physics tests (an hour or more)"
+        description: "Also run the slow physics tests (about 20 minutes)"
         type: boolean
         default: false
   schedule:
@@ -33,8 +38,9 @@ concurrency:
 
 jobs:
   rust:
-    if: github.event_name != 'schedule'
-    runs-on: macos-latest
+    # Not in a slow run: `slow` runs these tests too, and a pull request has its own run.
+    if: github.event_name != 'schedule' && !inputs.slow
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -75,7 +81,8 @@ jobs:
 
   slow:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.slow)
-    runs-on: macos-latest
+    # The weekly run on the laptop's platform, one started by hand where it need not wait for a Mac.
+    runs-on: ${{ github.event_name == 'schedule' && 'macos-latest' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 240
     env:
       # One test at a time: some of them time themselves.

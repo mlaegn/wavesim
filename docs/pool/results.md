@@ -35,7 +35,7 @@ and the tube's area over the height squared do not change at all.
   squared, smaller with an onshore wind and larger with an offshore one. Models of that wave
   without wind give 0.35 (Basilisk, Feddersen et al. 2024) and 0.38 (potential flow, Pick &
   Feddersen 2026). Here the height is the crest's above still water when the face stands
-  vertical, as in [v1-breaking-wave.md](v1-breaking-wave.md).
+  vertical, as in [v1-breaking-wave.md](../v1-breaking-wave.md).
 - **The vortex ratio.** A wave-pool engineer posted a section through one of his company's
   waves, from a 3D VOF simulation: wave height 2.10 m, vortex ratio 2.04 (0.729 by 0.357 m
   half-axes, leaning 34°), "very high" in Mead & Black's (2001) classes. Its floor is not
@@ -67,7 +67,7 @@ crest's height above still water when the face stands vertical.
   smaller (0.41 against 0.53 m²) and the lip is thrown less far. Putting the steep part only at
   the top (1 in 15, then 1 in 6) lands in between, 2.17, with the tall, wide tube of the gentler
   floor. On the plane beaches the ratio moved by up to 0.48 with the hand-off or the node
-  spacing ([pipeline.md](pipeline.md)), so the two single-ramp floors were run again with
+  spacing ([ocean/pipeline.md](../ocean/pipeline.md)), so the two single-ramp floors were run again with
   nodes 0.14 m apart instead of 0.2 m (13.9 and 24.7 minutes, one efficiency core, the 1 in 10
   floor with `--max-minutes 45`):
 
@@ -87,7 +87,7 @@ crest's height above still water when the face stands vertical.
 ## The two single-ramp floors with air: Basilisk 2D
 
 The slice is frictionless potential flow. Basilisk, which passed against it on V1
-([v1-breaking-wave.md](v1-breaking-wave.md)), adds the air, viscosity and surface tension. It ran
+([v1-breaking-wave.md](../v1-breaking-wave.md)), adds the air, viscosity and surface tension. It ran
 the 1 in 6 and 1 in 10 floors at V1's size and on V1's grid: water 8 m deep, a 2.4 m wave, a
 ramp to 0.96 m (`6:0.48` and `10:0.48` under 4 m, twice the size), 0.063 m cells along the
 surface (`cases/v1-basilisk/pool.c`, 2026-12-06, 6.5 and 10.5 minutes on one core, the thermal
@@ -293,7 +293,7 @@ divide times by √2):
   pool, the depth lines would need to be turned much further than 20°.
 - **The tube is smaller, with the same shape.** At landing the area is 9%, 13% and 19% below
   the 2D tube's, shrinking along the peel. The V1 peel on the 1 in 15 slope found about 9%
-  ([3d-box.md](3d-box.md)). The ratio at landing is 2.22 to 2.26 against 2.25, and the lean
+  ([3d-box.md](../3d-box.md)). The ratio at landing is 2.22 to 2.26 against 2.25, and the lean
   is 32° to 34° against 32°. **The peel does not move the ratio at landing toward the post's
   2.04.**
 - **After landing, the air moves along the tube.** In 2D the trapped area holds to 1%. In 3D it

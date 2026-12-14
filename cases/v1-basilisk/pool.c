@@ -1,5 +1,5 @@
 /**
-# A pool floor in Basilisk: the 2D check of `wavesim slice pool` (docs/pool.md)
+# A pool floor in Basilisk: the 2D check of `wavesim slice pool` (docs/pool/results.md)
 
 `v1.c` with a pool floor instead of V1's plane slope, at V1's size and on V1's grid: water 8 m
 deep, flat for 120 m (15 depths, as in every made-up slice), then straight ramps given on the
@@ -12,7 +12,7 @@ The slice's own shelf stops six depths after the last ramp; here it runs on to 2
 the cells are V1's. The lip lands long before anything comes back from either wall.
 
     pool LEVEL FRAMES_FROM END_TIME [coarse:LEVEL:UNTIL:X0:X1] run:depth [run:depth ...]
-    pool 12 9.5 13 6:0.96    # docs/pool.md's 1 in 6 floor (6:0.48 under 4 m), twice the size
+    pool 12 9.5 13 6:0.96    # docs/pool/results.md's 1 in 6 floor (6:0.48 under 4 m), twice the size
 
 `coarse:10:10:165:195` keeps the cells at level 10 everywhere until 10 s, and after that
 outside x 165-195 m; only there, from then on, does the mesh go down to LEVEL. It is the check

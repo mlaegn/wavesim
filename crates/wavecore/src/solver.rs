@@ -18,6 +18,8 @@ use crate::dispersion::{
     Breaking, Dispersion, DispersionStats, Work, breaking_indicator, breaking_into, switch,
 };
 use crate::eddy::EddyWork;
+use crate::energy::{Energy, energy};
+use crate::flux::{FluxDrive, FluxSource};
 use crate::forcing::{Drive, H_FRICTION_MIN, Sponge, WaveMaker, manning_factor, relax_cell};
 use crate::grid::{GHOST, Grid, mirror_ghosts, wrap_ghosts_y};
 use crate::par::{max_or_nan, max_rows, rows3};
@@ -268,6 +270,8 @@ pub struct Solver {
     pub periodic_y: bool,
     wavemaker_spec: Option<WaveMaker>,
     wavemaker: Option<Drive>,
+    flux_specs: Vec<FluxSource>,
+    flux_drives: Vec<FluxDrive>,
     sponges: Vec<Sponge>,
     dispersion: Option<(Dispersion, RefCell<Work>)>,
     /// The smoothness switch, recomputed on every evaluation.
@@ -290,6 +294,8 @@ impl Solver {
             periodic_y: false,
             wavemaker_spec: None,
             wavemaker: None,
+            flux_specs: Vec::new(),
+            flux_drives: Vec::new(),
             sponges: Vec::new(),
             dispersion: None,
             phi: RefCell::new(vec![0.0; grid.cells()]),
@@ -320,7 +326,22 @@ impl Solver {
     /// from the bed, so the bed must be set first and lie below `y = 0` there.
     pub fn with_wavemaker(mut self, spec: WaveMaker) -> Self {
         self.wavemaker_spec = Some(spec);
-        self.rebuild_drive();
+        self.rebuild_drives();
+        self
+    }
+
+    /// Add a source that pushes water in as a history says, such as a paddle's stroke. Call again
+    /// for more of them, or add a row at once with [`Solver::with_flux_sources`]. The still-water
+    /// depth is read at its line, in the middle of the stretch it covers. Panics if the history
+    /// changes too abruptly for the depth: see [`FluxSource::loss`].
+    pub fn with_flux_source(self, source: FluxSource) -> Self {
+        self.with_flux_sources([source])
+    }
+
+    /// Add several sources, such as a row of modules from [`FluxSource::row`].
+    pub fn with_flux_sources(mut self, sources: impl IntoIterator<Item = FluxSource>) -> Self {
+        self.flux_specs.extend(sources);
+        self.rebuild_drives();
         self
     }
 
@@ -329,7 +350,7 @@ impl Solver {
     /// deep water, and dispersion fades out where waves break. See [`crate::dispersion`].
     pub fn with_dispersion(mut self, dispersion: Dispersion) -> Self {
         self.dispersion = Some((dispersion, RefCell::new(Work::new(&self.grid))));
-        self.rebuild_drive();
+        self.rebuild_drives();
         self
     }
 
@@ -368,7 +389,7 @@ impl Solver {
     /// the whole run, as if they were always breaking: the switch `phi` reads 0 there, so the
     /// dispersive terms are off and the reconstruction keeps the MC limiter, and a broken wave
     /// goes on as a shock, which dissipates it. For the surf zone shoreward of a known break
-    /// line (docs/surf-zone.md): with dispersion left on, the switch lets a broken wave go on as
+    /// line (docs/ocean/surf-zone.md): with dispersion left on, the switch lets a broken wave go on as
     /// a smooth bore that hardly loses height. Only the dynamics see it;
     /// [`Solver::breaking_indicator`] still reads the surface alone, so a run's breaking
     /// statistics stay comparable with runs without it. Panics if the length is not the
@@ -383,6 +404,27 @@ impl Solver {
         self
     }
 
+    /// The energy the water holds over still water at `level`, as this solver's equations count
+    /// it. Fills the ghost cells of `s` (a step fills them again anyway). A wave-maker that pushes
+    /// water in raises the still level too: for what is left once the waves have gone, give the
+    /// new one.
+    pub fn energy(&self, s: &mut State, level: f64) -> Energy {
+        s.fill_boundaries(&self.grid, self.periodic_y);
+        let phi = self.dispersion.as_ref().map(|(d, _)| {
+            let mut phi = vec![0.0; self.grid.cells()];
+            switch(
+                &self.grid,
+                &self.bed,
+                s,
+                d.breaking,
+                self.periodic_y,
+                &mut phi,
+            );
+            phi
+        });
+        energy(&self.grid, &self.bed, s, level, phi.as_deref())
+    }
+
     /// The dispersion settings, breaking included, or `None` for shallow water.
     pub fn dispersion(&self) -> Option<&Dispersion> {
         self.dispersion.as_ref().map(|(d, _)| d)
@@ -395,16 +437,31 @@ impl Solver {
             .map(|(_, work)| work.borrow().stats)
     }
 
-    /// The wave-maker's strength depends on the linear wave relation, so it is worked out
-    /// again whenever the bed, the wave-maker or the dispersion changes.
-    fn rebuild_drive(&mut self) {
-        let Some(spec) = self.wavemaker_spec else {
-            return;
-        };
+    /// The wave-makers' strengths depend on the linear wave relation, so they are worked out
+    /// again whenever a wave-maker, the dispersion or the side edges change.
+    fn rebuild_drives(&mut self) {
         let g = &self.grid;
-        let i = ((spec.x / g.dx - 0.5).round().max(0.0) as usize).min(g.nx - 1) + GHOST;
-        let depth = -self.bed.b[g.idx(i, GHOST + g.ny / 2)];
-        self.wavemaker = Some(Drive::new(spec, g, depth, self.dispersion.is_some()));
+        let dispersive = self.dispersion.is_some();
+        let depth_at = |x: f64, j: usize| {
+            let i = ((x / g.dx - 0.5).round().max(0.0) as usize).min(g.nx - 1) + GHOST;
+            -self.bed.b[g.idx(i, GHOST + j)]
+        };
+        let row_of = |span: Option<(f64, f64)>| {
+            span.map_or(g.ny / 2, |(from, to)| {
+                ((0.5 * (from + to) / g.dy) as usize).min(g.ny - 1)
+            })
+        };
+        self.wavemaker = self
+            .wavemaker_spec
+            .map(|spec| Drive::new(spec, g, depth_at(spec.x, g.ny / 2), dispersive));
+        self.flux_drives = self
+            .flux_specs
+            .iter()
+            .map(|spec| {
+                let depth = depth_at(spec.x, row_of(spec.span));
+                FluxDrive::new(spec, g, depth, dispersive, self.periodic_y)
+            })
+            .collect();
         self.check_periodic();
     }
 
@@ -414,7 +471,7 @@ impl Solver {
     pub fn with_periodic_y(mut self) -> Self {
         self.periodic_y = true;
         wrap_ghosts_y(&self.grid, &mut self.bed.b);
-        self.check_periodic();
+        self.rebuild_drives();
         self
     }
 
@@ -659,6 +716,8 @@ impl Solver {
         let bed = &self.bed.b[..];
         let order = self.order;
         let drive = self.wavemaker.as_ref();
+        let fluxes: Vec<(&FluxDrive, f64)> =
+            self.flux_drives.iter().map(|d| (d, d.flux(t))).collect();
         let g = *g;
         let cell = |i: usize, j: usize, normal_is_x: bool| {
             let k = g.idx(i, j);
@@ -685,6 +744,12 @@ impl Solver {
                 if j < GHOST || j >= g.ny + GHOST {
                     return;
                 }
+                // The sources that push into this row, and how hard.
+                let pushes: Vec<(&[f64], f64)> = fluxes
+                    .iter()
+                    .map(|(drive, flux)| (drive.profile(), drive.across(j - GHOST) * flux))
+                    .filter(|(_, push)| *push != 0.0)
+                    .collect();
                 for i in GHOST..g.nx + GHOST {
                     let x = axis_terms(
                         std::array::from_fn(|m| cell(i + m - 3, j, true)),
@@ -712,6 +777,9 @@ impl Solver {
                     if let Some(drive) = drive {
                         let (px, py) = g.centre(i, j);
                         rh[i] += drive.source(px, py, t);
+                    }
+                    for (profile, push) in &pushes {
+                        rh[i] += profile[i - GHOST] * push;
                     }
                 }
             },
