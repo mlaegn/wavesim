@@ -46,9 +46,11 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   GitHub's machines, not the laptop.
 - **First PR that lands on its own:** step 1, a source line with a programmable flux history.
   It changes no existing result and comes with exact linear answers.
-- **Size:** 14 steps, about 25 to 27 sessions, or 28 to 30 with the optional ones. Steps 1 to 5
-  and 7 give a pool case with metrics and numbers (about 11 to 12 sessions). The rest are checks,
-  the hosted page and the write-up.
+- **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
+  side by side on top of it, in one repo and one program. See "Where the code goes".
+- **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
+  Steps 1 to 5 and 7 give a pool case with metrics and numbers (about 12 to 13
+  sessions). The rest are checks, the hosted page and the write-up.
 
 ## What the trial runs found (2026-12-14)
 
@@ -366,6 +368,45 @@ Step 1 lands on its own.
 | The overturn of a pool wave | Feddersen et al. (2023): lidar of 22 Surf Ranch waves | Already used in V1 and [pool.md](pool.md) |
 | A whole commercial pool | None found. Pool companies do not publish their floors or wave-maker motions | |
 
+## Where the code goes
+
+**One shared engine, with ocean and pool side by side on top.** Three of the four crates already
+know nothing of either: `wavecore` (the physics), `waveslice` (the side-on wave) and `waveio` (the
+files). The mix is in `crates/wavesim`. Its `lib.rs` is 2,343 lines and holds the swell planning,
+the stepping and the statistics together, and the pool's floors are in `slice.rs` beside the reef
+lines. The docs are all in one folder, with `pool.md` (results) next to `pools.md` (this plan).
+
+Where it ends up:
+
+```text
+crates/wavecore, waveslice, waveio   shared engine, stays as it is
+crates/wavesim/src/
+  main.rs                            the commands: run (ocean), pool, slice
+  lib.rs                             the public names, so `wavesim::run` keeps working
+  run.rs                             shared: stepping, statistics, frames, time estimate and limit
+  slice.rs                           shared: one wave side-on
+  ocean/                             swell planning and the two grids, break points of a swell,
+                                     hand-off of a swell to a slice, reef lines for a slice
+  pool/                              floors, the pool spec, metrics, the wave's hand-off, the search
+crates/wavesim/tests/                ocean.rs, pool.rs
+docs/
+  data-format, dispersion, v1-breaking-wave, 3d-box    shared, stay where they are
+  ocean/                             pipeline, bathymetry, surf-zone, spot-sheets, forecast-tables
+  pool/                              results.md (now pool.md), plan.md (now pools.md)
+```
+
+- **The rule.** `ocean/` and `pool/` may use the shared files and never each other. If both need
+  something, it moves to the shared part. The shared part uses neither.
+- **One repo and one program.** Two repos would mean two copies of the engine to keep in step.
+- **Not split.** `tools/` and `spots.toml` are ocean only and stay. `cases/` compares the same wave
+  in other codes and stays. The viewer plays both, and its pool mode gets its own file (step 9).
+- **What goes where, step by step.** Steps 1, 2, 3 and 6 are engine work and go in the shared part.
+  Pool-only code goes into `pool/` from its first line (step 4). The existing ocean code moves once,
+  in a PR of its own just before step 7 (step 7a), when `wavesim pool` first needs the shared
+  running code. Moving it earlier would only hold up step 1.
+- **The docs move first**, in a small PR right after this plan merges. Moves and links only: the
+  README's map, the links between docs, and about ten files that name a doc in a comment.
+
 ## The steps
 
 Compute rules for every step: the quiet `cargo test` is fine without asking. Any run of a pool, a
@@ -478,12 +519,13 @@ threads on the efficiency cores. It errs long.
 
 **Step 4. The break rule and the metrics module.**
 
-- **What changes.** `crates/wavesim/src/metrics.rs`: pure functions from `t_front`, `t_steep`,
+- **What changes.** `crates/wavesim/src/pool/metrics.rs`: pure functions from `t_front`, `t_steep`,
   `eta_max`, the bed and the parameters to everything in the table above. `run.json` gets a
   `pool` block with the break line, the peel along it and the summary numbers. Pool runs use the
   switch on slope only, through the existing `Breaking` settings. The default does not change, so
   no swell run does either.
-- **Files.** `metrics.rs` (new), `lib.rs`, `docs/data-format.md`, `crates/wavesim/tests/`.
+- **Files.** `pool/metrics.rs` (new, the first file in `pool/`), `lib.rs`, `docs/data-format.md`,
+  `crates/wavesim/tests/pool.rs` (new).
 - **Known answers.**
   1. The break rule in 1D against the slice: within 3.5 m and 0.7 s on the five
      [pool.md](pool.md) floors, always early. Then the same bound, set now, on two floors it has
@@ -519,6 +561,25 @@ threads on the efficiency cores. It errs long.
   air-and-water run, within 5%." This is the sentence that makes the metrics believable, and it is
   new: it belongs in the preprint.
 
+**Step 7a. Ocean code into its own folder.** *A PR of its own: moves, nothing new.*
+
+- **What changes.** `crates/wavesim/src/lib.rs` is split into `run.rs` (shared) and `ocean/`.
+  `handoff.rs` and the reef-line half of `slice.rs` go to `ocean/`, and the pool floors (`PoolBed`)
+  to `pool/`. `lib.rs` keeps exporting the same names. Two shared pieces hold swell-only parts
+  today: the main loop in `run` feeds the hand-off's `Catch`, and `Stats` carries the swell's first
+  harmonic. Both become optional parts that `ocean/` fills in. And `slice.rs` picks its floor from a list that names pools
+  and reef lines; it should take any floor and starting wave, and leave the choice to `main.rs`.
+  Those are the places where this is more than moving text.
+- **Files.** `crates/wavesim/src/`, `crates/wavesim/tests/`, the README's Project Structure.
+- **Known answers.** Every test passes with no expected value changed. A synthetic `wavesim run`, one
+  with a hand-off and one `wavesim slice pool` give the same output as before, byte for byte
+  (SHA-256), apart from any timings in the headers. No file in `ocean/` names `pool`, nor the
+  reverse: a small test checks it.
+- **Effort.** 1 session, with the docs move.
+- **Compute.** Quiet tests. The three comparison runs are short and guarded, put to Max.
+- **To show.** Nothing new to see, but a repo someone can find their way around, which a hiring
+  manager will look at.
+
 **Step 7. The pool command and an original pool.**
 
 - **What changes.** `wavesim pool <spec>` with a `wavesim-pool` spec file (JSON): the basin,
@@ -547,8 +608,8 @@ threads on the efficiency cores. It errs long.
 - **Half is enough.** Fired together, the pool is symmetric, so a run needs only one half with a
   wall down the middle. The strips say the first ten metres or so beside that wall, the point of
   the V, will not peel like the rest.
-- **Files.** `crates/wavesim/src/pool.rs` (new), `main.rs`, `lib.rs` (shared run machinery),
-  `crates/waveio` (the spec), `crates/wavesim/tests/run.rs`, this doc.
+- **Files.** `crates/wavesim/src/pool/spec.rs` and `pool/run.rs` (new), `main.rs`, `run.rs`,
+  `crates/waveio` (the spec), `crates/wavesim/tests/pool.rs`, this doc.
 - **Known answers.** A pool spec of step 5's straight reef gives step 5's numbers. Basin A's
   arms peel at `c₀ / sin 55°` within 10%, away from the point and the walls. A
   closed basin with sponges off keeps its volume plus the injected volume to 1e-10. A spec
@@ -569,7 +630,7 @@ threads on the efficiency cores. It errs long.
   draws the break line coloured by peel speed, the rideable stretches, the takeoff points, and
   a panel with the summary numbers.
 - **Files.** `crates/wavesim/src/main.rs`, `crates/waveio/src/run.rs`,
-  `crates/waveio/tests/golden.rs`, `viewer/src/run.ts`, `view.ts`, `main.ts`,
+  `crates/waveio/tests/golden.rs`, `viewer/src/pool.ts` (new), `run.ts`, `view.ts`, `main.ts`,
   `viewer/tests/run.test.ts`, `docs/data-format.md`.
 - **Known answers.** Round trip: export, then read in Rust and in the viewer, gives the
   averaged `eta` within 0.5 mm and `breaking` within 1/255. A golden version 2 fixture byte for
@@ -585,7 +646,8 @@ threads on the efficiency cores. It errs long.
   slice then breaks it. `--handoff-section s` takes a position along the break line. The existing
   hand-off refuses a crest past 0.30 of the total depth, which a 1.2 m wave reaches in about 2.8 m
   of water, so the hand-off is at the foot of the reef.
-- **Files.** `crates/wavesim/src/handoff.rs`, `slice.rs`, `pool.rs`.
+- **Files.** `crates/wavesim/src/pool/handoff.rs` (new), `slice.rs`. What it shares with the swell's
+  hand-off moves from `ocean/handoff.rs` to the shared part.
 - **Known answers.** On a pool whose depth lines are straight and whose crest is parallel to
   them, the section along `x` reproduces the plain `slice pool` run of the same floor within
   the existing hand-off bounds (face vertical within 2 m and 0.2 s, crest within 5%, lip throw
@@ -602,14 +664,14 @@ threads on the efficiency cores. It errs long.
 
 **Step 11. A small optimiser.**
 
-- **What changes.** `crates/wavesim/src/design.rs`: Nelder–Mead over 3 to 6 parameters (the
+- **What changes.** `crates/wavesim/src/pool/design.rs`: Nelder–Mead over 3 to 6 parameters (the
   reef's angle and slope, the stroke, its length, the stagger, the amplitude taper), pure, with
   no new dependency. An objective built from the metrics: for example a peel speed between 8 and
   10 m/s along at least 60 m each way, height at least 1.0 m, the least energy per wave. It
   starts from the angle `V = c₀ / sin θ₀` gives, so the runs are spent on what that formula does
   not know: the point, the ends, the height and the tail. Run on half the basin with 0.5 m cells,
   the best confirmed on 0.25 m, then sliced (step 10).
-- **Files.** `design.rs` (new), `main.rs` (`wavesim pool design`).
+- **Files.** `pool/design.rs` (new), `main.rs` (`wavesim pool design`).
 - **Known answers.** The optimiser finds the minimum of Rosenbrock's function within 1e-6 in
   under 500 evaluations. On a straight reef with a target peel speed, it finds the angle `c₀ /
   sin θ₀` gives within 2°.
@@ -694,7 +756,8 @@ threads on the efficiency cores. It errs long.
 | 4 | Break rule and metrics module | 2 | 3 | 3 | quiet; two slices |
 | 5 | The peel against Basilisk and the exact answer | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
-| 7 | `wavesim pool` and basin A | 2 | 2–3 | 2, 4, 5 | guarded runs of a few minutes |
+| 7a | Docs and ocean code into their own folders | 2 | 1 | nothing | quiet; three short runs |
+| 7 | `wavesim pool` and basin A | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |
@@ -703,10 +766,10 @@ threads on the efficiency cores. It errs long.
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
 | 14 | Preprint and public page | 6 | 2–3 | 8, 9, 10 | none |
 
-In order: 1, 2, 3, 4, 5, 7, then 8 and 9, then 10, 11, 12 and 14. Step 6 can go any time, and
-fits beside steps 1 to 5 in its own worktree, since it touches only `waveslice`. Step 13 waits
-until there is a reason. Steps 1 to 5 and 7 are about 11 to 12 sessions and give a pool with
-numbers. Everything is about 25 to 27 sessions, 28 to 30 with 2b and 13. Steps 3 to 5 do not need
+In order: the docs move, then 1, 2, 3, 4, 5, 7a, 7, then 8 and 9, then 10, 11, 12 and 14. Step 6
+can go any time, and fits beside steps 1 to 5 in its own worktree, since it touches only `waveslice`. Step 13 waits
+until there is a reason. Steps 1 to 5, 7a and 7 are about 12 to 13 sessions and give a pool
+with numbers. Everything is about 26 to 28 sessions, 29 to 31 with 2b and 13. Steps 3 to 5 do not need
 steps 1 and 2, so if the peel result matters more to show first, they can go first.
 
 Points along the way where there is something to show:
