@@ -672,8 +672,7 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
   is no longer public; only a slice used it.
 - **Nothing it computes changed.** No test's expected value changed. Four small swell runs on a made-up
   beach (shallow water, dispersive, nested, and one that saves a wave for a slice) write the same 23
-  files, byte for byte.
-- **Still to run:** the same comparison for a `wavesim slice pool`, before and after.
+  files, byte for byte. So does a `wavesim slice pool` with a hand-off, run until its lip lands.
 
 **Step 7. The pool command and an original pool.**
 
