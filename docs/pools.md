@@ -1,16 +1,17 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
-December 2026. A plan, nothing built. It turns the broad roadmap (kept outside the repo, in
+December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
+A plan, nothing built. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
-is on `main` (5e4ad10). Each step names the files it touches, the test with a known answer
+is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
 Max to show. It also answers the roadmap's open questions with a recommendation each.
 
-The work already done on pools is in [pool.md](pool.md): a floor of straight ramps in
-`wavesim slice pool`, one solitary wave over it, and its tube against the Surf Ranch's measured
-overturn area and a published vortex ratio. That covers one wave, side-on, from a made-up
-start. This plan covers the rest: the wave-maker, the pool in plan view, the peel, and the
-numbers a surf park cares about.
+The work already done on pools is in [pool.md](pool.md): a floor of straight ramps in `wavesim
+slice pool`, one solitary wave over it, its tube against the Surf Ranch's measured overturn area
+and a published vortex ratio, and one 3D run with the depth lines at 20°. That covers one wave
+from a made-up start. This plan covers the rest: the wave-maker, the pool in plan view, the peel,
+and the numbers a surf park cares about.
 
 The goal is twofold: work Max can show when applying for simulation, tools or data roles at
 wave-pool and surf-tech companies, and later, maybe, independent studies for surf-park
@@ -23,7 +24,7 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   many segments fits the finite-volume scheme, keeps the kernels pure, and has exact answers to
   test against. A moving boundary would break the two-cell face kernels and the dispersive
   solve's mask. It would also add little: a paddle's stroke (1 to 3 m) is small against a pool
-  wave's length (30 to 60 m), and the near field it would capture is beyond a depth-averaged
+  wave's length (30 to 75 m), and the near field it would capture is beyond a depth-averaged
   model anyway. The true moving paddle goes into `waveslice` instead, where a boundary-element
   method takes it naturally. That gives the exact Biésel check and a fully nonlinear
   paddle-to-lip run in 2D.
@@ -31,19 +32,82 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   the peel, the height along the break, ride length, energy and reset time. The lip, the tube
   and the vortex ratio need waveslice, run on three to five sections of a finished design, not
   inside a design loop.
-- **The metrics are defined from per-step statistics.** The break point is where the crest is
-  tallest (the laboratory definition, which wavesim already uses). The arrival time is when the
-  crest passes. The peel speed comes from the break times along the break line. The peel angle
-  is the angle between the crest and the break line. The definitions are below.
+- **The main metric is peel speed, in m/s.** On a long straight reef it is fixed by geometry:
+  `V = c₀ / sin θ₀`, with `c₀` the wave's speed in the deep water and `θ₀` the angle between the
+  crest and the depth lines. So it can never be slower than the wave. At 20° a 1.2 m wave in
+  4 m of water peels at 21 m/s, far too fast to surf. At 55° it peels at 8.7 m/s.
+- **"Where the crest is tallest" does not find the break on a pool floor.** It does on gentle
+  beaches, and the first version of this plan used it. On steep ramps the crest is tallest at the
+  foot of the ramp, 10 to 37 m before the wave breaks. The break point is taken from the front's
+  steepness instead.
 - **Benchmarks:** known-answer tests come first, inside every PR. One laboratory benchmark,
   Whalin's (1971) focusing shoal, comes before any public pool page. The SWASH and FUNWAVE-TVD
   comparison comes after the pool case, because it needs a pool case to compare on. It runs on
   GitHub's machines, not the laptop.
 - **First PR that lands on its own:** step 1, a source line with a programmable flux history.
   It changes no existing result and comes with exact linear answers.
-- **Size:** 14 steps, about 24 to 26 sessions, or 27 to 29 with the optional ones. Steps 1 to 5
-  and 7 give a pool case with metrics and numbers (about 10 to 11 sessions). The rest are checks,
+- **Size:** 14 steps, about 25 to 27 sessions, or 28 to 30 with the optional ones. Steps 1 to 5
+  and 7 give a pool case with metrics and numbers (about 11 to 12 sessions). The rest are checks,
   the hosted page and the write-up.
+
+## What the trial runs found (2026-12-14)
+
+Before building on this plan, its main assumptions were tried in wavecore as it is: throwaway
+tests outside the repo, one thread on the efficiency cores, about 20 minutes in all, the thermal
+state nominal. They are not part of the test suite. The steps below turn them into real tests.
+
+**The 3D run's 11° is mostly its narrow strip.** The Basilisk run ([pool.md](pool.md), "The floor
+in 3D: the peel") turned the depth lines 20°, and its break line came out at 11° to the incoming
+crest, running at 40 m/s (28 m/s at the pool's size). On a long straight reef that cannot be: every
+place along the reef sees the same wave a little later, so the break line must run along the depth
+lines, at 20°, and at `c₀ / tan 20°` = 28 m/s across the strip. wavecore on the same floor and
+wave, 0.5 m cells, with the strip made wider:
+
+| | Strip | Break line, z = 1 to 15 m | Speed across the strip | Middle half of the strip |
+|---|---|---|---|---|
+| Basilisk, pool floor | 16 m | 10.8° | 40 m/s | |
+| wavecore, pool floor | 16 m | 11.5° | 38 m/s | 13.3°, 33 m/s |
+| wavecore, pool floor | 32 m | 16.8° | 28 m/s | 18.6°, 26 m/s |
+| wavecore, pool floor | 64 m | 17.3° | 28 m/s | 20.1°, 27 m/s |
+| Long straight reef, exact | | 20° | 28 m/s | 20°, 28 m/s |
+| Basilisk, V1 slope | 32 m | 15.9° | 30 m/s | |
+| wavecore, V1 slope | 32 m | 16.0° | 29 m/s | 18.4°, 25 m/s |
+
+- **The depth-averaged model gets the peel right at 20°.** It matches Basilisk within 1° and 5% in
+  both strips that were run in 3D. That is the best support this plan has.
+- **The mirror walls cause most of the 11°.** A strip much narrower than the wave is long holds
+  the crest nearly straight, so it breaks nearly at once. The wide strips were run in wavecore
+  only, so this is strong evidence, not proof in 3D.
+- **The 9 to 19% smaller tube comes from that same 16 m strip.** It may differ on a wide reef.
+
+**Where the break is.** The five [pool.md](pool.md) floors under 4 m of water, in 1D, against where
+and when the slice's face goes vertical. "30°" and "45°" are the first moment the front is that
+steep. "Slope only" leaves out the switch's `η/h` criterion, which fires on the ramp, too early:
+
+| Rule | Cells | Distance from the slice | Time from the slice |
+|---|---|---|---|
+| Crest tallest | 0.5, 0.25 m | 10 to 37 m early | 1.2 to 4.9 s early |
+| Switch first reads 0.8 | 0.5, 0.25 m | 8 to 11 m early | 1.3 to 1.7 s early |
+| 30° | 0.5, 0.25 m | 1.5 to 4.5 m early | 0.4 to 0.9 s early |
+| **30°, slope only** | 0.5, 0.25 m | **1.0 to 2.8 m early** | **0.3 to 0.6 s early** |
+| 45°, slope only | 0.25 m | 0.4 to 1.3 m early | 0.15 to 0.3 s early |
+
+45° is closer, but 0.5 m cells did not reach it on two of the three floors tried: a front that
+steep needs finer cells. (The strips above used 45°: their water is 8 m deep, so their 0.5 m
+cells are the 0.25 m here.) So 30° with the slope-only switch is the rule to build. It reads
+early, but by the same amount all along a straight reef, and a constant shift does not change a
+peel speed. It was picked after seeing these five floors, so it must be tested on floors it has
+not seen (step 4).
+
+**The wave-maker.**
+
+- The paddle-to-source rule below holds. A source against a wall and a two-sided one both give
+  the paddle's wave within about 0.5% for `kh` 0.3 to 1.0. Without the `c_g / c` factor they
+  would be 3% too tall at `kh` 0.3 and 16% at 0.7.
+- The source must be wide. At two cells (1 m), today's default, a solitary wave of 0.2 of the depth
+  came out with the breaking switch fully on at the source and a tail a quarter as tall as the
+  wave. At half the depth or more the switch stays off. At three quarters of the depth the crest is
+  within 1% and the tail is 5% (wave 0.2 of the depth) and 10% (0.3).
 
 ## Where wavesim stands for pools
 
@@ -84,16 +148,11 @@ What each part of the code does today that matters here:
   swell and cuts along `x`, so pools need a transient, oblique variant (step 10).
 - **Peel.** `tools/direction.py` reads the peel angle from a periodic run's first-harmonic
   phase (about 20° on Pipeline). A single pool wave has no phase to read, so the pool needs
-  arrival times instead (step 3). The 3D Basilisk peel ([3d-box.md](3d-box.md)), a 2.4 m wave
-  over 1 in 15 with the depth lines at 20°, broke along the strip at about 29 m/s, against
-  27 m/s from `c / sin 20°`. That is a ready-made number to check a depth-averaged peel against
-  (step 5).
+  arrival times instead (step 3). Two 3D Basilisk runs give numbers to check a depth-averaged peel
+  against (step 5): the V1 slope on a 32 m strip ([3d-box.md](3d-box.md)) and the 1 in 6 pool floor
+  on a 16 m strip ([pool.md](pool.md)), both with the depth lines at 20°.
 - **The viewer** (`viewer/`) loads a whole run as `float32` (120 MB for Pipeline). There is no
   compact export, so nothing can be hosted yet.
-
-Elsewhere, a Basilisk 3D run of a pool floor with turned depth lines is in progress on the
-`pool-peel-cheap` branch. Its result will say how much the peel changes a pool tube, and so how
-far a slice along the wave's path can be trusted (step 10).
 
 ## Answers to the open questions
 
@@ -120,8 +179,15 @@ Q(ω) = 2 q(ω) · c_g(ω) / c(ω) · exp(k_x² σ² / 2)
 frequency by frequency. In SGN `c_g / c = 1 / (1 + (kh)²/3)`, which is 0.97 at `kh = 0.3` and
 0.86 at `kh = 0.7`. That is far from negligible for a transient pulse, so the history must be
 filtered once, at setup: a discrete Fourier transform of the sampled history, written in
-wavecore with no dependencies. A sponge behind the line absorbs the other half, which a real
-paddle does not make. That half is left out of the energy per wave.
+wavecore with no dependencies. A stroke also holds frequencies that SGN cannot carry at all
+(`ω² h / g` of 3 and above has no wavenumber), so the filter cuts everything past `kh` 1.5, reports
+how much it cut, and refuses a stroke that loses more than a few per cent.
+
+**Put the source against the pool's wall.** There the wall reflects the half that would go
+backwards, so the factor 2 drops out and all of it goes into the pool, as with a real paddle. It
+needs no sponge behind it, which would add a wavelength of water to every run. And what the beach
+sends back reflects off the modules, as it does in a pool; a sponge there would swallow it and make
+the pool look calm too soon. A two-sided line with a sponge stays available for open water.
 
 For a piston, `H / S = kh` in a depth-averaged model at any `kh`, with `S` the stroke. Biésel's
 (1951) potential-flow transfer function, `H/S = 2 (cosh 2kh − 1) / (sinh 2kh + 2kh)`, tends to
@@ -140,38 +206,39 @@ Why not a moving boundary in wavecore:
   a moving wall would change at every step. Orszaghova, Borthwick & Taylor (2012) built a piston
   into a Boussinesq model with a grid that moves with the paddle, but in 1D. In 2D with dozens
   of segments moving separately it is a research project.
-- **It buys little here.** The paddle's own displacement is 1 to 3 m against a 30 to 60 m
+- **It buys little here.** The paddle's own displacement is 1 to 3 m against a 30 to 75 m
   wavelength, so a fixed source misplaces the wave by half the stroke at most. What a moving
   boundary adds in potential flow is the evanescent near field (local modes decaying over about
   a depth). A depth-averaged model has no vertical structure to hold that anyway.
 
 **How it interacts with the dispersion and the breaking switch:**
 
-- **The source must stay in smooth water.** If the crest at the source passes `η/h` 0.30, the
-  switch starts turning the dispersive terms off there, and the source then makes a
-  shallow-water wave that steepens. The pool command should refuse a design whose linear crest
-  at a source exceeds 0.25 of the depth, and a test should check that `φ = 1` at every source
-  cell throughout. A real pool makes its wave in its deepest water for the same reason.
+- **The source must stay in smooth water.** The switch acts on the surface's slope as well as its
+  height, and a narrow source trips the slope (trial runs above). So the source's width `σ` is
+  half to three quarters of the depth, not two cells. The pool command refuses a design whose
+  crest at the source passes 0.28 of the total depth there (a 1.2 m wave in 4 m reached 0.26 in
+  the trial, and the switch starts at 0.30), and a test checks that `φ = 1` at every source cell
+  throughout.
 - **Segment edges must be smooth.** Neighbouring segments firing at different times make a
   surface that jumps along the line. That is short-crested energy with a large `k_y`, which the
   dispersive solve carries wrongly past `kh` of about 2. Each segment gets a raised-cosine
   window in `y` that overlaps its neighbours so that the windows add up to one. Fired together,
   N segments are then exactly the single line.
 - **Segments must be narrower than the wave.** The stepped phase of a staggered row of modules
-  has harmonics at `k_y + 2πn/b`. A free spurious wave appears when `2π/b` is within `k (1 + sin θ)`,
-  that is when the module width `b > L / (1 + sin θ)` (derived here from the Fourier series of
-  the stepped phase; it is the usual limit for segmented "snake" wave-makers). For a 48 m wave
-  sent at 30°, modules must be narrower than 32 m, which is easy. A test checks both sides of
-  the limit.
-- **The source is linear.** It makes the wave without the harmonics bound to a finite wave.
-  For a tall pool pulse that means a small tail that separates and trails. The tests measure
-  that tail against the relaxation zone's exact SGN solitary wave, rather than assume it is
-  small.
-- **Moving sources come free.** A source whose centre travels along `y` is a pressure-free
-  stand-in for a foil or plunger moving along a track. FUNWAVE-TVD's ship-wake module does the
-  same with a moving pressure patch. The known answer is the Mach angle: in shallow water a
-  disturbance faster than `√(g h)` makes a wedge with a half-angle of `arcsin(√(g h) / V)`
-  (Havelock 1908). That is 43° at 8 m/s in 3 m of water. This is optional (step 2b).
+  has harmonics at `k_y + 2πn/b`. A free spurious wave appears when `2π/b` is within `k (1 + sin
+  θ)`, that is when the module width `b > L / (1 + sin θ)` (derived here from the Fourier series
+  of the stepped phase; it is the usual limit for segmented "snake" wave-makers). For a 48 m wave
+  sent at 30°, modules must be narrower than 32 m, which is easy. A test checks both sides of the
+  limit.
+- **The source is linear.** It makes the wave without the harmonics bound to a finite wave, so a
+  tall pulse trails a tail: 5% of a wave 0.2 of the depth tall, 10% at 0.3 (trial runs). A better
+  stroke may shrink it (step 1 measures it, step 11 can tune it).
+- **A moving source is a small addition.** A foil travelling along the pool pushes water aside
+  ahead of it and lets it close behind, with no net volume: a source and a sink moving together.
+  FUNWAVE-TVD's ship-wake module does the same job with a moving pressure patch. The known answer
+  is the Mach angle: in shallow water a disturbance faster than `√(g h)` makes a wedge with a
+  half-angle of `arcsin(√(g h) / V)` (Havelock 1908), 43° at 8 m/s in 3 m of water. Optional
+  (step 2b).
 
 ### 2. Does every pool case need a waveslice pass?
 
@@ -189,14 +256,15 @@ them.
   (step 11) scores on depth-averaged metrics only, and slices check the best one or two.
 - **Scaling helps.** A slice is frictionless, so it scales by Froude's rule ([pool.md](pool.md)).
   One set of slices covers the same design at every size.
-- **Where to cut.** Along the wave's own path at the break point, not along `x`: the crest
-  meets the reef at the peel angle. The arrival-time gradient (step 3) gives the path.
-- **What a section cannot see.** The peel itself. On one made-up case a 3D peel made the tube
-  9% smaller than straight ([3d-box.md](3d-box.md)). The pool run on `pool-peel-cheap` will add
-  a second case.
+- **Where to cut.** Along the wave's own path at the break point, not along `x`. The front's
+  arrival times (step 3) give the path.
+- **What a section cannot see.** The peel. Two 3D runs at 20° found the tube 9% smaller than
+  straight on the V1 slope, and 9 to 19% smaller on the pool floor, with the same vortex ratio at
+  landing. So a slice's tube area is an upper figure, by 10 to 20% on this evidence. Both strips
+  were narrow, and a surfable reef is turned far more than 20°, which no run has tried.
 
-Step 5 measures how far the depth-averaged break point is from the slice's on pool floors,
-before any pool metric is trusted.
+Step 4 tests the depth-averaged break point against the slice's on pool floors, and step 5 the peel
+against Basilisk's, before any pool metric is trusted.
 
 ### 3. The metrics, and how to define them in code
 
@@ -208,35 +276,49 @@ wave crosses.
 
 | Metric | Definition in code | Robust? |
 |---|---|---|
-| Arrival time `T(x, y)` | When the surface is highest in that cell during the wave's passage, refined by a parabola through the three steps around the maximum (new stat `t_eta_max`) | Yes: a property of the crest, not of a threshold |
-| Wave direction, local speed | `∇T` points along the path, and `1 / ‖∇T‖` is the crest's speed `c` | Yes, smoothed over 2 to 3 cells |
-| Break point per row | Where `eta_max` is highest along the row, from the edge of the generation zone to the shore, in water at least 0.3 m deep (as `break_line` does now, with `eta_max` in place of the per-wave height of a periodic sea) | Yes: within 0.4 m of the laboratory on Ting & Kirby's beach at three cell sizes ([dispersion.md](dispersion.md)) |
-| Break time `t_b` | `T` at the break point | Yes |
+| Arrival time `T(x, y)` | When the surface first rises through half the design crest in that cell (new stat `t_front`). Not the time of the highest surface: on a steep ramp the crest spreads out and lags while the front runs on, and reflections come back later and higher | Expected, not yet tried |
+| Wave direction, local speed | `∇T` points along the path, and `1 / ‖∇T‖` is the front's speed | Smoothed over 2 to 3 cells |
+| Break point and time `t_b` | The first cell, and moment, in each row where the front is steeper than 30°, with the switch on slope only (new stat `t_steep`) | 1.0 to 2.8 m and 0.3 to 0.6 s early on five pool floors, always the same way |
 | Break line | The break points of all rows, as a polyline with arc length `s` | Yes |
-| Peel speed `V_p` | `ds / dt_b`, a least-squares slope over a window along the line (5 m by default) | Yes, if the window spans several cells |
-| Peel angle `α` | The angle between the crest (perpendicular to `∇T`) and the break line's tangent. 0° breaks all at once (a closeout); 90° never peels | Yes |
-| Walker's relation | `V_p = c_b / sin α` (Walker 1974, as quoted by Scarfe et al. 2009). It holds exactly when the break time is the crest's arrival there, so it is a check on the numerics, not a second measurement | Check |
-| Height along the break | The crest above still water at the break point (`eta_max`), and crest to trough over the passage (`eta_max − eta_min`) | Yes. Shoreward of the break the heights are too tall ([surf-zone.md](surf-zone.md)); the metrics stop at the break line |
-| Breaker type | Grilli et al.'s (1997) slope parameter for a single wave, `S₀ = 1.521 s / √(H₀/h₀)`, with the slope along the path over the half wavelength seaward of the break. A rough guide only: the slice is the real answer | Rough |
-| Rideable stretch | A run of the break line where the height is at least `H_min` and the peel angle at least `α_min`. Both are parameters with defaults chosen here (0.6 m; 30°, 45° and 60° for advanced, intermediate and beginner). Hutt, Black & Mead (2001) classify breaks by peel angle and height, and their thresholds should be read from the paper before being quoted | Convention |
+| **Peel speed `V_p`** | `ds / dt_b`, a least-squares slope over a window along the line (10 m by default) | **Yes: within 5% of Basilisk on both 3D strips. The number to lead with** |
+| Peel angle `α` | The angle between the front (perpendicular to `∇T`) and the break line. 0° breaks all at once (a closeout); 90° never peels | Less: it depends on which part of a spread-out crest is followed |
+| Walker's relation | `V_p = c_b / sin α` (Walker 1974, as quoted by Scarfe et al. 2009), with `c_b` the front's speed there. A check on the two above, within 10% | Check |
+| Height along the break | The highest surface above still water at the break point, up to just after `t_b` | Yes. Shoreward of the break the heights are too tall ([surf-zone.md](surf-zone.md)); the metrics stop at the break line |
+| Breaker type | Grilli et al.'s (1997) slope parameter for a single wave, `S₀ = 1.521 s / √(H₀/h₀)`, with `s` the slope along the path. A rough guide only: the slice is the real answer | Rough |
+| Rideable stretch | A run of the break line where the height is at least `H_min` and the peel speed at most `V_max`. Both are parameters: 0.6 m and 10 m/s by default. One study of surfers' manoeuvres (PLOS ONE, PMC7173857, seen only as a search excerpt) has 9 to 11.5 m/s, so 10 m/s is already for good surfers. Hutt, Black & Mead (2001) rank breaks by peel angle and height on a ten-point scale; their limits are still to be read from the paper | Convention |
 | Ride length, duration | The arc length of the longest rideable stretch, and `∫ ds / V_p` along it | Convention, on robust inputs |
 | Riders per wave | Rideable stretches longer than `L_min` (30 m by default), on each side of the peak | Convention |
-| Energy per wave | The wave's energy in the pool once the generator has stopped and before the first break: `∫ (½ h ‖u‖² + h³ (∇·u)² / 6 + ½ g η²) ρ dA`, the SGN energy for a flat bed. In joules, per metre of crest and in kWh. Hydraulic energy only: the machine's efficiency is outside the model | Yes |
-| Reset time | From the break until the energy left in the pool is below 2% of the wave's and no cell of the lineup moves more than 0.1 m | Yes, but it depends on the absorbers, which sponges only stand in for. Reported with the sponge's strength halved and doubled |
+| Energy per wave | The same firing on a flat floor in a closed basin, where nothing breaks and energy is conserved: `∫ (½ h ‖u‖² + h³ (∇·u)² / 6 + ½ g η²) ρ dA` once the last module has stopped. On the real floor the first part of the wave can break before the last module fires, so there is no one moment to read it. In joules, per metre of crest and in kWh. The water's energy only: the machine's efficiency is outside the model | Yes |
+| Reset time | From the break until the energy left in the pool is below 2% of the wave's and no cell of the lineup moves more than 0.1 m | It depends on the absorbers, which sponges only stand in for. Reported with the sponge's strength halved and doubled |
 | Waves per hour | `3600 / reset time`. A machine's own cycle time is not modelled | Convention |
 
-For scale, a solitary wave 1.2 m high in 4 m of water carries
-`(8 / 3√3) ρ g H^{3/2} h^{3/2}` = 159 kJ per metre of crest (Munk's formula for a solitary
-wave). Along 100 m of crest that is 4.4 kWh per wave, or 530 kW of wave power at 120 waves an
-hour, before any machine losses.
+**What sets the peel speed.** On a long straight reef every place sees the same wave a little
+later, whatever the physics of breaking. So the break line lies along the depth lines and runs at
+`V = c₀ / sin θ₀`. For a 1.2 m wave in 4 m of water (`c₀` = 7.1 m/s):
+
+| Crest to depth lines, `θ₀` | 20° | 30° | 45° | 55° | 60° | 75° |
+|---|---|---|---|---|---|---|
+| Peel speed | 21 m/s | 14 m/s | 10 m/s | 8.7 m/s | 8.2 m/s | 7.4 m/s |
+
+The angle can come from turning the reef, from firing the modules in turn, or both. A slower peel
+than `c₀` needs shallower water, or a reef that is not straight. Refraction on the way in turns the
+crest towards the depth lines, so the peel angle at the break is smaller than `θ₀`, but it does not
+change the speed. Within about half a wavelength of a wall, or of the reef's peak, none of this
+holds (the strips above).
+
+For scale, an SGN solitary wave 1.2 m high in 4 m of water carries 190 kJ per metre of crest (from
+its exact profile; Munk's (1949) small-wave formula, `(8 / 3√3) ρ g H^{3/2} h^{3/2}`, gives 159).
+Along 100 m of crest that is 5.3 kWh per wave, or about 630 kW at 120 waves an hour, before any
+machine losses.
 
 ### 4. Do the benchmarks have to come first?
 
 **Partly: the known-answer tests, yes; the code comparison, no.**
 
-- Every wave-maker and metric step below comes with an exact answer: linear theory, Biésel,
-  Snell's law, Munk's energy, the Mach angle, mass. Those come first because nothing is worth
-  showing without them. That is the repo's first design rule anyway.
+- Every wave-maker and metric step below comes with an exact answer: linear theory, Biésel, the
+  peel speed of a straight reef, the solitary wave's energy, the Mach angle, mass. Those come
+  first because nothing is worth showing without them. That is the repo's first design rule
+  anyway.
 - One laboratory benchmark comes before a public pool page: **Whalin's (1971) semicircular
   shoal**. It focuses waves through a lens of shallower water, which is what a pool floor is
   shaped to do. At 2 s and 3 s in 0.457 m of water it sits at `kh` 0.74 and 0.47, inside SGN's
@@ -256,15 +338,15 @@ Step 1 lands on its own.
 
 **A cropped, quantised copy of a run, at most 10 MB, that the existing viewer reads.**
 
-- **Budget.** A pool 200 × 100 m on 0.5 m cells is 80,000 cells: 320 KB per `float32` field per
-  frame. A single wave needs about 40 s at 10 frames a second (the viewer's cubic interpolation
-  fills in between). Raw, `eta` alone is then 128 MB.
+- **Budget.** Basin A, 120 × 170 m on 0.5 m cells, is about 80,000 cells: 320 KB per `float32`
+  field per frame. A single wave needs about 40 s at 10 frames a second (the viewer's cubic
+  interpolation fills in between). Raw, `eta` alone is then 128 MB.
 - **The export** (`wavesim export <run>`): crop to the wet pool past the generation zone, and
-  average 2 × 2 to 1 m cells for the 3D view (20,000 cells). Store `eta` as `int16`
-  millimetres (±32 m) and `breaking` as `uint8`. Keep the break line, arrival times and metrics
-  in the header as JSON. That is 40 KB plus 20 KB per frame, about 24 MB over 400 frames before
-  compression, and 5 to 8 MB gzipped, since `breaking` is mostly zero and `eta` mostly still.
-  Add the slices' side views (a few hundred nodes per frame, under 1 MB).
+  average 2 × 2 to 1 m cells for the 3D view (20,000 cells). Store `eta` as `int16` millimetres
+  (±32 m) and `breaking` as `uint8`. Keep the break line, arrival times and metrics in the header
+  as JSON. That is 40 KB plus 20 KB per frame, about 24 MB over 400 frames before compression,
+  and perhaps 5 to 8 MB gzipped (a guess until tried), since `breaking` is mostly zero and `eta`
+  mostly still. Add the slices' side views (a few hundred nodes per frame, under 1 MB).
 - **Format.** `wavesim-run` version 2 with an `encoding` field per field
   (`"f32-le"` or `"i16-mm"`), so version 1 runs still load. The golden test in
   `crates/waveio/tests/golden.rs` and `viewer/tests/fixtures/` grows a version 2 fixture, as it
@@ -286,12 +368,12 @@ Step 1 lands on its own.
 
 ## The steps
 
-Compute rules for every step: the quiet `cargo test` is fine without asking. Any run of a pool,
-a slice, the slow tests, Docker or a release build goes through the guarded paths and is put to
-Max first, with the thermal state and power source. Tests that run whole simulations are
-`#[ignore]`d locally and run on GitHub (`gh workflow run ci.yml -f slow=true`), as the slow
-tests are now. Pool run times below are estimated from the README's 78 ms per step on 200,000
-cells (single-threaded); each run's own estimator gives the real figure.
+Compute rules for every step: the quiet `cargo test` is fine without asking. Any run of a pool, a
+slice, the slow tests, Docker or a release build goes through the guarded paths and is put to Max
+first, with the thermal state and power source. Tests that run whole simulations are `#[ignore]`d
+locally and run on GitHub (`gh workflow run ci.yml -f slow=true`), as the slow tests are now.
+Pool run times below come from `estimate_seconds` in `crates/wavesim/src/lib.rs`, for four
+threads on the efficiency cores. It errs long.
 
 ### Phase 1: programmable wave-makers
 
@@ -299,8 +381,10 @@ cells (single-threaded); each run's own estimator gives the real figure.
 
 - **What changes.** `Drive` becomes a source line whose strength follows a history: the
   existing sinusoid with its ramp, or a sampled flux `q(t)` (what a paddle face pushes, m²/s)
-  that is filtered once at setup by `2 c_g / c` and the Gaussian's roll-off, frequency by
-  frequency, with a small DFT written in wavecore. `Solver` holds a list of drives
+  that is filtered once at setup by `c_g / c` and the Gaussian's roll-off, frequency by
+  frequency and cut at `kh` 1.5, with a small DFT written in wavecore. The line can stand against
+  a wall, where all of it goes one way, or in open water, where it is doubled. `σ` is set in
+  depths, 0.75 by default. `Solver` holds a list of drives
   (`Vec<Drive>` in place of `Option<Drive>`). `WaveMaker` keeps its fields and its behaviour.
   A paddle helper turns a stroke history `X(t)` into `q = h dX/dt` (piston) or `h dX/dt / 2`
   (flap).
@@ -316,20 +400,22 @@ cells (single-threaded); each run's own estimator gives the real figure.
      reported beside it.
   4. A transient pulse (a stroke shaped as half a sine, 8 s long): the surface at a gauge 40 m
      away matches the linear SGN prediction within 2% of its peak.
-  5. A solitary-wave stroke (the flux of the exact SGN solitary wave, `q = c η`, at `a/h` 0.1
-     and 0.2): the crest within 3% of the target and a trailing tail under 5% of it, bounds set
-     before the first run. The relaxation zone's exact solitary wave is the reference.
+  5. A solitary-wave stroke (the flux of the exact SGN solitary wave, `q = c η`) at `a/h` 0.1 and
+     0.2, against a wall: the crest within 3% of the target after 30 depths and a tail under 6% of
+     it. The trial gave 1% and 5% at 0.2, so these bounds are informed by it. `a/h` 0.3 is reported
+     (10% tail in the trial). The switch stays off at the source in all three.
 - **Effort.** 2 sessions.
 - **Compute.** Quiet: 1D grids of a few hundred cells by 4. Anything over a few seconds is
   `#[ignore]`d and runs on GitHub.
 - **To show.** A table in this doc: wave height per stroke against `kh`, model against Biésel
   and Ursell et al.'s flume, with the gap at pool `kh` under 1%.
 
-**Step 2. Segments, stagger and curves.**
+**Step 2. Segments and stagger.**
 
-- **What changes.** A generator of many segments along a line or polyline. Each has its own
+- **What changes.** A generator of many segments along a straight wall. Each has its own
   history, delay and amplitude, and a raised-cosine window in `y` overlapping its neighbours,
-  with the windows adding up to one. The calibration depth is read per segment, not on the
+  with the windows adding up to one, right up to the side walls. A curved bank is left for later:
+  on this grid a curved wall is a staircase. The calibration depth is read per segment, not on the
   middle row. The existing single-line `WaveMaker` keeps its middle-row calibration, so no
   swell run changes. A time stagger `Δt` between modules `d` apart sends the crest off at
   `sin θ = c Δt / d`.
@@ -342,12 +428,13 @@ cells (single-threaded); each run's own estimator gives the real figure.
   3. The module-width limit: modules narrower than `L / (1 + sin θ)` leave under 1% of the
      energy in spurious waves. Wider ones make a spurious wave at the angle the Fourier series
      predicts, within 2°.
-  4. The switch stays at 1 at every source cell for a design at the refusal limit (crest 0.25
-     of the depth).
+  4. The switch stays at 1 at every source cell for a design at the refusal limit (crest
+     0.28 of the total depth).
 - **Effort.** 2 sessions.
 - **Compute.** Quiet unit tests. The 2D tests (about 200 × 100 cells) run on GitHub.
 - **To show.** A crest leaving a row of 20 modules at 30°, as an image in this doc.
-- **2b, optional: a moving source.** A segment whose centre travels along `y` at speed `V`.
+- **2b, optional: a moving source.** A source and sink of no net volume travelling along `y` at
+  speed `V`.
   Known answer: the Mach wedge `arcsin(√(g h) / V)` within 1° in shallow water, with the
   dispersive pattern reported. 1 session.
 
@@ -373,57 +460,64 @@ cells (single-threaded); each run's own estimator gives the real figure.
 
 ### Phase 2: a pool case and its metrics
 
-**Step 3. Energy and arrival time.**
+**Step 3. Energy, arrival time and front steepness.**
 
-- **What changes.** A pure `energy(state, bed)` in wavecore with the SGN energy density. A new
-  per-step statistic, `t_eta_max`, refined by a parabola, in `Stats`. Its window can start at
-  zero for a transient run.
+- **What changes.** A pure `energy(state, bed)` in wavecore with the SGN energy density. Two new
+  per-step statistics in `Stats`, for a transient run whose window starts at zero: `t_front`, when
+  the surface first rises through a given level, and `t_steep`, when the front first passes a given
+  steepness, both interpolated between steps.
 - **Files.** `crates/wavecore/src/state.rs` (or a new `energy.rs`), `crates/wavesim/src/lib.rs`
   (`Stats`), `crates/waveio/src/run.rs`, `docs/data-format.md`.
 - **Known answers.** The exact SGN solitary wave's energy, from its exact profile by
-  quadrature, within 0.5%, and Munk's formula within 3% at `a/h` 0.1. A non-breaking solitary
+  quadrature, within 0.5% (Munk's formula is 6% lower at `a/h` 0.1 and 17% at 0.3, so it is only
+  a sanity check). A non-breaking solitary
   wave keeps its energy within 0.5% over 20 s. A linear wave has `ρ g H² / 8` per square metre.
   A plane wave's arrival time has `|∇T| = 1/c` within 1%.
 - **Effort.** 1 session. **Compute.** Quiet.
 - **To show.** Nothing alone. It feeds steps 4 and 7.
 
-**Step 4. The metrics module.**
+**Step 4. The break rule and the metrics module.**
 
-- **What changes.** `crates/wavesim/src/metrics.rs`: pure functions from `eta_max`, `eta_min`,
-  `t_eta_max`, the bed and the parameters to everything in the table above. `run.json` gets a
-  `pool` block with the break line, the peel along it and the summary numbers.
-- **Files.** `metrics.rs` (new), `lib.rs`, `docs/data-format.md`.
+- **What changes.** `crates/wavesim/src/metrics.rs`: pure functions from `t_front`, `t_steep`,
+  `eta_max`, the bed and the parameters to everything in the table above. `run.json` gets a
+  `pool` block with the break line, the peel along it and the summary numbers. Pool runs use the
+  switch on slope only, through the existing `Breaking` settings. The default does not change, so
+  no swell run does either.
+- **Files.** `metrics.rs` (new), `lib.rs`, `docs/data-format.md`, `crates/wavesim/tests/`.
 - **Known answers.**
-  1. A plane beach whose depth lines lie at θ₀ to an incoming straight crest: the break line
-     follows the depth lines, the peel angle equals the crest's angle at the breaking depth
-     from Snell's law, and the peel speed equals the alongshore trace speed `c₀ / sin θ₀`,
-     which Snell's law keeps constant all the way in. Within 2%, first on made-up fields, then
-     on a model run.
-  2. A crest parallel to the depth lines: peel angle 0, reported as a closeout.
-  3. Walker's relation holds to the discretisation error (under 2%).
-  4. Ride length on a made-up break line with a closeout section is exactly the stretch
-     before it.
-- **Effort.** 2 sessions. **Compute.** Quiet (made-up fields). The model run is the step-5 run.
-- **To show.** Peel speed and angle on a plane beach against Snell's law, in this doc.
+  1. The break rule in 1D against the slice: within 3.5 m and 0.7 s on the five
+     [pool.md](pool.md) floors, always early. Then the same bound, set now, on two floors it has
+     not seen (`8:0.6` and `5:0.4` under 4 m, two new slices).
+  2. Ting & Kirby's two breakers with the slope-only switch: the break point still within the
+     existing test's 0.5 m. If not, the pool setting is written up as for steep floors only.
+  3. Made-up fields: a straight front over a straight reef at `θ₀` gives `V = c₀ / sin θ₀` and
+     the right angle within 1%. A front parallel to the reef is a closeout. A break line with a
+     closeout section has a ride that ends where the section starts, exactly.
+- **Effort.** 3 sessions.
+- **Compute.** Quiet: the 1D runs take seconds each. The two new slices are about 10 minutes each
+  on one efficiency core, put to Max.
+- **To show.** Where a depth-averaged model breaks a wave on a pool floor, against a fully
+  nonlinear one, as a table with its bias stated.
 
-**Step 5. How far the depth-averaged break can be trusted on pool floors.**
+**Step 5. The peel against 3D and against the exact answer.**
 
-- **What changes.** No new physics. Two checks against results the repo already has, as slow
-  tests and a section here.
+- **What changes.** No new physics. The trial's strip runs become slow tests, with a section here.
 - **Known answers.**
-  1. The three [pool.md](pool.md) floors (`10:0.48`, `6:0.48`, `6:0.36` under 4 m) in 1D, with
-     the 1.2 m solitary wave from the exact SGN profile. Where the depth-averaged wave is
-     tallest, and when, against where and when the slice's face goes vertical. Bounds set
-     before the run: within 2 m and 0.3 s. The height at the break is reported.
-  2. The V1 peel in 2D: 2.4 m in 8 m over 1 in 15 with the depth lines at 20°, on a strip with
-     walls, on 0.5 m cells. The peel speed from step 4 against Basilisk's 29 m/s and
-     `c / sin 20°` = 27 m/s. Bound: within 10% of 27 m/s.
+  1. The same strips as Basilisk, mirror walls included: the pool floor at 20° on 16 m (10.8°,
+     40 m/s) and the V1 slope at 20° on 32 m (15.9°, 30 m/s). Break line within 2°, speed across
+     the strip within 10%. The trial gave 1° and 5%. It used the 45° rule on fine cells
+     (0.25 m at the pool's size), so this repeats it with step 4's 30° rule on 0.5 m and 0.25 m.
+  2. The exact answer for a long straight reef: on a strip at least 64 m wide, over its middle
+     half, the break line within 1.5° of the depth lines and the speed within 5% of `c₀ / tan
+     θ₀`. At 20° as in the trial, then at 55°, which no run has tried and which is what basin A
+     needs.
+  3. The width itself: 16, 32, 64 and 128 m, to say how far from a wall the numbers can be used.
 - **Effort.** 1 session.
-- **Compute.** The 1D runs take seconds. The strip (about 500 × 32 cells, 20 s of wave) takes
-  about a minute on the efficiency cores: a guarded run, put to Max.
-- **To show.** "On pool floors, the depth-averaged model breaks within X m of the
-  fully nonlinear one, and peels at Y m/s against 27 in theory and 29 in a 3D air-and-water
-  model." This is the sentence that makes the metrics believable.
+- **Compute.** On GitHub with the slow tests. The trial's 16, 32 and 64 m strips took 6 minutes
+  on one efficiency core, the 16 m one twice.
+- **To show.** "A depth-averaged run of a few minutes gives the same peel speed as an 11-hour 3D
+  air-and-water run, within 5%." This is the sentence that makes the metrics believable, and it is
+  new: it belongs in the preprint.
 
 **Step 7. The pool command and an original pool.**
 
@@ -433,39 +527,53 @@ cells (single-threaded); each run's own estimator gives the real figure.
   wave with the guard `wavesim run` has, writes frames, statistics and the metrics, and runs
   until the reset criterion is met or a time limit is reached. Design checks refuse a source in
   water too shallow for its crest, modules wider than the spurious-wave limit, and a basin
-  whose sponge is narrower than a wavelength.
-- **The pool: "basin A"**, our own, from first principles. A rectangular basin 200 m along and
-  100 m across, 4 m deep where 40 modules 5 m wide line one long side. Beyond 25 m of flat
-  floor, a reef rises at 1 in 8 to a 0.6 m shelf, then a beach. The modules fire from the
-  middle outwards, so the crest is a shallow V that meets the reef first at the middle and
-  peels both ways: a left and a right from one wave. The parameters are the stagger, the
-  stroke and its length, and the reef's angle and depth. Generic physics (a stagger, an angled
-  reef) is shared by every pool. The layout, dimensions and name are ours and copy no published
-  design.
+  whose sponge is narrower than a wavelength in the water it stands in.
+- **The pool: "basin A"**, our own, from first principles. A basin about 120 m wide and 170 m
+  long, 4 m deep where 24 modules 5 m wide stand along one end. After 25 m of flat floor a reef
+  rises at 1 in 6 to a 0.5 m shelf, with an absorbing beach behind it. The reef's edge is a V
+  pointing at the modules, each arm about 100 m long with its depth lines at 55° to the crest. All
+  modules fire together, so the crest is straight, meets the point of the V first and peels both
+  ways: a left and a right from one wave. A 1.2 m wave should peel at 8.7 m/s, a ride of about 11 s
+  each way. The parameters are the reef's angle and slope, the stroke, and a stagger.
+- **What the angle costs.** Turning the wave also spreads it: by Snell's law and wave action a
+  crest sent at 55° loses about 19% of its height on the way in (12% at 45°, 24% at 60°), before
+  shoaling adds some back. So a slower peel needs a bigger stroke. The run says how much.
+- **Why not a stagger alone.** The first version of this plan had a straight reef and modules
+  fired from the middle outwards at 30°. That would have peeled at 14 m/s, too fast. It also
+  sends the two halves of the wave apart, which leaves a weak stretch in the middle, about 45 m
+  wide after 40 m.
+- **Ours, not a copy.** An angled reef and a stagger are physics every pool shares. The layout,
+  dimensions and name are our own and copy no published design.
+- **Half is enough.** Fired together, the pool is symmetric, so a run needs only one half with a
+  wall down the middle. The strips say the first ten metres or so beside that wall, the point of
+  the V, will not peel like the rest.
 - **Files.** `crates/wavesim/src/pool.rs` (new), `main.rs`, `lib.rs` (shared run machinery),
   `crates/waveio` (the spec), `crates/wavesim/tests/run.rs`, this doc.
-- **Known answers.** A pool spec reproducing the step 4 plane beach gives the same metrics. A
+- **Known answers.** A pool spec of step 5's straight reef gives step 5's numbers. Basin A's
+  arms peel at `c₀ / sin 55°` within 10%, away from the point and the walls. A
   closed basin with sponges off keeps its volume plus the injected volume to 1e-10. A spec
   that breaks a design rule is refused with the reason.
 - **Effort.** 2 to 3 sessions.
-- **Compute.** About 80,000 cells on 0.5 m cells. About 60 s of wave is 2,500 steps, roughly 1.5
-  to 3 minutes on four efficiency-core threads; on 1 m cells about 20 s. A guarded run, put to
-  Max. `wavesim pool` should also be added to the heavy-compute hook's list of guarded
-  commands, beside `wavesim run` and `wavesim slice` (the hook lives outside the repo).
-- **To show.** The first pool numbers: peel angle and speed along the break, ride length and
+- **Compute.** The whole basin for 60 s: about 4 minutes on 0.5 m cells and 35 minutes on 0.25 m,
+  half of that for half the basin. 0.5 m is the working size; 0.25 m is over the 12-minute limit
+  either way, so it is one confirming run put to Max, or GitHub. `wavesim pool` must also be
+  added to the heavy-compute hook's list of guarded commands, beside `wavesim run` and `wavesim
+  slice` (the hook lives outside the repo).
+- **To show.** The first pool numbers: peel speed and angle along the break, ride length and
   duration each way, height along the break, energy per wave in kWh, reset time and waves per
   hour. Locally in the viewer as an ordinary run.
 
 **Step 9. Export and a pool mode in the viewer.**
 
 - **What changes.** `wavesim export` as in question 6. The viewer reads version 2. A pool mode
-  draws the break line coloured by peel angle, the rideable stretches, the takeoff points, and
+  draws the break line coloured by peel speed, the rideable stretches, the takeoff points, and
   a panel with the summary numbers.
 - **Files.** `crates/wavesim/src/main.rs`, `crates/waveio/src/run.rs`,
   `crates/waveio/tests/golden.rs`, `viewer/src/run.ts`, `view.ts`, `main.ts`,
   `viewer/tests/run.test.ts`, `docs/data-format.md`.
-- **Known answers.** Round trip: export, then read in Rust and in the viewer, gives `eta`
-  within 0.5 mm and `breaking` within 1/255. A golden version 2 fixture byte for byte in both.
+- **Known answers.** Round trip: export, then read in Rust and in the viewer, gives the
+  averaged `eta` within 0.5 mm and `breaking` within 1/255. A golden version 2 fixture byte for
+  byte in both.
   The export of basin A is under 10 MB.
 - **Effort.** 2 sessions. **Compute.** Quiet (tests); `npm run build` is light.
 - **To show.** A link: basin A, playable in a browser, with its numbers beside it.
@@ -474,7 +582,9 @@ cells (single-threaded); each run's own estimator gives the real figure.
 
 - **What changes.** A transient hand-off: catch the first crest as it passes a depth on a line
   through a chosen break point, along the wave's own path, from the pool's analytic floor. The
-  slice then breaks it. `--handoff-section s` takes a position along the break line.
+  slice then breaks it. `--handoff-section s` takes a position along the break line. The existing
+  hand-off refuses a crest past 0.30 of the total depth, which a 1.2 m wave reaches in about 2.8 m
+  of water, so the hand-off is at the foot of the reef.
 - **Files.** `crates/wavesim/src/handoff.rs`, `slice.rs`, `pool.rs`.
 - **Known answers.** On a pool whose depth lines are straight and whose crest is parallel to
   them, the section along `x` reproduces the plain `slice pool` run of the same floor within
@@ -483,28 +593,31 @@ cells (single-threaded); each run's own estimator gives the real figure.
 - **Effort.** 2 sessions.
 - **Compute.** Each section is a slice: 6 to 25 minutes on one efficiency core. Three to five
   per design, put to Max.
-- **To show.** Basin A's tube at three points along the break: area over height squared and
-  vortex ratio, against the Surf Ranch range and the published 2.04, as [pool.md](pool.md) does
-  for single floors. Added to the hosted page.
+- **To show.** Basin A's tube at three points along the break: its area over the height squared,
+  against the Surf Ranch's measured range, with the 10 to 20% a 3D peel took off stated beside
+  it. The vortex ratio is reported, not aimed at: [pool.md](pool.md) found it a weak measure.
+  Added to the hosted page.
 
 ### Phase 3: wave sequence design
 
 **Step 11. A small optimiser.**
 
 - **What changes.** `crates/wavesim/src/design.rs`: Nelder–Mead over 3 to 6 parameters (the
-  stagger, the stroke, its length, the amplitude taper, the reef's angle), pure, with no new
-  dependency. An objective built from the metrics: for example a peel angle of 45° ± 5° along
-  at least 60 m each way, height at least 1.0 m, the least energy per wave. Evaluated on 1 m
-  cells; the best three confirmed on 0.5 m, then sliced (step 10).
+  reef's angle and slope, the stroke, its length, the stagger, the amplitude taper), pure, with
+  no new dependency. An objective built from the metrics: for example a peel speed between 8 and
+  10 m/s along at least 60 m each way, height at least 1.0 m, the least energy per wave. It
+  starts from the angle `V = c₀ / sin θ₀` gives, so the runs are spent on what that formula does
+  not know: the point, the ends, the height and the tail. Run on half the basin with 0.5 m cells,
+  the best confirmed on 0.25 m, then sliced (step 10).
 - **Files.** `design.rs` (new), `main.rs` (`wavesim pool design`).
 - **Known answers.** The optimiser finds the minimum of Rosenbrock's function within 1e-6 in
-  under 500 evaluations. On a pool whose answer is known (the plane beach, a target peel angle
-  that Snell's law gives for one stagger), it finds that stagger within 2%.
+  under 500 evaluations. On a straight reef with a target peel speed, it finds the angle `c₀ /
+  sin θ₀` gives within 2°.
 - **Effort.** 2 sessions.
-- **Compute.** About 20 s per evaluation on 1 m cells, 40 evaluations: about 15 minutes. Heavy:
-  put to Max with the thermal check. Bigger sweeps go to GitHub Actions on demand (a
-  `workflow_dispatch` job; the repo is public, so its runners cost nothing). If even that is
-  too small, a rented machine, never the gogo server.
+- **Compute.** About 2 minutes per evaluation, 15 to 40 evaluations: half an hour to an hour and
+  a half. Heavy. GitHub Actions on demand is the better home for it (a `workflow_dispatch` job;
+  the repo is public, so its runners cost nothing). If even that is too small, a rented machine,
+  never the gogo server.
 - **To show.** "A beginner wave and an advanced wave from the same basin, by changing the
   firing pattern": two playable waves with their numbers side by side.
 
@@ -521,7 +634,7 @@ cells (single-threaded); each run's own estimator gives the real figure.
   first run, as for Ting & Kirby: the peak first-harmonic amplification within 10%, its place
   within half a wavelength.
 - **Effort.** 1 to 2 sessions, including finding the data in a usable form.
-- **Compute.** About 60,000 cells, a few minutes per wave: slow tests, on GitHub.
+- **Compute.** About 60,000 cells, roughly 10 minutes per wave: slow tests, on GitHub.
 - **To show.** "Focusing over a shaped floor, against laboratory data": the one external check
   a pool engineer will ask about first.
 
@@ -576,30 +689,31 @@ cells (single-threaded); each run's own estimator gives the real figure.
 | # | Step | Phase | Sessions | Needs | Compute |
 |---|---|---|---|---|---|
 | 1 | Source line with a flux history | 1 | 2 | nothing | quiet |
-| 2 | Segments, stagger, curves (2b: moving source) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
-| 3 | Energy and arrival time | 2 | 1 | nothing | quiet |
-| 4 | Metrics module | 2 | 2 | 3 | quiet |
-| 5 | Depth-averaged against slice and Basilisk on pool floors | 2 | 1 | 1, 3, 4 | one short guarded run |
+| 2 | Segments, stagger (2b: moving source) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
+| 3 | Energy, arrival time, front steepness | 2 | 1 | nothing | quiet |
+| 4 | Break rule and metrics module | 2 | 3 | 3 | quiet; two slices |
+| 5 | The peel against Basilisk and the exact answer | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
 | 7 | `wavesim pool` and basin A | 2 | 2–3 | 2, 4, 5 | guarded runs of a few minutes |
 | 8 | Whalin's shoal | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |
-| 11 | Optimiser | 3 | 2 | 7 | about 15 minutes per sweep, or GitHub |
+| 11 | Optimiser | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
 | 12 | SWASH and FUNWAVE-TVD | 4 | 3 | 7, 8 | GitHub only |
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
 | 14 | Preprint and public page | 6 | 2–3 | 8, 9, 10 | none |
 
 In order: 1, 2, 3, 4, 5, 7, then 8 and 9, then 10, 11, 12 and 14. Step 6 can go any time, and
 fits beside steps 1 to 5 in its own worktree, since it touches only `waveslice`. Step 13 waits
-until there is a reason. Steps 1 to 5 and 7 are about 10 to 11 sessions and give a pool with
-numbers. Everything is about 24 to 26 sessions, 27 to 29 with 2b and 13.
+until there is a reason. Steps 1 to 5 and 7 are about 11 to 12 sessions and give a pool with
+numbers. Everything is about 25 to 27 sessions, 28 to 30 with 2b and 13. Steps 3 to 5 do not need
+steps 1 and 2, so if the peel result matters more to show first, they can go first.
 
 Points along the way where there is something to show:
 
 - After step 1: wave-maker theory reproduced, a table. Good for interviews about wave-maker
   theory.
-- After step 5: how far a depth-averaged model can be trusted on pool reefs, in one paragraph.
+- After step 5: the same peel as an 11-hour 3D run, from a few minutes of wavesim.
 - After step 7: basin A's numbers, locally.
 - After steps 8 and 9: a public link.
 - After step 10: tubes along a pool's break, beside the Surf Ranch measurements.
@@ -611,14 +725,18 @@ Points along the way where there is something to show:
   up to the break are its strength. The lip is the slice's job, one section at a time, in 2D.
 - **The inner surf zone is too tall** ([surf-zone.md](surf-zone.md)). The pool metrics stop at
   the break line, and reset times read the whole pool, so the excess whitewater may make the
-  reset time a little long. That project stays closed.
+  reset time a little long. The slope-only switch of step 4 is a setting for where a pool wave
+  first breaks, not a new try at the surf zone. That project stays closed.
 - **The dispersive operator is for a flat bed.** The bed-slope terms left out are of order
-  `slope × (kh)²`: about 4% on a 1 in 6 reef at `kh` 0.5. Step 5 measures what that does to the
-  break point.
+  `slope × (kh)²`: about 4% on a 1 in 6 reef at `kh` 0.5. The trial's break points, up to 2.8 m
+  early, include whatever that does.
 - **Absorbers are sponges.** Real pools use beaches, porous edges and baffles. Reset time and
   waves per hour depend on them, so they come with a sensitivity, not as a single number.
 - **Energy per wave is the water's.** Machine and electrical efficiency are outside the model,
   and any figure a park quotes includes them.
+- **No 3D run has a surfable peel.** Both are at 20° on narrow strips between mirror walls. At the
+  55° basin A uses, wavesim's peel rests on the exact straight-reef answer and step 5's test, and
+  the tube's loss to the peel is unknown.
 - **Peel-angle thresholds for skill levels are conventions.** They come from field
   classifications of natural breaks (Hutt et al. 2001), not from pool data.
 - **No commercial pool can be reproduced.** Their floors and wave-maker motions are not public.
@@ -631,10 +749,14 @@ Points along the way where there is something to show:
    (step 2b) is cheap to add after.
 2. **Where the public page lives.** GitHub Pages on the public wavesim repo, or an artifact
    page, and whether it goes up before or after step 10's tubes.
-3. **Compute for design sweeps.** About 15 minutes of guarded laptop runs per sweep, GitHub
-   Actions on demand, or a rented machine for anything bigger.
+3. **Compute for design sweeps.** GitHub Actions on demand is the recommendation (half an hour to
+   an hour and a half per sweep). The laptop can do a short one, guarded; anything bigger is a
+   rented machine.
 4. **Adding `wavesim pool` to the heavy-compute hook**, which lives outside the repo
    (`~/.claude/hooks/heavy-compute-guard.py`).
+5. **Whether to spend another 3D run**, and on what. [pool.md](pool.md) suggests a larger angle
+   (about 11 hours for a 16 m strip). On the trial's evidence a 16 m strip would mislead again: it
+   needs 32 m or more, about twice the time. Step 5 first, then decide.
 
 ## References
 
