@@ -4,8 +4,7 @@ use wavecore::{Bathymetry, Dispersion, G, Grid, Order, Solver, State};
 use waveio::{Bed, Run, RunWriter};
 use wavesim::Fronts;
 use wavesim::pool::metrics::{BreakPoint, Metrics, Passage, Report, Settings, metrics};
-use wavesim::pool::{STEEP, breaking};
-use wavesim::slice::{Case, PoolBed};
+use wavesim::pool::{PoolBed, STEEP, breaking};
 
 const DEPTH: f64 = 4.0;
 const HEIGHT: f64 = 1.2;
@@ -71,7 +70,7 @@ fn one_wave(
 fn over(ramps: &[&str], dx: f64, end: f64) -> Metrics {
     let ramps: Vec<String> = ramps.iter().map(ToString::to_string).collect();
     let floor = PoolBed::parse(&ramps, Some(30.0)).unwrap();
-    let profile = Case::Pool(floor).profile(DEPTH);
+    let profile = floor.profile(DEPTH);
     let length = profile.last().unwrap().0;
     let grid = Grid::new((length / dx) as usize, 4, dx, dx);
     let floor = |x, _| depth_at(&profile, x);

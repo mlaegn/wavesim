@@ -1,7 +1,9 @@
 //! Wave pools: one wave at a time over a floor somebody designed, and what a surfer gets from it.
 
+mod floor;
 pub mod metrics;
 
+pub use floor::PoolBed;
 use wavecore::Breaking;
 
 /// The slope of a front that counts as breaking, the tangent of 30 degrees: the onset the hybrid

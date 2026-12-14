@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use wavesim::slice::{Case, PoolBed, SliceOptions, run_slice};
+use wavesim::ocean::line;
+use wavesim::pool::PoolBed;
+use wavesim::slice::{Case, SliceOptions, Start, run_slice, solitary};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
 
 /// The made-up seabeds a slice can break on.
@@ -223,21 +225,20 @@ fn real_main() -> Result<(), Error> {
                     "--ramp and --shelf shape the pool: give the pool case with them".into(),
                 ));
             }
-            let case = match case {
-                SliceCase::Gentle => Case::Gentle,
-                SliceCase::Steep => Case::Steep,
-                SliceCase::Reef => Case::Reef,
+            let made_up = |case: Case| (case.name().to_string(), case.profile(depth));
+            let (name, profile) = match case {
+                SliceCase::Gentle => made_up(Case::Gentle),
+                SliceCase::Steep => made_up(Case::Steep),
+                SliceCase::Reef => made_up(Case::Reef),
                 SliceCase::Pool => {
                     let bed = PoolBed::parse(&ramp, shelf)?;
                     bed.check(depth)?;
-                    Case::Pool(bed)
+                    (bed.label(), bed.profile(depth))
                 }
             };
+            let height = height.unwrap_or(0.3 * depth);
             lower_priority(priority);
             let opts = SliceOptions {
-                case: case.clone(),
-                depth,
-                height: height.unwrap_or(0.3 * depth),
                 finest: finest.unwrap_or(0.05 * depth),
                 frame_every: frame_every.max(1),
                 out: out.unwrap_or_else(|| {
@@ -248,18 +249,37 @@ fn real_main() -> Result<(), Error> {
                                 .map(|s| s.to_string_lossy())
                                 .unwrap_or_default()
                         ),
-                        (None, Some(d)) => format!("slice-{}-handoff-{d}", case.name()),
-                        (None, None) => format!("slice-{}", case.name()),
+                        (None, Some(d)) => format!("slice-{name}-handoff-{d}"),
+                        (None, None) => format!("slice-{name}"),
                     };
                     PathBuf::from("out").join(name)
                 }),
                 max_wall_seconds: (max_minutes > 0.0).then_some(max_minutes * 60.0),
-                handoff_depth,
-                line,
-                period,
-                handoff_file,
             };
-            slice(&opts)
+            let start = match &line {
+                Some(path) => {
+                    let file = path.display();
+                    match &handoff_file {
+                        Some(saved) => println!(
+                            "the wave saved in {}, onto the line in {file}",
+                            saved.display()
+                        ),
+                        None => println!(
+                            "a swell {height} m high and {} s long, onto the line in {file}",
+                            period.unwrap_or(line::LINE_PERIOD)
+                        ),
+                    }
+                    let source = line::Source::choose(handoff_file, handoff_depth)?;
+                    line::start(path, source, height, period, opts.finest)?
+                }
+                None => {
+                    println!(
+                        "a wave {height} m high in {depth} m of water, onto the {name} seabed"
+                    );
+                    solitary(&name, profile, depth, height, opts.finest, handoff_depth)?
+                }
+            };
+            slice(start, &opts)
         }
         Command::Run {
             bed,
@@ -487,29 +507,8 @@ fn moved(status: std::io::Result<std::process::ExitStatus>) -> Result<(), String
     }
 }
 
-fn slice(opts: &SliceOptions) -> Result<(), Error> {
-    match &opts.line {
-        Some(line) => match &opts.handoff_file {
-            Some(file) => println!(
-                "the wave saved in {}, onto the line in {}",
-                file.display(),
-                line.display()
-            ),
-            None => println!(
-                "a swell {} m high and {} s long, onto the line in {}",
-                opts.height,
-                opts.period.unwrap_or(wavesim::slice::LINE_PERIOD),
-                line.display()
-            ),
-        },
-        None => println!(
-            "a wave {} m high in {} m of water, onto the {} seabed",
-            opts.height,
-            opts.depth,
-            opts.case.name()
-        ),
-    }
-    let s = run_slice(opts)?;
+fn slice(start: Start, opts: &SliceOptions) -> Result<(), Error> {
+    let s = run_slice(start, opts)?;
     println!(
         "ended: {} after {} steps and {} (estimated {}); {} frames in {}",
         s.ended,

@@ -1,124 +1,209 @@
-//! Handing a wave from the main model to the slice solver before it breaks.
-//!
-//! The main model (Serre-Green-Naghdi, depth-averaged) carries a wave across deep water cheaply
-//! and accurately, but cannot follow it once its face steepens past what a depth-averaged surface
-//! can hold. The slice solver follows the full shape of the break, but costs grow with the cube
-//! of its nodes, so it should cover only the last stretch. Here the main model runs the wave, in
-//! a strip one line wide, until its crest reaches water `handoff_depth` deep; its surface and
-//! depth-averaged velocity then become the slice solver's starting state over the water from a
-//! little behind the wave to the shore.
-//!
-//! The slice solver needs the potential on the surface, whose derivative along it is the water's
-//! velocity there, `u + w eta_x`. The main model has the depth-averaged velocity `ubar`; its own
-//! profile in depth gives the surface's, `u = ubar - H^2/3 ubar_xx` along and
-//! `w = -H ubar_x - ubar h_x` up, `H` the local water depth and `h` the still depth: the same
-//! rule [`waveslice::Solitary`] starts from, with the bed's slope added to `w`.
-//!
-//! The breaking switch of the main model is off during the approach. It turns dispersion off
-//! where a wave is tall for its depth, from 0.3 of the depth, which is right for a wave about
-//! to break and wrong for one still shoaling, as a solitary wave 0.3 of the depth is from the
-//! start; the hand-off comes before the break.
+//! Handing a wave of a swell to the slice solver before it breaks (see `crate::approach` for how
+//! and why): a run saves the line a crest is on as it passes a chosen depth, and a slice reads it
+//! back; or the main model brings the swell in along one line alone.
 
 use std::path::PathBuf;
 
-use wavecore::{
-    Bathymetry, Breaking, Dispersion, GHOST, Grid, Order, Solver, Sponge, State, WaveMaker,
-    linear_wave,
-};
+use wavecore::{GHOST, Sponge, State, WaveMaker, linear_wave};
 use waveio::{BED_FORMAT, Bed, BedHeader, Frame};
 
-use crate::{
-    Error, Layout, RAMP_PERIODS, RunOptions, SETTLE_PERIODS, SIGMA_CELLS, SPONGE_STRENGTH, beds,
-    plan, solver_for,
+use super::plan::{
+    Layout, RAMP_PERIODS, RunOptions, SETTLE_PERIODS, SIGMA_CELLS, SPONGE_STRENGTH, beds, plan,
+    solver_for,
 };
+use crate::approach::{Approach, interpolate};
+use crate::run::Stage;
+use crate::{Error, setup};
 
-/// The main model's wave at the moment of hand-off, along the line: cell centres, the surface
-/// above still water and the depth-averaged velocity.
-#[derive(Clone, Debug)]
-pub struct Approach {
-    pub time: f64,
-    pub x: Vec<f64>,
-    pub eta: Vec<f64>,
-    pub ubar: Vec<f64>,
-    /// Where the crest was.
-    pub crest: f64,
-    pub steps: usize,
+/// Where a run saves a wave for the slice solver: the line `y` metres along the shore, at the
+/// last point of it, coming from offshore, after which the water stays shallower than `depth`.
+#[derive(Clone, Copy, Debug)]
+pub struct HandoffLine {
+    pub y: f64,
+    pub depth: f64,
 }
 
-/// Run the main model, starting from `eta(x)` and `ubar(x)` over the bed `depth(x)` on cells
-/// `dx` wide from 0 to `length`, until the crest is over water `handoff_depth` deep.
-pub fn approach(
-    length: f64,
-    dx: f64,
-    depth: &dyn Fn(f64) -> f64,
-    eta: &dyn Fn(f64) -> f64,
-    ubar: &dyn Fn(f64) -> f64,
-    handoff_depth: f64,
-) -> Result<Approach, Error> {
-    let nx = (length / dx).round() as usize;
-    let grid = Grid::new(nx, 4, length / nx as f64, length / nx as f64);
-    let never = Breaking {
-        eta_ratio: (1e9, 2e9),
-        slope: (1e9, 2e9),
-        viscosity: None,
-    };
-    let solver = Solver::new(grid, Bathymetry::from_fn(&grid, |x, _| -depth(x)))
-        .with_order(Order::Fifth)
-        .with_dispersion(Dispersion {
-            breaking: never,
-            ..Dispersion::default()
-        });
-    let mut s = State::zeros(&grid);
-    for (i, j) in grid.interior() {
-        let (x, _) = grid.centre(i, j);
-        let k = grid.idx(i, j);
-        s.h[k] = depth(x) + eta(x);
-        s.hu[k] = s.h[k] * ubar(x);
+/// Watches one line of a grid, once the sea has settled, for the first crest to pass the
+/// hand-off point, and keeps the line at that moment for `handoff_y<y>.json` in the run: the
+/// surface above still water and the velocity along the line, `hu / h`, at every cell, in the
+/// bed file's frame. The velocity across the line is left out; a slice is two-dimensional. The
+/// file is written when the run ends, with where the settled sea broke seaward of the point, if
+/// it did (see [`Catch::finish`]), and the swell and tide it came from: its surface and bed are
+/// relative to still water at that tide, and a slice must put it over the same water.
+pub(crate) struct Catch {
+    pub(crate) line: HandoffLine,
+    /// The run's still-water level above mean sea level, and its swell's height (crest to
+    /// trough at the wave-maker).
+    tide: f64,
+    height: f64,
+    path: PathBuf,
+    /// The grid's `x = 0` in the bed file's frame.
+    offset: f64,
+    row: usize,
+    at: usize,
+    history: [f64; 3],
+    /// The swell's period, and the highest the surface has been at the hand-off point since a
+    /// period before the sea settled: a crest counts only if it is at least
+    /// [`CREST_SHARE`] of that, so a small ripple between waves is not taken for one.
+    period: f64,
+    highest: f64,
+    /// The line, once saved.
+    pub(crate) doc: Option<serde_json::Value>,
+}
+
+/// How high, relative to the highest crest at the hand-off point over the last period or more,
+/// a crest must be for a run to save the line as it passes. A 3.5 m, 16 s swell on Pipeline
+/// sent a ripple 6 cm high past the point first, which a bare rise-and-fall above still water
+/// took for the wave.
+const CREST_SHARE: f64 = 0.8;
+
+/// The row of `bed` that `line` runs along, and the column of its hand-off point there: the last
+/// one, coming from offshore, after which the water stays shallower than `line.depth` at `tide`.
+/// `None` if there is none inside the grid.
+pub(crate) fn handoff_point(bed: &Bed, tide: f64, line: HandoffLine) -> Option<(usize, usize)> {
+    let g = bed.grid();
+    let b = bed.bathymetry(tide);
+    let row = ((line.y / g.dy).floor().max(0.0) as usize).min(g.ny - 1);
+    let depth = |i: usize| -b.b[g.idx(GHOST + i, GHOST + row)];
+    let wet = (0..g.nx).take_while(|&i| depth(i) > 0.0).count();
+    let mut at = wet.saturating_sub(1);
+    while at > 0 && depth(at - 1) < line.depth {
+        at -= 1;
     }
-    let row = GHOST + 1;
-    let line = |s: &State| -> (Vec<f64>, Vec<f64>, Vec<f64>) {
-        let mut out = (
-            Vec::with_capacity(nx),
-            Vec::with_capacity(nx),
-            Vec::with_capacity(nx),
-        );
-        for i in GHOST..GHOST + nx {
-            let (x, _) = grid.centre(i, row);
-            let k = grid.idx(i, row);
-            out.0.push(x);
-            out.1.push(s.h[k] - depth(x));
-            out.2
-                .push(if s.h[k] > 0.0 { s.hu[k] / s.h[k] } else { 0.0 });
+    (at > 0 && depth(at) < line.depth).then_some((row, at))
+}
+
+/// How much of the line behind a hand-off point `depth` deep a slice needs: back to the trough
+/// behind the wave, half a wavelength, and its taper, 0.15 of one, and 10 m more, with a margin
+/// for a crest that has passed the point.
+pub(crate) fn handoff_reach(period: f64, depth: f64) -> f64 {
+    let wavelength = std::f64::consts::TAU
+        / wavecore::linear_wave(std::f64::consts::TAU / period, depth, true).k;
+    0.75 * wavelength + 10.0
+}
+
+impl Catch {
+    /// The hand-off point on the grid of `bed` (the one the run will follow it on, its seabed as
+    /// the solver will have it at `tide`), checked before the run starts.
+    pub(crate) fn new(
+        bed: &Bed,
+        tide: f64,
+        line: HandoffLine,
+        offset: f64,
+        (height, period): (f64, f64),
+        dir: &std::path::Path,
+    ) -> Result<Self, Error> {
+        let g = bed.grid();
+        let (row, at) = handoff_point(bed, tide, line).ok_or_else(|| {
+            setup(format!(
+                "along y = {} m the water never stays shallower than {} m before the shore, \
+                 inside the grid",
+                line.y, line.depth
+            ))
+        })?;
+        // A nested run starts its fine grid far enough offshore for this (see [`layout`]),
+        // unless the wave-maker is in the way; refuse now rather than after the run. A 2.5 m,
+        // 16 s swell handed over at 9 m on Pipeline ran 11 minutes and saved a line the slice
+        // then refused.
+        let need = handoff_reach(period, line.depth);
+        let behind = at as f64 * g.dx;
+        if behind < need {
+            return Err(setup(format!(
+                "along y = {} m the {} m hand-off point is only {behind:.0} m inside the grid, \
+                 and a slice needs about {need:.0} m of the line behind it; hand off at a \
+                 shallower --handoff-depth",
+                line.y, line.depth
+            )));
         }
-        out
-    };
-    let mut steps = 0;
-    loop {
-        let (x, eta, ubar) = line(&s);
-        let top = (0..nx)
-            .max_by(|&a, &b| eta[a].total_cmp(&eta[b]))
-            .unwrap_or(0);
-        let crest = x[top];
-        if depth(crest) <= handoff_depth {
-            return Ok(Approach {
-                time: s.time,
-                x,
-                eta,
-                ubar,
-                crest,
-                steps,
-            });
+        Ok(Self {
+            line,
+            tide,
+            height,
+            path: dir.join(format!("handoff_y{}.json", line.y)),
+            offset,
+            row,
+            at,
+            history: [0.0; 3],
+            period,
+            highest: 0.0,
+            doc: None,
+        })
+    }
+
+    /// Look at the line after a step; save it if, after `settled`, a crest has just passed.
+    pub(crate) fn check(&mut self, stage: &Stage, settled: f64) -> Result<(), Error> {
+        if self.doc.is_some() {
+            return Ok(());
         }
-        let dt = solver.stable_dt(&s);
-        // NaN where the water is no longer a number, 0 where it moves infinitely fast.
-        if !(dt.is_finite() && dt > 0.0) || steps > 1_000_000 {
-            return Err(Error::Unstable {
-                time: s.time,
-                what: "the approach".into(),
-            });
+        let g = stage.bed.grid();
+        let (s, b) = (&stage.state, &stage.solver.bed.b);
+        let k = |i: usize| g.idx(GHOST + i, GHOST + self.row);
+        let eta = |i: usize| s.h[k(i)] + b[k(i)];
+        self.history = [self.history[1], self.history[2], eta(self.at)];
+        if s.time >= settled - self.period {
+            self.highest = self.highest.max(self.history[2]);
         }
-        solver.step(&mut s, dt);
-        steps += 1;
+        let [a, top, c] = self.history;
+        let crest = top > a && c < top && top > 0.0 && top >= CREST_SHARE * self.highest;
+        if s.time < settled || !crest {
+            return Ok(());
+        }
+        let x = |i: usize| self.offset + (i as f64 + 0.5) * g.dx;
+        let doc = serde_json::json!({
+            "format": "wavesim-handoff",
+            "version": 1,
+            "tide_m": self.tide,
+            "wave_height_m": self.height,
+            "wave_period_s": self.period,
+            "y": self.line.y,
+            "row_y": (self.row as f64 + 0.5) * g.dy,
+            "depth": self.line.depth,
+            "time": s.time,
+            "crest": x(self.at),
+            "x": (0..g.nx).map(x).collect::<Vec<_>>(),
+            "eta": (0..g.nx).map(|i| if s.h[k(i)] > 1e-3 { eta(i) } else { 0.0 }).collect::<Vec<_>>(),
+            "ubar": (0..g.nx)
+                .map(|i| if s.h[k(i)] > 1e-3 { s.hu[k(i)] / s.h[k(i)] } else { 0.0 })
+                .collect::<Vec<_>>(),
+            "bed": (0..g.nx).map(|i| b[k(i)]).collect::<Vec<_>>(),
+        });
+        self.doc = Some(doc);
+        Ok(())
+    }
+
+    /// Write the saved line, once the run has ended on `stage`, the grid it was watched on. If
+    /// the waves broke anywhere seaward of the hand-off point on its row in the settled sea (a
+    /// cell the run counts as breaking, at any step of the last [`super::plan::BREAKS_SHOWN`] periods), from
+    /// column `from` on (past the fine grid's relaxation zone, whose waves are the coarse run's,
+    /// or the wave-maker's own bump; at the fine grid's very edge a 5 m swell on Pipeline read
+    /// as breaking 17% of the time, in 24 m of water), the
+    /// saved wave had already broken once: the file says where (`broke_seaward_at`, in the bed
+    /// file's frame), a slice refuses it, and the warning returned says so. A crest's height
+    /// alone does not show this, since a wave that has broken and re-formed is low again: on
+    /// Pipeline a 5 m swell broke on the outer reef at y = 511.5 m, 57 m seaward of its 12 m
+    /// hand-off point. `None` for a line never saved.
+    pub(crate) fn finish(&self, stage: &Stage, from: usize) -> Result<Option<String>, Error> {
+        let Some(doc) = &self.doc else {
+            return Ok(None);
+        };
+        let g = stage.bed.grid();
+        let first =
+            (from..self.at).find(|&i| stage.stats.breaking_seconds[self.row * g.nx + i] > 0.0);
+        let x = first.map(|i| self.offset + (i as f64 + 0.5) * g.dx);
+        let mut doc = doc.clone();
+        doc["broke_seaward_at"] = serde_json::json!(x);
+        let text = serde_json::to_string(&doc).expect("numbers serialise");
+        std::fs::write(&self.path, text + "\n")
+            .map_err(|e| setup(format!("{}: {e}", self.path.display())))?;
+        Ok(first.map(|i| {
+            format!(
+                "along y = {} m the waves broke {:.0} m seaward of the {} m hand-off point, so the \
+                 wave saved there had already broken once and a slice will refuse it",
+                self.line.y,
+                (self.at - i) as f64 * g.dx,
+                self.line.depth
+            )
+        }))
     }
 }
 
@@ -129,7 +214,7 @@ pub fn approach(
 /// [`SETTLE_PERIODS`] to settle, the next crest to pass the last point where the water is
 /// `handoff_depth` deep is handed over, with the main model's whole line at that moment.
 ///
-/// The breaking switch stays on here, unlike in [`approach`]: the waves ahead break, and the
+/// The breaking switch stays on here, unlike in [`crate::approach::approach`]: the waves ahead break, and the
 /// surf zone they make is part of the sea the followed wave runs into. At the hand-off the
 /// followed crest should still be well under 0.3 of the depth, where the switch starts; the
 /// returned [`Approach::eta_ratio`] says how far under.
@@ -333,7 +418,7 @@ pub struct Saved {
     pub height: Option<f64>,
 }
 
-impl Approach {
+impl Saved {
     /// The wave a 2D run saved for the slice solver (see `wavesim run --handoff-y`), with the
     /// depth it was saved at, where the run's waves broke seaward of that point, if they did, and
     /// the run's tide and swell. A file from before runs recorded the tide and swell takes them
@@ -397,109 +482,6 @@ impl Approach {
             height: f.wave_height_m.or_else(|| from_run("wave_height_m")),
         })
     }
-
-    /// The followed crest's height over the still depth beneath it, the measure the main
-    /// model's breaking switch starts at, at 0.3.
-    pub fn eta_ratio(&self, depth: &dyn Fn(f64) -> f64) -> f64 {
-        self.eta_at(self.crest) / depth(self.crest)
-    }
-
-    /// Only the followed wave: the surface and velocity between the troughs either side of the
-    /// crest, tapered to still water over `taper` metres beyond each, still water further out.
-    /// In a swell the wave ahead is breaking where this one will, and its foam cannot be handed
-    /// to the slice solver; the crest's own shape and flow, which make its break, are kept.
-    /// Returns the wave and its two troughs.
-    pub fn single_wave(&self, wavelength: f64, taper: f64) -> (Approach, f64, f64) {
-        let near = |lo: f64, hi: f64| -> usize {
-            (0..self.x.len())
-                .filter(|&i| self.x[i] >= lo && self.x[i] <= hi)
-                .min_by(|&a, &b| self.eta[a].total_cmp(&self.eta[b]))
-                .unwrap_or(0)
-        };
-        let crest = self.crest;
-        let behind = self.x[near(crest - 0.75 * wavelength, crest)];
-        let ahead = self.x[near(crest, crest + 0.75 * wavelength)];
-        let weight = |x: f64| {
-            let outside = if x < behind {
-                behind - x
-            } else if x > ahead {
-                x - ahead
-            } else {
-                0.0
-            };
-            if outside >= taper {
-                0.0
-            } else {
-                0.5 * (1.0 + (std::f64::consts::PI * outside / taper).cos())
-            }
-        };
-        let eta = self
-            .x
-            .iter()
-            .zip(&self.eta)
-            .map(|(&x, &e)| e * weight(x))
-            .collect();
-        let ubar = self
-            .x
-            .iter()
-            .zip(&self.ubar)
-            .map(|(&x, &u)| u * weight(x))
-            .collect();
-        let wave = Approach {
-            time: self.time,
-            x: self.x.clone(),
-            eta,
-            ubar,
-            crest: self.crest,
-            steps: self.steps,
-        };
-        (wave, behind, ahead)
-    }
-
-    /// The surface above still water at `x`, straight between cell centres.
-    pub fn eta_at(&self, x: f64) -> f64 {
-        interpolate(&self.x, &self.eta, x)
-    }
-
-    /// The potential on the surface at each of `xs` (increasing), relative to its value at the
-    /// first: the integral along the surface of `u + w eta_x` from the main model's profile in
-    /// depth, over the bed `depth(x)`.
-    pub fn potential(&self, xs: &[f64], depth: &dyn Fn(f64) -> f64) -> Vec<f64> {
-        let n = self.x.len();
-        let dx = self.x[1] - self.x[0];
-        let d = |f: &[f64], i: usize| (f[(i + 1).min(n - 1)] - f[i.saturating_sub(1)]) / (2.0 * dx);
-        let d2 = |f: &[f64], i: usize| {
-            let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
-            (f[b] - 2.0 * f[i] + f[a]) / (dx * dx)
-        };
-        let slope: Vec<f64> = (0..n)
-            .map(|i| {
-                let x = self.x[i];
-                let still = depth(x);
-                let big = still + self.eta[i];
-                let bed_slope = (depth(x + 0.5 * dx) - depth(x - 0.5 * dx)) / dx;
-                let u = self.ubar[i] - big * big / 3.0 * d2(&self.ubar, i);
-                let w = -big * d(&self.ubar, i) - self.ubar[i] * bed_slope;
-                u + w * d(&self.eta, i)
-            })
-            .collect();
-        // The integral at every cell centre, then at the nodes.
-        let mut along = vec![0.0; n];
-        for i in 1..n {
-            along[i] = along[i - 1] + 0.5 * (slope[i - 1] + slope[i]) * dx;
-        }
-        let first = interpolate(&self.x, &along, xs[0]);
-        xs.iter()
-            .map(|&x| interpolate(&self.x, &along, x) - first)
-            .collect()
-    }
-}
-
-/// `values` at `x`, straight between the points `at` (increasing), held past the ends.
-fn interpolate(at: &[f64], values: &[f64], x: f64) -> f64 {
-    let k = at.partition_point(|&a| a <= x).clamp(1, at.len() - 1);
-    let w = ((x - at[k - 1]) / (at[k] - at[k - 1])).clamp(0.0, 1.0);
-    values[k - 1] + (values[k] - values[k - 1]) * w
 }
 
 #[cfg(test)]
@@ -517,7 +499,7 @@ mod tests {
             });
             let path = dir.join("handoff.json");
             std::fs::write(&path, doc.to_string()).unwrap();
-            Approach::read(&path).map(|_| ()).map_err(|e| e.to_string())
+            Saved::read(&path).map(|_| ()).map_err(|e| e.to_string())
         };
         assert_eq!(read(&[0.0, 2.0, 4.0], &[0.0; 3]), Ok(()));
         let uneven = read(&[0.0, 2.0, 5.0], &[0.0; 3]).unwrap_err();
@@ -530,51 +512,5 @@ mod tests {
         let nan = read(&[0.0, 2.0, 4.0], &[0.0, f64::NAN, 0.0]).unwrap_err();
         assert!(nan.contains("not a wavesim-handoff"), "{nan}");
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn interpolation_is_straight_and_holds_past_the_ends() {
-        let (at, v) = ([0.0, 1.0, 3.0], [0.0, 2.0, 0.0]);
-        assert_eq!(interpolate(&at, &v, 0.5), 1.0);
-        assert_eq!(interpolate(&at, &v, 2.0), 1.0);
-        assert_eq!(interpolate(&at, &v, -1.0), 0.0);
-        assert_eq!(interpolate(&at, &v, 9.0), 0.0);
-    }
-
-    #[test]
-    fn the_handed_potential_of_a_solitary_wave_matches_its_own_start() {
-        // Flat bed, no time stepped: the potential built from the main model's fields must be
-        // the solitary wave's own, which uses the same profile in depth.
-        let wave = waveslice::Solitary {
-            g: 9.81,
-            depth: 1.0,
-            height: 0.3,
-            crest: 10.0,
-        };
-        let c = wave.speed();
-        let flat = |_: f64| 1.0;
-        let a = approach(
-            30.0,
-            0.02,
-            &flat,
-            &|x| wave.eta(x),
-            &|x| c * wave.eta(x) / (1.0 + wave.eta(x)),
-            2.0,
-        )
-        .unwrap();
-        assert_eq!(
-            a.steps, 0,
-            "the crest is already over water shallower than 2 m"
-        );
-        let xs: Vec<f64> = (0..=200).map(|k| 1.0 + 0.1 * k as f64).collect();
-        let handed = a.potential(&xs, &flat);
-        let own = wave.potential(&xs);
-        let worst = handed
-            .iter()
-            .zip(&own)
-            .map(|(h, o)| (h - (o - own[0])).abs())
-            .fold(0.0, f64::max);
-        let scale = own[own.len() - 1] - own[0];
-        assert!(worst < 2e-3 * scale, "differs by {worst} of {scale}");
     }
 }
