@@ -583,7 +583,7 @@ where the slice's face goes vertical, bound 3.5 m and 0.7 s early, never late:
 | `15:1.6`, `6:0.5` | 1.9 m, 0.43 s | 2.3 m, 0.52 s | 1.22 and 1.18 m, 1.34 m |
 | `4:0.48` | 1.0 m, 0.30 s | 2.1 m, 0.52 s | 1.08 and 1.13 m, 1.22 m |
 | **`8:0.6`, not seen before** | 1.8 m, 0.44 s | 2.7 m, 0.58 s | 1.23 and 1.22 m, 1.28 m |
-| **`5:0.4`, not seen before** | 1.2 m, 0.31 s | 1.8 m, 0.47 s | 1.09 and 1.13 m, 1.30 m |
+| **`5:0.4`, not seen before** | 1.1 m, 0.31 s | 1.8 m, 0.47 s | 1.09 and 1.13 m, 1.30 m |
 
 - **The last two floors are the real test.** The rule was picked on the first five. What it says about
   these two was written down before either was sliced (4 and 9 minutes on one efficiency core).
