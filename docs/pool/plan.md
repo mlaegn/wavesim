@@ -881,15 +881,15 @@ measured, and with another solver of the same equations.
   points from a later paper and share them under the MIT licence. Whalin's own 1972 paper gives the
   floor's formula and where each gauge stood, and the points fit it to 0.3 m.
 
-| On 10 cm cells | Measured | wavesim | The other solver |
+| On 5 cm cells | Measured | wavesim | The other solver |
 |---|---|---|---|
-| 2 s: first harmonic's peak | 11.7 mm | 11.9 mm (+1%) | 12.2 mm (+4%) |
-| 2 s: second harmonic's peak | 5.9 mm | 6.7 mm (+13%) | 6.6 mm (+11%) |
+| 2 s: first harmonic's peak | 11.7 mm | 12.0 mm (+3%) | 12.2 mm (+4%) |
+| 2 s: second harmonic's peak | 5.9 mm | 6.9 mm (+17%) | 6.6 mm (+11%) |
 | 3 s: first harmonic's peak | 9.1 mm | 10.6 mm (+16%) | 10.4 mm (+14%) |
-| 3 s: second harmonic's peak | 5.7 mm | 4.6 mm (−20%) | 4.7 mm (−18%) |
+| 3 s: second harmonic's peak | 5.7 mm | 4.7 mm (−19%) | 4.7 mm (−18%) |
 
-Along the whole centreline wavesim is within 2.5% of the other solver, as a share of the first harmonic's
-peak. The test itself runs on 5 cm cells, on GitHub.
+Along the whole centreline wavesim is within 3% of the other solver, as a share of the first harmonic's
+peak (root mean square). On 10 cm cells the peaks were within 5% of these.
 
 - **At 2 s wavesim meets the plan's bounds.** The focused wave is within 10% of the measured one, and
   it is level from 16 to 22 m, as in the tank.
