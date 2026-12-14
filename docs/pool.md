@@ -230,8 +230,8 @@ The post gives half-axes, so it fitted an ellipse, but it says neither how nor w
 - **Against the post, the moment explains the ratio, but not the ratio and lean together.**
   The post's 2.04 lies on this path, 0.12 s after landing, but by then this tube leans 37°.
   At the post's 34° it is 2.19 (2.15 to 2.24 across the three cell sizes). Unless the post
-  measures its lean from a different line, this tube is still about 0.15 rounder at the same
-  lean.
+  measures its lean from a different line, this tube's ratio is still about 0.15 higher (a
+  longer, narrower tube) at the same lean.
 - **Floors compare fairly at the same moment.** Each at its finest cells, at landing the order is the 0.36 m shelf
   (2.14), 1 in 6 to 0.48 m (2.23), 1 in 4 (2.28), 1 in 10 (2.45). At 0.21 s after landing it
   is 1.61, 1.91, 2.02 and 2.02: the same order, with the last two tied.
@@ -313,11 +313,11 @@ divide times by √2):
 - **Against the post, as in 2D.** The sections at 1 and 8.06 m pass 2.04 about 0.2 s after
   landing, leaning 43° to 45° by then; the one at 15 m is still at 2.11 after 0.3 s, leaning
   72°. At the post's 34° the ratio is 2.24 to 2.44. Ratio and lean together leave the 3D tube
-  0.2 to 0.4 rounder than the post's at the same lean, so the peel does not explain the gap.
+  0.2 to 0.4 above the post's at the same lean (longer and narrower, not rounder), so the peel does not explain the gap.
   The wave-maker, or how the post measured, still could.
 
-Limits: one angle, one floor, one cell size (0.063 m, which in 2D still moved the ratio by up to
-0.05 against 0.016 m), and a 16 m strip with mirror walls, a peak and a valley rather than a
+Limits: one angle, one floor, one cell size (0.063 m; in 2D, halving it moved this floor's ratio
+by 0.04), and a 16 m strip with mirror walls, a peak and a valley rather than a
 reef that peels one way for a long stretch.
 
 Output in `out/basilisk-pool-peel20-c10at10-6to0.96-L12/sec-*/measure.json`.
