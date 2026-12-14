@@ -63,7 +63,7 @@ pub use bathymetry::Bathymetry;
 pub use dispersion::{Breaking, Dispersion, DispersionStats};
 pub use eddy::EddyViscosity;
 pub use energy::{Energy, FRESH_WATER};
-pub use flux::{FluxHistory, FluxSource, Stand};
+pub use flux::{FluxHistory, FluxSource, KH_CUT, MAX_LOSS, SIGMA_DEPTHS, Stand};
 pub use forcing::{LinearWave, Relaxation, Sponge, WaveMaker, linear_wave, manning_factor};
 pub use grid::{GHOST, Grid};
 pub use solver::{G, H_DRY, Limiting, Order, Solver};

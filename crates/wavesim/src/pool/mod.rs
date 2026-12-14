@@ -2,8 +2,12 @@
 
 mod floor;
 pub mod metrics;
+mod run;
+pub mod spec;
 
 pub use floor::PoolBed;
+pub use run::{PoolOptions, PoolSummary, estimate_pool, run_pool};
+pub use spec::PoolSpec;
 use wavecore::Breaking;
 
 /// The slope of a front that counts as breaking, the tangent of 30 degrees: the onset the hybrid
