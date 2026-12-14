@@ -7,12 +7,14 @@
 //! sponge needs is cropped off. The sides are walls: for a swell travelling along +x a wall is
 //! a mirror, so it leaves the incoming swell untouched.
 
+pub mod front;
 pub mod handoff;
 pub mod slice;
 
 use std::path::PathBuf;
 use std::time::Instant;
 
+pub use front::Fronts;
 use wavecore::{
     Dispersion, DispersionStats, EddyViscosity, G, GHOST, Order, Relaxation, Solver, Sponge, State,
     THREADED_CELLS, WaveMaker, linear_wave,

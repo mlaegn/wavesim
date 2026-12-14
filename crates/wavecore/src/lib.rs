@@ -47,6 +47,7 @@
 pub mod bathymetry;
 pub mod dispersion;
 pub mod eddy;
+pub mod energy;
 pub mod flux;
 pub mod forcing;
 pub mod grid;
@@ -61,6 +62,7 @@ pub mod state;
 pub use bathymetry::Bathymetry;
 pub use dispersion::{Breaking, Dispersion, DispersionStats};
 pub use eddy::EddyViscosity;
+pub use energy::{Energy, FRESH_WATER};
 pub use flux::{FluxHistory, FluxSource, Stand};
 pub use forcing::{LinearWave, Relaxation, Sponge, WaveMaker, linear_wave, manning_factor};
 pub use grid::{GHOST, Grid};

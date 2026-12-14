@@ -18,6 +18,7 @@ use crate::dispersion::{
     Breaking, Dispersion, DispersionStats, Work, breaking_indicator, breaking_into, switch,
 };
 use crate::eddy::EddyWork;
+use crate::energy::{Energy, energy};
 use crate::flux::{FluxDrive, FluxSource};
 use crate::forcing::{Drive, H_FRICTION_MIN, Sponge, WaveMaker, manning_factor, relax_cell};
 use crate::grid::{GHOST, Grid, mirror_ghosts, wrap_ghosts_y};
@@ -401,6 +402,27 @@ impl Solver {
         );
         self.shallow = Some(cells);
         self
+    }
+
+    /// The energy the water holds over still water at `level`, as this solver's equations count
+    /// it. Fills the ghost cells of `s` (a step fills them again anyway). A wave-maker that pushes
+    /// water in raises the still level too: for what is left once the waves have gone, give the
+    /// new one.
+    pub fn energy(&self, s: &mut State, level: f64) -> Energy {
+        s.fill_boundaries(&self.grid, self.periodic_y);
+        let phi = self.dispersion.as_ref().map(|(d, _)| {
+            let mut phi = vec![0.0; self.grid.cells()];
+            switch(
+                &self.grid,
+                &self.bed,
+                s,
+                d.breaking,
+                self.periodic_y,
+                &mut phi,
+            );
+            phi
+        });
+        energy(&self.grid, &self.bed, s, level, phi.as_deref())
     }
 
     /// The dispersion settings, breaking included, or `None` for shallow water.

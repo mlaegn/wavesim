@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; steps 1 and 2 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 to 3 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -44,9 +44,9 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   Whalin's (1971) focusing shoal, comes before any public pool page. The SWASH and FUNWAVE-TVD
   comparison comes after the pool case, because it needs a pool case to compare on. It runs on
   GitHub's machines, not the laptop.
-- **Built so far:** steps 1 and 2, a wave-maker driven by a paddle's stroke and a row of them along
-  a wall. They change no existing result. A piston's waves are within 0.5% of full theory, and a row
-  fired for 30° sends its wave at 30.1°.
+- **Built so far:** steps 1 to 3: a wave-maker driven by a paddle's stroke, a row of them along a
+  wall, and measures of a wave's energy, arrival and steepness. They change no existing result. A
+  piston's waves are within 0.5% of full theory, and a row fired for 30° sends its wave at 30.1°.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -532,21 +532,38 @@ uneven wave. That backs basin A's choice (step 7): fire together, and turn the r
 
 ### Phase 2: a pool case and its metrics
 
-**Step 3. Energy, arrival time and front steepness.**
+**Step 3. Energy, arrival time and front steepness.** *Built 2026-12-14.*
 
-- **What changes.** A pure `energy(state, bed)` in wavecore with the SGN energy density. Two new
-  per-step statistics in `Stats`, for a transient run whose window starts at zero: `t_front`, when
-  the surface first rises through a given level, and `t_steep`, when the front first passes a given
-  steepness, both interpolated between steps.
-- **Files.** `crates/wavecore/src/state.rs` (or a new `energy.rs`), `crates/wavesim/src/lib.rs`
-  (`Stats`), `crates/waveio/src/run.rs`, `docs/data-format.md`.
-- **Known answers.** The exact SGN solitary wave's energy, from its exact profile by
-  quadrature, within 0.5% (Munk's formula is 6% lower at `a/h` 0.1 and 17% at 0.3, so it is only
-  a sanity check). A non-breaking solitary
-  wave keeps its energy within 0.5% over 20 s. A linear wave has `ρ g H² / 8` per square metre.
-  A plane wave's arrival time has `|∇T| = 1/c` within 1%.
-- **Effort.** 1 session. **Compute.** Quiet.
-- **To show.** Nothing alone. It feeds steps 4 and 7.
+Two measures, both for a wave that passes once:
+
+- **Energy.** `Solver::energy` gives the joules the water holds over still water, in three parts: the
+  surface's shape, the flow along the bed, and the water's rise and fall. The last is what the SGN
+  equations add to shallow water, 1 to 2.4% of a solitary wave 0.1 to 0.3 of the depth tall. It is
+  counted only as far as the equations carry it, so not where a wave breaks.
+- **Fronts.** `wavesim::Fronts` looks at the water after every step and keeps, per cell, when the
+  surface first rose by a given height (`arrival`, the `t_front` of the metrics table) and when the
+  rising front first passed a given slope (`steep`, its `t_steep`). Both are placed between steps. On
+  land the rise counts from the ground.
+
+| Check | Bound | Measured |
+|---|---|---|
+| Energy of the exact solitary wave, 0.1 to 0.3 of the depth tall | 0.5% | within 0.1% |
+| A linear wave: `ρ g H² / 8` per square metre, half of it the surface's | 0.5% | 0.01% |
+| Still water on a beach, at three levels | 1e-6 J | passes |
+| A solitary wave that does not break, after 20 s | 0.5% | 0.01% |
+| The wave-maker against the solitary wave it is asked for | 3% | 1.9% more |
+| A plane crest at 30°: `c` times the slope of its arrival times | 1% | passes |
+| A solitary wave carried by the solver: speed from its arrivals | 1% | 6.862 m/s, theory 6.862 |
+| A front that steepens steadily: when it passes 30° | 1e-9 s | passes |
+| Swell runs unchanged, before and after | same bytes | same SHA-256, every output file |
+
+- **Munk's formula is not the reference.** It is 6% below the exact wave at `a/h` 0.1 and 17% at 0.3,
+  as expected.
+- **Changed from the plan.** `Fronts` stands by itself instead of inside the swell run's `Stats`.
+  That window opens once the swell has settled, and nothing there passes only once. So no run writes
+  the two times to disk yet, and the file format has not changed: `wavesim pool` (step 7) will.
+- **Not tested yet.** The steep time on a wave that really breaks. Step 4 does that, with the break
+  rule.
 
 **Step 4. The break rule and the metrics module.**
 
@@ -783,7 +800,7 @@ uneven wave. That backs basin A's choice (step 7): fire together, and turn the r
 |---|---|---|---|---|---|
 | 1 | Source line with a flux history: **built** | 1 | 2 | nothing | quiet |
 | 2 | Segments, stagger: **built** (2b, moving source, is not) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
-| 3 | Energy, arrival time, front steepness | 2 | 1 | nothing | quiet |
+| 3 | Energy, arrival time, front steepness: **built** | 2 | 1 | nothing | quiet |
 | 4 | Break rule and metrics module | 2 | 3 | 3 | quiet; two slices |
 | 5 | The peel against Basilisk and the exact answer | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
