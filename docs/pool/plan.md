@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; steps 1 to 3 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 to 5 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -44,9 +44,9 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   Whalin's (1971) focusing shoal, comes before any public pool page. The SWASH and FUNWAVE-TVD
   comparison comes after the pool case, because it needs a pool case to compare on. It runs on
   GitHub's machines, not the laptop.
-- **Built so far:** steps 1 to 3: a wave-maker driven by a paddle's stroke, a row of them along a
-  wall, and measures of a wave's energy, arrival and steepness. They change no existing result. A
-  piston's waves are within 0.5% of full theory, and a row fired for 30° sends its wave at 30.1°.
+- **Built so far:** steps 1 to 5: a wave-maker driven by a paddle's stroke, a row of them along a
+  wall, measures of a wave's energy, arrival and steepness, and from those where it breaks, how fast
+  it peels and how long the ride is. They change no existing result. A piston's waves are within 0.5% of full theory, and a row fired for 30° sends its wave at 30.1°.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -99,8 +99,8 @@ steep. "Slope only" leaves out the switch's `η/h` criterion, which fires on the
 steep needs finer cells. (The strips above used 45°: their water is 8 m deep, so their 0.5 m
 cells are the 0.25 m here.) So 30° with the slope-only switch is the rule to build. It reads
 early, but by the same amount all along a straight reef, and a constant shift does not change a
-peel speed. It was picked after seeing these five floors, so it must be tested on floors it has
-not seen (step 4).
+peel speed. It was picked after seeing these five floors, so it had to be tested on floors it had
+not seen. Step 4 did, and it held.
 
 **The wave-maker.**
 
@@ -282,13 +282,13 @@ wave crosses.
 |---|---|---|
 | Arrival time `T(x, y)` | When the surface first rises through half the design crest in that cell (new stat `t_front`). Not the time of the highest surface: on a steep ramp the crest spreads out and lags while the front runs on, and reflections come back later and higher | Expected, not yet tried |
 | Wave direction, local speed | `∇T` points along the path, and `1 / ‖∇T‖` is the front's speed | Smoothed over 2 to 3 cells |
-| Break point and time `t_b` | The first cell, and moment, in each row where the front is steeper than 30°, with the switch on slope only (new stat `t_steep`) | 1.0 to 2.8 m and 0.3 to 0.6 s early on five pool floors, always the same way |
+| Break point and time `t_b` | The first cell, and moment, in each row where the front is steeper than 30°, with the switch on slope only (new stat `t_steep`) | 1.0 to 2.8 m and 0.3 to 0.6 s early on seven pool floors, two of them not seen before, always the same way |
 | Break line | The break points of all rows, as a polyline with arc length `s` | Yes |
-| **Peel speed `V_p`** | `ds / dt_b`, a least-squares slope over a window along the line (10 m by default) | **Yes: within 5% of Basilisk on both 3D strips. The number to lead with** |
+| **Peel speed `V_p`** | `ds / dt_b`, a least-squares slope over a window along the line (10 m by default) | **Yes: within 6% of Basilisk on both 3D strips, 1% of the exact answer on a long reef at 55° (step 5). The number to lead with** |
 | Peel angle `α` | The angle between the front (perpendicular to `∇T`) and the break line. 0° breaks all at once (a closeout); 90° never peels | Less: it depends on which part of a spread-out crest is followed |
 | Walker's relation | `V_p = c_b / sin α` (Walker 1974, as quoted by Scarfe et al. 2009), with `c_b` the front's speed there. A check on the two above, within 10% | Check |
-| Height along the break | The highest surface above still water at the break point, up to just after `t_b` | Yes. Shoreward of the break the heights are too tall ([ocean/surf-zone.md](../ocean/surf-zone.md)); the metrics stop at the break line |
-| Breaker type | Grilli et al.'s (1997) slope parameter for a single wave, `S₀ = 1.521 s / √(H₀/h₀)`, with `s` the slope along the path. A rough guide only: the slice is the real answer | Rough |
+| Height along the break | The highest surface above still water at the break point while the first wave passes | Up to 20% low on steep floors (step 4). Shoreward of the break the heights are too tall ([ocean/surf-zone.md](../ocean/surf-zone.md)); the metrics stop at the break line |
+| Breaker type | Only from the slice. Grilli et al.'s (1997) slope parameter was tried in step 4 and called surging what the slice shows plunging | Dropped |
 | Rideable stretch | A run of the break line where the height is at least `H_min` and the peel speed at most `V_max`. Both are parameters: 0.6 m and 10 m/s by default. One study of surfers' manoeuvres (PLOS ONE, PMC7173857, seen only as a search excerpt) has 9 to 11.5 m/s, so 10 m/s is already for good surfers. Hutt, Black & Mead (2001) rank breaks by peel angle and height on a ten-point scale; their limits are still to be read from the paper | Convention |
 | Ride length, duration | The arc length of the longest rideable stretch, and `∫ ds / V_p` along it | Convention, on robust inputs |
 | Riders per wave | Rideable stretches longer than `L_min` (30 m by default), on each side of the peak | Convention |
@@ -565,49 +565,94 @@ Two measures, both for a wave that passes once:
 - **Not tested yet.** The steep time on a wave that really breaks. Step 4 does that, with the break
   rule.
 
-**Step 4. The break rule and the metrics module.**
+**Step 4. The break rule and the metrics module.** *Built 2026-12-14.*
 
-- **What changes.** `crates/wavesim/src/pool/metrics.rs`: pure functions from `t_front`, `t_steep`,
-  `eta_max`, the bed and the parameters to everything in the table above. `run.json` gets a
-  `pool` block with the break line, the peel along it and the summary numbers. Pool runs use the
-  switch on slope only, through the existing `Breaking` settings. The default does not change, so
-  no swell run does either.
-- **Files.** `pool/metrics.rs` (new, the first file in `pool/`), `lib.rs`, `docs/data-format.md`,
-  `crates/wavesim/tests/pool.rs` (new).
-- **Known answers.**
-  1. The break rule in 1D against the slice: within 3.5 m and 0.7 s on the five
-     [results.md](results.md) floors, always early. Then the same bound, set now, on two floors it has
-     not seen (`8:0.6` and `5:0.4` under 4 m, two new slices).
-  2. Ting & Kirby's two breakers with the slope-only switch: the break point still within the
-     existing test's 0.5 m. If not, the pool setting is written up as for steep floors only.
-  3. Made-up fields: a straight front over a straight reef at `θ₀` gives `V = c₀ / sin θ₀` and
-     the right angle within 1%. A front parallel to the reef is a closeout. A break line with a
-     closeout section has a ride that ends where the section starts, exactly.
-- **Effort.** 3 sessions.
-- **Compute.** Quiet: the 1D runs take seconds each. The two new slices are about 10 minutes each
-  on one efficiency core, put to Max.
-- **To show.** Where a depth-averaged model breaks a wave on a pool floor, against a fully
-  nonlinear one, as a table with its bias stated.
+From one wave's arrival and steep times, `wavesim::pool::metrics` works out where it breaks on each
+row, how fast the break runs along its line, at what angle, and which stretches can be ridden. A pool
+run keeps that in the `pool` block of `run.json` ([data-format.md](../data-format.md)).
 
-**Step 5. The peel against 3D and against the exact answer.**
+**The break rule.** A wave breaks on a row where its front is first steeper than 30°, with the
+breaking switch on slope only (`wavesim::pool::breaking`). No swell run uses that setting. Against
+where the slice's face goes vertical, bound 3.5 m and 0.7 s early, never late:
 
-- **What changes.** No new physics. The trial's strip runs become slow tests, with a section here.
-- **Known answers.**
-  1. The same strips as Basilisk, mirror walls included: the pool floor at 20° on 16 m (10.8°,
-     40 m/s) and the V1 slope at 20° on 32 m (15.9°, 30 m/s). Break line within 2°, speed across
-     the strip within 10%. The trial gave 1° and 5%. It used the 45° rule on fine cells
-     (0.25 m at the pool's size), so this repeats it with step 4's 30° rule on 0.5 m and 0.25 m.
-  2. The exact answer for a long straight reef: on a strip at least 64 m wide, over its middle
-     half, the break line within 1.5° of the depth lines and the speed within 5% of `c₀ / tan
-     θ₀`. At 20° as in the trial, then at 55°, which no run has tried and which is what basin A
-     needs.
-  3. The width itself: 16, 32, 64 and 128 m, to say how far from a wall the numbers can be used.
-- **Effort.** 1 session.
-- **Compute.** On GitHub with the slow tests. The trial's 16, 32 and 64 m strips took 6 minutes
-  on one efficiency core, the 16 m one twice.
-- **To show.** "A depth-averaged run of a few minutes gives the same peel speed as an 11-hour 3D
-  air-and-water run, within 5%." This is the sentence that makes the metrics believable, and it is
-  new: it belongs in the preprint.
+| Floor | 0.5 m cells | 0.25 m cells | Crest there, slice |
+|---|---|---|---|
+| `10:0.48` | 2.7 m, 0.54 s early | 2.8 m, 0.59 s | 1.33 and 1.38 m, 1.33 m |
+| `6:0.48` | 1.4 m, 0.37 s | 2.3 m, 0.53 s | 1.12 and 1.15 m, 1.23 m |
+| `6:0.36` | 1.3 m, 0.32 s | 1.9 m, 0.47 s | 1.07 and 1.05 m, 1.31 m |
+| `15:1.6`, `6:0.5` | 1.9 m, 0.43 s | 2.3 m, 0.52 s | 1.22 and 1.18 m, 1.34 m |
+| `4:0.48` | 1.0 m, 0.30 s | 2.1 m, 0.52 s | 1.08 and 1.13 m, 1.22 m |
+| **`8:0.6`, not seen before** | 1.8 m, 0.44 s | 2.7 m, 0.58 s | 1.23 and 1.22 m, 1.28 m |
+| **`5:0.4`, not seen before** | 1.1 m, 0.31 s | 1.8 m, 0.47 s | 1.09 and 1.13 m, 1.30 m |
+
+- **The last two floors are the real test.** The rule was picked on the first five. What it says about
+  these two was written down before either was sliced (4 and 9 minutes on one efficiency core).
+- **The height at the break reads low on steep floors**, by up to 20%: the rule catches the wave
+  before it has finished rising. So heights along the break are a lower figure.
+- **On a gentle beach the setting still works.** Ting & Kirby's plunging breaker breaks 0.2 m early
+  and the spilling one 0.46 m late, bound 0.5 m. The spilling one only just passes.
+
+**The metrics**, on made-up waves with an exact answer:
+
+| Check | Bound | Measured |
+|---|---|---|
+| A reef turned 20°, 45° and 55°: `V = c₀ / sin θ₀` and the angle, the line's middle value | 1% | 0.7% at worst |
+| The same at every row, against Walker's relation | 10% | passes |
+| A wave sent at 50° over a straight reef | 1e-9 | passes |
+| A front along the reef | closes out | no speed, no ride |
+| A closeout in the middle of a peeling wave | rides end on that row | exact |
+| A peak | a left and a right | passes |
+| Swell runs unchanged, before and after | same bytes | same SHA-256, every output file |
+
+- **How a speed is read.** Break points sit on cells, so each speed is fitted over 10 m of line. Beside
+  a corner the fit uses one side only, or a ride would seem to fade into a closeout instead of
+  stopping at it. A closeout shorter than 10 m is averaged into its surroundings.
+- **Dropped: the breaker type.** Grilli et al.'s slope parameter is for a plane slope. On three of the
+  five floors, the steep single ramps, it says surging or not breaking at all (0.38 to 0.50), and
+  the slice throws a tube on every one. What kind of wave it is, only the slice says.
+- **New in step 3's `Fronts`:** the height of the first wave's crest in each cell. A taller wave the
+  shore sends back later does not count.
+- **Left for later.** The energy and reset time of a real run (step 7). Their place in the block is
+  ready.
+
+**Step 5. The peel against 3D and against the exact answer.** *Built 2026-12-14.*
+
+Step 4's numbers, on waves that really peel. Tests only, no new physics
+(`crates/wavesim/tests/pool.rs`).
+
+**Against the two 3D runs**, on the same strips with their mirror walls, 8 m of water and 0.5 m cells.
+The line is fitted to the sections the 3D runs were measured on, z = 1 to 15 m. Bound 2° and 10%:
+
+| Strip | Break line, 3D | wavesim | Speed across it, 3D | wavesim |
+|---|---|---|---|---|
+| Pool floor, 16 m | 10.8° | 12.3° | 39 m/s | 37 m/s |
+| V1 slope, 32 m | 15.9° | 15.7° | 29 m/s | 30 m/s |
+
+**Against the exact answer**, on a 64 m strip, over its middle half. Bound 1.5° and 5%. In 8 m of water
+but for the last row, which is at the pool's size:
+
+| Reef turned | Break line | Speed along it | Exact |
+|---|---|---|---|
+| 20°, 1 m cells | 19.8° | 28.7 m/s | 29.5 m/s |
+| 55°, 1 m cells | 54.7° | 12.0 m/s | 12.3 m/s |
+| 55°, 4 m of water, 0.5 m cells | 55.2° | 8.65 m/s | 8.72 m/s |
+
+- **A first ride.** The last row is one arm of basin A's V, 64 m of crest: a 1.2 m wave peels along it
+  for 100 m, in 11.8 s, with the crest 1.05 m high on average.
+- **How close to a wall.** At the pool's size the speed is within 10% of exact from about 7 m off
+  either wall, and within 5% from about 10 m. The test asks for 10% beyond 8 m, two depths, a bound
+  set after a first run. A 32 m strip in 8 m of water is all wall: at 55° its middle lies at 50°.
+- **The point of a V peels slower**, about 20% below the rest for the first 4 m, and its crest is the
+  tallest, 1.3 m. That wall is the line down the middle of basin A, so this is what its takeoff will
+  be like. By the far wall the peel speeds up and the ride ends there.
+- **The wave turns on the way in.** At 55° the front meets the break line at about 34° when it breaks,
+  not 55°. The speed is the same either way, so the speed is the number to quote.
+- **Coarse cells need a long line.** On 1 m cells the 16 m strip comes out at 13.0° and the V1 strip
+  at 13.2°, past the 2° bound: the break sits on cells, and 14 m of line crosses only a few. Over 32 m
+  of line the same cells are within 0.3°.
+- **What it supports.** A depth-averaged run of a few minutes on one slow core gives an 11-hour 3D
+  run's peel speed within 6%, its walls included. Both 3D runs are at 20°: at 55° there is only the
+  exact answer to check against.
 
 **Step 7a. Ocean code into its own folder.** *A PR of its own: moves, nothing new.*
 
@@ -801,8 +846,8 @@ Two measures, both for a wave that passes once:
 | 1 | Source line with a flux history: **built** | 1 | 2 | nothing | quiet |
 | 2 | Segments, stagger: **built** (2b, moving source, is not) | 1 | 2 (+1) | 1 | quiet; 2D tests on GitHub |
 | 3 | Energy, arrival time, front steepness: **built** | 2 | 1 | nothing | quiet |
-| 4 | Break rule and metrics module | 2 | 3 | 3 | quiet; two slices |
-| 5 | The peel against Basilisk and the exact answer | 2 | 1 | 3, 4 | slow tests on GitHub |
+| 4 | Break rule and metrics module: **built** | 2 | 3 | 3 | quiet; two slices |
+| 5 | The peel against Basilisk and the exact answer: **built** | 2 | 1 | 3, 4 | slow tests on GitHub |
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
 | 7a | Ocean code into its own folder | 2 | 1 | nothing | quiet; three short runs |
 | 7 | `wavesim pool` and basin A | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
@@ -846,7 +891,7 @@ Points along the way where there is something to show:
 - **Energy per wave is the water's.** Machine and electrical efficiency are outside the model,
   and any figure a park quotes includes them.
 - **No 3D run has a surfable peel.** Both are at 20° on narrow strips between mirror walls. At the
-  55° basin A uses, wavesim's peel rests on the exact straight-reef answer and step 5's test, and
+  55° basin A uses, wavesim's peel rests on the exact straight-reef answer, which it meets (step 5), and
   the tube's loss to the peel is unknown.
 - **Peel-angle thresholds for skill levels are conventions.** They come from field
   classifications of natural breaks (Hutt et al. 2001), not from pool data.

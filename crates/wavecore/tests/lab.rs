@@ -168,19 +168,6 @@ fn interpolate(v: &[(f64, f64)], x: f64) -> f64 {
     h0 + (h1 - h0) * (x - x0) / (x1 - x0)
 }
 
-/// Ting & Kirby's flume on cells of `dx`, run until the waves have settled, with the zone
-/// pulling towards a cnoidal wave of `height`.
-fn flume(height: f64, period: f64, dx: f64) -> Breaking {
-    flume_with(
-        height,
-        period,
-        dx,
-        Some(Dispersion::default()),
-        Order::Fifth,
-        None,
-    )
-}
-
 /// Samples of the surface per wave period that [`flume_with`] records.
 const PER_PERIOD: usize = 64;
 
@@ -210,8 +197,8 @@ fn wave_height(series: &[f64]) -> f64 {
     waves.iter().sum::<f64>() / waves.len() as f64
 }
 
-/// [`flume`] with the dispersive model and the scheme's order chosen, and, if `shallow_from` is
-/// given, plain shallow water from that Ting & Kirby `x` to the shore
+/// Ting & Kirby's flume on cells of `dx`, run until the waves have settled, with the zone pulling
+/// towards a cnoidal wave of `height`, and, if `shallow_from` is given, plain shallow water from that Ting & Kirby `x` to the shore
 /// (`Solver::with_shallow_cells`).
 fn flume_with(
     height: f64,
@@ -342,11 +329,23 @@ fn flume_with(
 /// long that the equations carry wrongly (their dispersion is only right for waves longer than
 /// about twice the depth), and their steep sides read as breaking far too early.
 fn check(label: &str, height: f64, period: f64, lab_x: f64, lab_depth: f64) {
+    check_with(
+        Dispersion::default(),
+        label,
+        height,
+        period,
+        lab_x,
+        lab_depth,
+    );
+}
+
+fn check_with(d: Dispersion, label: &str, height: f64, period: f64, lab_x: f64, lab_depth: f64) {
     let dx = 0.05;
+    let flume = |height| flume_with(height, period, dx, Some(d), Order::Fifth, None);
     // The laboratory set its wavemaker so the wave arrived with the height it reports; do the
     // same, once, from a first run.
-    let first = flume(height, period, dx);
-    let b = flume(height * height / first.incident, period, dx);
+    let first = flume(height);
+    let b = flume(height * height / first.incident);
     println!(
         "{label}: incident {:.4} m (lab {height}); tallest {:.3} m at x = {:.2} m in {:.3} m of \
          water (lab breaks at x = {lab_x}, {lab_depth} m); the mean wave is tallest at \
@@ -394,6 +393,28 @@ fn a_spilling_breaker_breaks_where_ting_and_kirby_saw_it() {
 #[ignore = "slow physics check: cargo test --release -- --include-ignored"]
 fn a_plunging_breaker_breaks_where_ting_and_kirby_saw_it() {
     check("plunging", 0.128, 5.0, 7.795, 0.156);
+}
+
+/// The switch by the front's slope alone, as `wavesim::pool::breaking` sets it: on a pool's steep
+/// floor the height criterion fires on the ramp, long before the wave breaks (docs/pool/plan.md,
+/// step 4). On this gentle beach it must not move the break out of the bounds above. They were set
+/// for it before the first run too.
+fn by_slope_alone() -> Dispersion {
+    let mut d = Dispersion::default();
+    d.breaking.eta_ratio = (5.0, 6.0);
+    d
+}
+
+#[test]
+#[ignore = "slow physics check: cargo test --release -- --include-ignored"]
+fn a_spilling_breaker_breaks_there_by_the_slope_alone() {
+    check_with(by_slope_alone(), "spilling", 0.125, 2.0, 6.400, 0.196);
+}
+
+#[test]
+#[ignore = "slow physics check: cargo test --release -- --include-ignored"]
+fn a_plunging_breaker_breaks_there_by_the_slope_alone() {
+    check_with(by_slope_alone(), "plunging", 0.128, 5.0, 7.795, 0.156);
 }
 
 /// Ting & Kirby's Fig. 4 for the spilling breaker, digitised: `(x, height)` in metres, the

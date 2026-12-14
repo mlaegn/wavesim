@@ -40,6 +40,9 @@ pub struct RunHeader {
     /// Statistics recorded at every step over a window of the run, if it has any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stats: Option<Stats>,
+    /// A pool run's break line, rides and summary numbers (docs/data-format.md), if it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<serde_json::Value>,
 }
 
 /// Fields recorded at every step from `from_s` to `to_s` rather than in frames: one block of
@@ -120,6 +123,7 @@ impl RunWriter {
                 waves,
                 source: h.source.clone(),
                 stats: None,
+                pool: None,
             },
             frames: BufWriter::new(file),
         })
@@ -131,6 +135,11 @@ impl RunWriter {
             self.header.waves = serde_json::json!({});
         }
         self.header.waves[key] = value;
+    }
+
+    /// Record what a pool's wave gave its surfers, as the header's `pool` block.
+    pub fn pool(&mut self, report: serde_json::Value) {
+        self.header.pool = Some(report);
     }
 
     /// Append one frame taken at `time` seconds: one slice of `nx * ny` values per field, in
