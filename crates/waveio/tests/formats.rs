@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use waveio::{Bed, Error, Landing, Run, RunWriter, SLICE_FORMAT, Slice, SliceWriter};
+use waveio::{Bed, Encoding, Error, Landing, Run, RunWriter, SLICE_FORMAT, Slice, SliceWriter};
 
 /// A test's own directory in the system's temp folder, removed when the test passes. A failed
 /// test leaves it, to look at.
@@ -377,5 +377,71 @@ fn a_slice_round_trips_and_says_how_it_ended() {
     let bytes = std::fs::read(&frames).unwrap();
     std::fs::write(&frames, &bytes[..bytes.len() - 4]).unwrap();
     assert!(Slice::read(&dir).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_packed_run_comes_back_within_half_a_step_and_dry_cells_stay_dry() {
+    let dir = scratch("packed");
+    let bed = sample_bed(7, 5);
+    let fields = [
+        ("eta", Encoding::Millimetres),
+        ("breaking", Encoding::Share),
+    ];
+    let mut w = RunWriter::create_packed(&dir, &bed, &fields, serde_json::json!({})).unwrap();
+    // The first cells are dry: there the surface is the bed.
+    let eta: Vec<f32> = (bed.elevation.iter().enumerate())
+        .map(|(n, &b)| if n < 5 { b } else { (n as f32).sin() })
+        .collect();
+    let breaking: Vec<f32> = (0..35).map(|n| n as f32 / 34.0).collect();
+    w.write_frame(0.0, &[&eta, &breaking]).unwrap();
+    w.write_frame(0.1, &[&bed.elevation, &breaking]).unwrap();
+    w.finish().unwrap();
+    assert_eq!(std::fs::metadata(dir.join("bed.bin")).unwrap().len(), 70);
+    let size = std::fs::metadata(dir.join("frames.bin")).unwrap().len();
+    assert_eq!(size, 2 * 3 * 35);
+
+    let run = Run::read(&dir).unwrap();
+    assert_eq!((run.header.version, run.header.frame_count), (2, 2));
+    let near = |a: &[f32], b: &[f32], by: f32| {
+        assert_eq!(a.len(), b.len());
+        for (a, b) in a.iter().zip(b) {
+            assert!((a - b).abs() <= by, "{a} for {b}");
+        }
+    };
+    near(run.frame(0), &eta, 0.5001e-3);
+    near(run.field("breaking", 1).unwrap(), &breaking, 0.5001 / 255.0);
+    let floor = run.header.read_bed(&dir).unwrap();
+    near(&floor, &bed.elevation, 0.5001e-3);
+    assert_eq!(run.frame(0)[..5], floor[..5]);
+    assert_eq!(run.frame(1), floor);
+
+    // What does not fit is refused rather than cut off.
+    let mut w = RunWriter::create_packed(&dir, &bed, &fields, serde_json::json!({})).unwrap();
+    assert!(w.write_frame(0.0, &[&[33.0; 35], &breaking]).is_err());
+    assert!(w.write_frame(0.0, &[&eta, &[1.5; 35]]).is_err());
+    assert!(w.write_frame(0.0, &[&[f32::NAN; 35], &breaking]).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_run_that_does_not_say_how_a_field_is_stored_is_rejected() {
+    let dir = scratch("unsaid");
+    let bed = sample_bed(2, 2);
+    let eta = [("eta", Encoding::Millimetres)];
+    let w = RunWriter::create_packed(&dir, &bed, &eta, serde_json::json!({})).unwrap();
+    let path = w.finish().unwrap();
+    assert!(Run::read(&dir).is_ok());
+    let text = std::fs::read_to_string(&path).unwrap();
+    for (from, to) in [
+        ("\"eta\": \"i16-mm\"", "\"u\": \"i16-mm\""),
+        ("\"version\": 2", "\"version\": 1"),
+        ("\"version\": 2", "\"version\": 3"),
+        ("i16-mm", "i8-mm"),
+    ] {
+        assert!(text.contains(from), "{from}");
+        std::fs::write(&path, text.replace(from, to)).unwrap();
+        assert!(Run::read(&dir).is_err(), "{to}");
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }

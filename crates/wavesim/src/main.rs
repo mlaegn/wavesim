@@ -3,7 +3,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use wavesim::ocean::line;
-use wavesim::pool::{PoolBed, PoolOptions, PoolSpec, estimate_pool, run_pool};
+use wavesim::pool::{
+    ExportOptions, PoolBed, PoolOptions, PoolSpec, estimate_pool, export, run_pool,
+};
 use wavesim::slice::{Case, SliceOptions, Start, run_slice, solitary};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
 
@@ -192,6 +194,20 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Copy a finished pool run small enough to put on a web page: wider cells, whole millimetres
+    Export {
+        /// Run directory, e.g. out/pool/basin-a
+        run: PathBuf,
+        /// Average this many cells each way into one
+        #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..))]
+        coarsen: u8,
+        /// Leave out everything after this many seconds
+        #[arg(long)]
+        until: Option<f64>,
+        /// Output directory (default: out/export/<the run's name>)
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Measure again the tube each finished slice's lip closed, from its last frame, with its
     /// leaning ellipse and Mead & Black's vortex ratio (nothing is simulated or written)
     Tube {
@@ -229,6 +245,28 @@ fn real_main() -> Result<(), Error> {
     match Cli::parse().command {
         Command::Info { bed } => info(&bed),
         Command::Tube { slices } => tubes(&slices),
+        Command::Export {
+            run,
+            coarsen,
+            until,
+            out,
+        } => {
+            let opts = ExportOptions {
+                coarsen: coarsen.into(),
+                until,
+                out,
+            };
+            let done = export(&run, &opts)?;
+            println!(
+                "{} frames on {} x {} cells, {:.1} MB",
+                done.frames,
+                done.nx,
+                done.ny,
+                done.bytes as f64 / 1e6
+            );
+            println!("wrote {}", done.header.display());
+            Ok(())
+        }
         Command::Breaks { run, stretch } => breaks(&run, stretch),
         Command::Slice {
             case,

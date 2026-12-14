@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -8,7 +9,68 @@ use crate::bed::{Bed, Frame};
 use crate::error::Error;
 
 pub const RUN_FORMAT: &str = "wavesim-run";
+/// Everything in `f32`.
 const RUN_VERSION: u32 = 1;
+/// Each field in the encoding the header names for it.
+const PACKED_VERSION: u32 = 2;
+
+/// How the numbers of a field are stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Encoding {
+    /// Little-endian `f32`, as everything is in a version 1 run.
+    #[serde(rename = "f32-le")]
+    F32,
+    /// Whole millimetres in a little-endian `i16`, for metres within 32.767 of zero.
+    #[serde(rename = "i16-mm")]
+    Millimetres,
+    /// 255ths in one byte, for a share from 0 to 1.
+    #[serde(rename = "u8-unit")]
+    Share,
+}
+
+impl Encoding {
+    fn bytes(self) -> usize {
+        match self {
+            Self::F32 => 4,
+            Self::Millimetres => 2,
+            Self::Share => 1,
+        }
+    }
+
+    /// `values` as bytes, or the first of them that does not fit.
+    fn pack(self, values: &[f32]) -> Result<Vec<u8>, f32> {
+        let mut bytes = Vec::with_capacity(values.len() * self.bytes());
+        for &v in values {
+            match self {
+                Self::F32 => bytes.extend(v.to_le_bytes()),
+                Self::Millimetres => {
+                    let mm = (1e3 * f64::from(v)).round();
+                    if mm.is_nan() || mm.abs() > f64::from(i16::MAX) {
+                        return Err(v);
+                    }
+                    bytes.extend((mm as i16).to_le_bytes());
+                }
+                Self::Share => {
+                    if !(0.0..=1.0).contains(&v) {
+                        return Err(v);
+                    }
+                    bytes.push((255.0 * v).round() as u8);
+                }
+            }
+        }
+        Ok(bytes)
+    }
+
+    fn unpack(self, bytes: &[u8], to: &mut Vec<f32>) {
+        match self {
+            Self::F32 => to.extend(bytes.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b))),
+            Self::Millimetres => to.extend(
+                (bytes.as_chunks().0.iter()).map(|b| f32::from(i16::from_le_bytes(*b)) / 1e3),
+            ),
+            Self::Share => to.extend(bytes.iter().map(|&b| f32::from(b) / 255.0)),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RunHeader {
@@ -27,7 +89,11 @@ pub struct RunHeader {
     /// metres above mean sea level (equal to the bed where it is dry); `breaking` is how close
     /// each cell is to breaking, from 0 (smooth) to 1 (steep or tall for its depth).
     pub fields: Vec<String>,
+    /// `"f32-le"`, or `"packed"` where `encoding` says how each field is stored.
     pub dtype: String,
+    /// How the bed and each field are stored, by name, in a version 2 run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<BTreeMap<String, Encoding>>,
     pub layout: String,
     pub frame_count: usize,
     /// Simulation time in seconds of each frame.
@@ -56,7 +122,14 @@ pub struct Stats {
 }
 
 /// The files a run writes in its directory; anything else there is left alone.
-const RUN_FILES: [&str; 4] = ["run.json", "bed.f32", "frames.f32", "stats.f32"];
+const RUN_FILES: [&str; 6] = [
+    "run.json",
+    "bed.f32",
+    "frames.f32",
+    "stats.f32",
+    "bed.bin",
+    "frames.bin",
+];
 
 /// Remove a run's own files from `dir`, if it has any, and nothing else. A missing directory
 /// or file is not an error.
@@ -71,7 +144,7 @@ pub fn remove_run(dir: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// Writes a run directory: `run.json`, `bed.f32` and `frames.f32`.
+/// Writes a run directory: `run.json`, the bed and the frames.
 pub struct RunWriter {
     dir: PathBuf,
     header: RunHeader,
@@ -90,32 +163,56 @@ impl RunWriter {
         fields: &[&str],
         waves: serde_json::Value,
     ) -> Result<Self, Error> {
+        Self::start(dir, bed, fields, waves, None)
+    }
+
+    /// As [`create`](Self::create), for a smaller version 2 run: the bed in whole millimetres, and
+    /// each field in the encoding named with it.
+    pub fn create_packed(
+        dir: &Path,
+        bed: &Bed,
+        fields: &[(&str, Encoding)],
+        waves: serde_json::Value,
+    ) -> Result<Self, Error> {
+        let names: Vec<&str> = fields.iter().map(|f| f.0).collect();
+        let encoding = [("bed", Encoding::Millimetres)]
+            .iter()
+            .chain(fields)
+            .map(|&(name, e)| (name.to_string(), e))
+            .collect();
+        Self::start(dir, bed, &names, waves, Some(encoding))
+    }
+
+    fn start(
+        dir: &Path,
+        bed: &Bed,
+        fields: &[&str],
+        waves: serde_json::Value,
+        encoding: Option<BTreeMap<String, Encoding>>,
+    ) -> Result<Self, Error> {
         if !fields.contains(&"eta") {
             return Err(Error::format(dir, "a run must have an \"eta\" field"));
         }
         fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
         remove_run(dir)?;
-        let bed_path = dir.join("bed.f32");
-        let bytes: Vec<u8> = bed.elevation.iter().flat_map(|v| v.to_le_bytes()).collect();
-        fs::write(&bed_path, bytes).map_err(|e| Error::io(&bed_path, e))?;
-
-        let frames_path = dir.join("frames.f32");
-        let file = File::create(&frames_path).map_err(|e| Error::io(&frames_path, e))?;
         let h = &bed.header;
-        Ok(Self {
-            dir: dir.into(),
-            header: RunHeader {
+        let (version, dtype, suffix) = match encoding {
+            None => (RUN_VERSION, "f32-le", "f32"),
+            Some(_) => (PACKED_VERSION, "packed", "bin"),
+        };
+        let header = RunHeader {
                 format: RUN_FORMAT.into(),
-                version: RUN_VERSION,
+                version,
                 name: h.name.clone(),
                 nx: h.nx,
                 ny: h.ny,
                 dx: h.dx,
                 dy: h.dy,
-                bed: "bed.f32".into(),
-                frames: "frames.f32".into(),
+                bed: format!("bed.{suffix}"),
+                frames: format!("frames.{suffix}"),
                 fields: fields.iter().map(|f| (*f).to_string()).collect(),
-                dtype: "f32-le".into(),
+                dtype: dtype.into(),
+                encoding,
                 layout: "per frame: one block per field, in `fields` order; each block row-major, y outer (increasing), x inner (increasing)".into(),
                 frame_count: 0,
                 times: Vec::new(),
@@ -124,7 +221,15 @@ impl RunWriter {
                 source: h.source.clone(),
                 stats: None,
                 pool: None,
-            },
+        };
+        let bed_path = dir.join(&header.bed);
+        let bytes = pack(&header, "bed", &bed.elevation, &bed_path)?;
+        fs::write(&bed_path, bytes).map_err(|e| Error::io(&bed_path, e))?;
+        let frames_path = dir.join(&header.frames);
+        let file = File::create(&frames_path).map_err(|e| Error::io(&frames_path, e))?;
+        Ok(Self {
+            dir: dir.into(),
+            header,
             frames: BufWriter::new(file),
         })
     }
@@ -145,7 +250,7 @@ impl RunWriter {
     /// Append one frame taken at `time` seconds: one slice of `nx * ny` values per field, in
     /// the order the run was created with.
     pub fn write_frame(&mut self, time: f64, fields: &[&[f32]]) -> Result<(), Error> {
-        let path = self.dir.join("frames.f32");
+        let path = self.dir.join(&self.header.frames);
         let want = self.header.nx * self.header.ny;
         if fields.len() != self.header.fields.len() {
             return Err(Error::format(
@@ -163,9 +268,10 @@ impl RunWriter {
                 format!("a field has {} values, expected {want}", bad.len()),
             ));
         }
-        for v in fields.iter().flat_map(|f| f.iter()) {
+        for (name, values) in self.header.fields.iter().zip(fields) {
+            let bytes = pack(&self.header, name, values, &path)?;
             self.frames
-                .write_all(&v.to_le_bytes())
+                .write_all(&bytes)
                 .map_err(|e| Error::io(&path, e))?;
         }
         self.header.times.push(time);
@@ -207,7 +313,7 @@ impl RunWriter {
 
     /// Flush the frames and write `run.json`. Returns the path of the header.
     pub fn finish(mut self) -> Result<PathBuf, Error> {
-        let frames_path = self.dir.join("frames.f32");
+        let frames_path = self.dir.join(&self.header.frames);
         self.frames
             .flush()
             .map_err(|e| Error::io(&frames_path, e))?;
@@ -219,6 +325,15 @@ impl RunWriter {
         fs::write(&path, text + "\n").map_err(|e| Error::io(&path, e))?;
         Ok(path)
     }
+}
+
+fn pack(header: &RunHeader, name: &str, values: &[f32], path: &Path) -> Result<Vec<u8>, Error> {
+    (header.encoding_of(name).pack(values)).map_err(|v| {
+        Error::format(
+            path,
+            format!("{name} has {v}, which its encoding cannot hold"),
+        )
+    })
 }
 
 /// A finished run read back from disk.
@@ -239,10 +354,41 @@ impl RunHeader {
             path: path.clone(),
             source,
         })?;
-        if header.format != RUN_FORMAT || header.version != RUN_VERSION {
-            return Err(Error::format(&path, "not a wavesim-run version 1"));
+        let known = match header.version {
+            RUN_VERSION => header.encoding.is_none(),
+            PACKED_VERSION => header.encoding.as_ref().is_some_and(|e| {
+                let mut names = header.fields.iter().map(String::as_str).chain(["bed"]);
+                names.all(|n| e.contains_key(n))
+            }),
+            _ => false,
+        };
+        if header.format != RUN_FORMAT || !known {
+            return Err(Error::format(&path, "not a wavesim-run version 1 or 2"));
         }
         Ok(header)
+    }
+
+    fn encoding_of(&self, name: &str) -> Encoding {
+        (self.encoding.as_ref())
+            .and_then(|e| e.get(name).copied())
+            .unwrap_or(Encoding::F32)
+    }
+
+    /// The run's bed, read from its own copy in `dir`.
+    pub fn read_bed(&self, dir: &Path) -> Result<Vec<f32>, Error> {
+        let path = dir.join(&self.bed);
+        let bytes = fs::read(&path).map_err(|e| Error::io(&path, e))?;
+        let encoding = self.encoding_of("bed");
+        let expected = self.nx * self.ny * encoding.bytes();
+        if bytes.len() != expected {
+            return Err(Error::format(
+                &path,
+                format!("{} bytes, header promises {expected}", bytes.len()),
+            ));
+        }
+        let mut bed = Vec::with_capacity(self.nx * self.ny);
+        encoding.unpack(&bytes, &mut bed);
+        Ok(bed)
     }
 }
 
@@ -251,22 +397,27 @@ impl Run {
         let header = RunHeader::read(dir)?;
         let frames_path = dir.join(&header.frames);
         let bytes = fs::read(&frames_path).map_err(|e| Error::io(&frames_path, e))?;
-        let expected = header.frame_count * header.nx * header.ny * header.fields.len() * 4;
+        let cells = header.nx * header.ny;
+        let encodings: Vec<Encoding> = (header.fields.iter())
+            .map(|f| header.encoding_of(f))
+            .collect();
+        let per_cell: usize = encodings.iter().map(|e| e.bytes()).sum();
+        let expected = header.frame_count * cells * per_cell;
         if bytes.len() != expected {
             return Err(Error::format(
                 &frames_path,
                 format!("{} bytes, header promises {expected}", bytes.len()),
             ));
         }
-        let floats = |bytes: Vec<u8>| -> Vec<f32> {
-            bytes
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| f32::from_le_bytes(*b))
-                .collect()
-        };
-        let data = floats(bytes);
+        let mut data = Vec::with_capacity(header.frame_count * cells * encodings.len());
+        let mut rest = bytes.as_slice();
+        for _ in 0..header.frame_count {
+            for e in &encodings {
+                let (block, after) = rest.split_at(cells * e.bytes());
+                e.unpack(block, &mut data);
+                rest = after;
+            }
+        }
         let stats = match &header.stats {
             None => None,
             Some(st) => {
@@ -279,7 +430,9 @@ impl Run {
                         format!("{} bytes, header promises {expected}", bytes.len()),
                     ));
                 }
-                Some(floats(bytes))
+                let mut stats = Vec::with_capacity(st.fields.len() * cells);
+                Encoding::F32.unpack(&bytes, &mut stats);
+                Some(stats)
             }
         };
         Ok(Self {
