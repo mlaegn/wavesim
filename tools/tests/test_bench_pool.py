@@ -5,8 +5,6 @@ A made-up pool run 12 x 8 cells, its floor sloping along x and y so that a flip 
 output is made up from a known surface, written the way that model writes it.
 """
 import json
-import math
-import re
 import sys
 from pathlib import Path
 
@@ -71,10 +69,7 @@ def test_both_models_get_wavesim_s_floor_and_wave(tmp_path):
     for line in ("Mglob = 12", "Nglob = 8", "DX = 0.5", "AMP = 1.2", "DEP = 4.0", "Sponge_east_width = 2.0",
                  "PLOT_INTV = 0.05", "TOTAL_TIME = 10.0"):
         assert line in fw
-    # LAGTIME is a distance: the crest's path from the start to the wall at the push's peak.
-    t, q = bench_pool.push(json.loads((tmp_path / "run/run.json").read_text())["waves"]["pool_spec"])
-    lag = float(re.search(r"LAGTIME = ([\d.]+)", fw).group(1))
-    assert lag == pytest.approx(t[np.argmax(q)] * math.sqrt(9.81 * 5.2), rel=1e-3)
+    assert "WAVEMAKER = INI_SOL" in fw and f"XWAVEMAKER = {bench_pool.FUNWAVE_START_M}" in fw
     sw = (tmp_path / "in/swash/pool.sws").read_text()
     assert "CGRID REGULAR 0.25 0.25 0. 5.5 3.5 11 7" in sw
     assert "SPONGELAYER EAST 2.0" in sw and "COMPUTE 000000.000 0.01 SEC 000010.000" in sw
@@ -97,16 +92,18 @@ def test_funwave_s_frames_come_back_as_a_run(tmp_path):
     out.mkdir()
     for k in range(3):
         surface(k * 0.05).astype("<f8").tofile(out / f"eta_{k:05d}")
+    # Its wave starts at FUNWAVE_START_M, which wavesim's crest passes at 7 s: its clock starts there.
+    (tmp_path / "run/crest.json").write_text(json.dumps({"crest_m": 1.2, "passes_start_s": 7.0}))
     bench_pool.convert("funwave", out, tmp_path / "run", tmp_path / "fw", 0.05)
     header = json.loads((tmp_path / "fw/run.json").read_text())
-    assert header["times"] == pytest.approx([0.0, 0.05, 0.1])
+    assert header["times"] == pytest.approx([7.0, 7.05, 7.1])
     # Where it said when it wrote them, those times.
     (out / "funwave.log").write_text(
         " PRINTING FILE NO.     1 TIME/TOTAL:      0.053/    10.000\n"
         " PRINTING FILE NO.     2 TIME/TOTAL:      0.104/    10.000\n")
     bench_pool.convert("funwave", out, tmp_path / "run", tmp_path / "fw", 0.05)
     header = json.loads((tmp_path / "fw/run.json").read_text())
-    assert header["times"] == pytest.approx([0.0, 0.053, 0.104])
+    assert header["times"] == pytest.approx([7.0, 7.053, 7.104])
     assert header["fields"] == ["eta"] and "pool" not in header
     assert header["waves"]["pool_spec"] == SPEC
     eta = bench_pool.frames(tmp_path / "fw", header)

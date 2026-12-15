@@ -34,8 +34,12 @@ G = 9.81
 BREAK_M, PEEL, HEIGHT = 2.0, 0.10, 0.10
 # The arm: away from the reef's point and the far wall, where the break line bends.
 ARM_FROM_M, ARM_WALL_M = 15.0, 5.0
-# Where the incoming crest is read.
-FLAT_X_M = 15.0
+# Where the incoming crest is read: on the flat floor, past where FUNWAVE-TVD's wave starts.
+FLAT_X_M = 50.0
+# FUNWAVE-TVD's solitary wave starts whole at t = 0, its crest this far from the wall (INI_SOL): its
+# wall sets the surface alone (LEF_SOL), and gave a wave of 0.85 m for 1.2. Its clock is then set so
+# that its crest passes here when wavesim's does.
+FUNWAVE_START_M = 35.0
 # The push is followed this many of the solitary wave's time scales either side of its peak, as
 # wavesim's modules follow it (`PUSH_REACH` in crates/wavesim/src/pool/spec.rs).
 PUSH_REACH = 5.0
@@ -104,8 +108,7 @@ def prepare(run: Path, out: Path, total_s: float, every_s: float) -> None:
     values = {
         "name": spec["name"], "nx": nx, "ny": ny, "dx": dx, "total_s": total_s, "every_s": every_s,
         "height_m": spec["wave"]["height_m"], "depth_m": spec["depth_m"], "beach_m": beach,
-        # FUNWAVE-TVD's LAGTIME is a distance: its wall's surface is A sech^2(k (LAGTIME - c t)).
-        "lag_m": round(float(t[np.argmax(q)]) * celerity(spec), 3),
+        "start_m": FUNWAVE_START_M,
         # SWASH's grid has its points at wavesim's cell centres.
         "x0": dx / 2, "y0": dx / 2, "xlen": (nx - 1) * dx, "ylen": (ny - 1) * dx,
         "mx": nx - 1, "my": ny - 1, "end": hhmmss(total_s),
@@ -184,6 +187,9 @@ def convert(model: str, output: Path, run: Path, out: Path, every_s: float) -> N
     ny, nx = bed.shape
     if model == "funwave":
         times, eta = funwave_frames(output, nx, ny, every_s)
+        # Its crest starts at FUNWAVE_START_M; wavesim's passes there later.
+        passes = json.loads((run / "crest.json").read_text())["passes_start_s"]
+        times = times + passes
         about = "FUNWAVE-TVD, fully nonlinear Boussinesq, shock-capturing breaking"
     else:
         times, eta = swash_frames(output, bed)
@@ -209,6 +215,14 @@ def incoming(run: Path) -> float:
     header, _ = read_run(run)
     i = min(int(FLAT_X_M / header["dx"]), header["nx"] - 1)
     return float(frames(run, header)[:, :, i].max(axis=0).mean())
+
+
+def passes(run: Path, x_m: float) -> float:
+    """When the crest passes `x_m`, averaged across the pool."""
+    header, _ = read_run(run)
+    i = min(int(x_m / header["dx"]), header["nx"] - 1)
+    times = np.array(header["times"], float)
+    return float(times[frames(run, header)[:, :, i].argmax(axis=0)].mean())
 
 
 ROWS_Y_M = (20.0, 35.0, 50.0)
@@ -269,7 +283,7 @@ def compare(runs: dict, summary: Path | None) -> bool:
     report.append("| | wavesim | FUNWAVE-TVD | SWASH |")
     report.append("|---|---|---|---|")
     crest = {k: crest_of(r) for k, r in runs.items()}
-    report.append("| Crest on the flat, 15 m in | " + " | ".join(f"{crest[k]:.3f} m" for k in runs) + " |")
+    report.append(f"| Crest on the flat, {FLAT_X_M:.0f} m in | " + " | ".join(f"{crest[k]:.3f} m" for k in runs) + " |")
     peel = {k: median("peel_speed_ms", k) for k in runs}
     report.append("| Peel speed (median) | " + " | ".join(f"{peel[k]:.2f} m/s" for k in runs) + " |")
     height = {k: median("height_m", k) for k in runs}
@@ -344,7 +358,9 @@ def main(argv=None) -> int:
         convert(args.model, args.output, args.run, args.out, args.every)
     elif args.what == "crest":
         crest = incoming(args.run)
-        (args.run / "crest.json").write_text(json.dumps({"crest_m": crest, "at_x_m": FLAT_X_M}) + "\n")
+        (args.run / "crest.json").write_text(json.dumps({
+            "crest_m": crest, "at_x_m": FLAT_X_M,
+            "passes_start_s": passes(args.run, FUNWAVE_START_M), "start_m": FUNWAVE_START_M}) + "\n")
         print(f"{args.run}: the crest is {crest:.3f} m on the flat, {FLAT_X_M:.0f} m in")
         print(rows(args.run))
     else:

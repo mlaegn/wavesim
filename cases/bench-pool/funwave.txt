@@ -15,12 +15,13 @@ PLOT_START_TIME = 0.0
 PLOT_INTV = {every_s}
 PLOT_INTV_STATION = 1000.0
 SCREEN_INTV = 1.0
-! A solitary wave from the left boundary, the crest passing it at the peak of wavesim's push.
-! LAGTIME is in metres: the boundary's surface is AMP sech^2(k (LAGTIME - c t)) (samples.F).
-WAVEMAKER = LEF_SOL
+! A solitary wave whole at the start, its crest {start_m} m from the wall, running down the pool.
+! (LEF_SOL sets the wall's surface alone, and made a wave of 0.85 m for 1.2.)
+WAVEMAKER = INI_SOL
 AMP = {height_m}
 DEP = {depth_m}
-LAGTIME = {lag_m}
+XWAVEMAKER = {start_m}
+SolitaryPositiveDirection = T
 PERIODIC = F
 ! The beach: a sponge along the far end, as wide as wavesim's.
 DIFFUSION_SPONGE = F
