@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use wavesim::ocean::line;
 use wavesim::pool::{
     Design, ExportOptions, Knob, PoolBed, PoolOptions, PoolSpec, Section, SectionOptions, design,
-    estimate_pool, export, run_pool,
+    estimate_pool, export, measure, run_pool, run_pool_spec,
 };
 use wavesim::slice::{Case, SliceOptions, Start, run_slice, solitary};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
@@ -273,6 +273,18 @@ enum PoolCommand {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Measure a run's break line from its frames, as a pool run measures it at every step: for
+    /// another model's run of the same pool, written out as a wavesim run (nothing is simulated)
+    Measure {
+        /// The run directory
+        run: PathBuf,
+        /// The pool's file, if the run's header does not keep it
+        #[arg(long)]
+        pool: Option<PathBuf>,
+        /// Where to write the measures, as a run's `pool` block (default: <run>/measured.json)
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -434,6 +446,10 @@ fn real_main() -> Result<(), Error> {
                 }),
             ..
         } => pool_design(&file, check, threads, max_minutes, priority, out),
+        Command::Pool {
+            design: Some(PoolCommand::Measure { run, pool, out }),
+            ..
+        } => pool_measure(&run, pool.as_deref(), out),
         Command::Pool {
             spec,
             check,
@@ -928,6 +944,55 @@ fn pool_design(
         }
         _ => println!("no version of the pool could be run"),
     }
+    Ok(())
+}
+
+fn pool_measure(
+    run: &std::path::Path,
+    pool: Option<&std::path::Path>,
+    out: Option<PathBuf>,
+) -> Result<(), Error> {
+    let spec = match pool {
+        Some(file) => PoolSpec::read(file)?,
+        None => run_pool_spec(&waveio::RunHeader::read(run)?).ok_or_else(|| {
+            Error::Setup(format!(
+                "{}: its header keeps no pool; name the pool's file with --pool",
+                run.display()
+            ))
+        })?,
+    };
+    let report = measure(run, &spec)?;
+    let points: Vec<_> = report.metrics.break_line.iter().flatten().collect();
+    let mut speeds: Vec<f64> = points
+        .iter()
+        .filter_map(|p| p.peel_speed_ms.map(f64::abs))
+        .collect();
+    speeds.sort_by(f64::total_cmp);
+    println!(
+        "{}: it breaks on {} of {} rows{}",
+        run.display(),
+        points.len(),
+        report.metrics.break_line.len(),
+        speeds
+            .get(speeds.len() / 2)
+            .map_or(String::new(), |v| format!(
+                ", peeling at {v:.2} m/s (median)"
+            ))
+    );
+    for ride in &report.metrics.rides {
+        println!(
+            "  a ride of {:.0} m in {:.1} s on a wave {:.2} m high",
+            ride.length_m, ride.duration_s, ride.height_m
+        );
+    }
+    let out = out.unwrap_or_else(|| run.join("measured.json"));
+    let text = serde_json::to_string_pretty(&report).map_err(|source| waveio::Error::Json {
+        path: out.clone(),
+        source,
+    })?;
+    std::fs::write(&out, text + "\n")
+        .map_err(|e| Error::Setup(format!("{}: {e}", out.display())))?;
+    println!("wrote {}", out.display());
     Ok(())
 }
 

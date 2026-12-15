@@ -627,6 +627,66 @@ fn a_pool_run_over_its_limit_is_refused_before_it_starts() {
     assert!(!out.exists());
 }
 
+/// A run measured afterwards from its frames 0.05 s apart, as another model's run will be, gives
+/// the break line the run measured at every step. Bounds set before the first run: the break point
+/// within a cell and 0.05 s on every row, its height within 2%, the median peel within 5%.
+#[test]
+fn a_run_measured_from_its_frames_breaks_where_it_measured_itself() {
+    let mut spec = strip("measured", 20.0, 80.0, 16.0);
+    spec.frame_interval_s = 0.05;
+    let (s, dir) = run_kept(&spec);
+    let again = wavesim::pool::measure(&dir, &spec).unwrap();
+    assert_eq!(
+        wavesim::pool::run_pool_spec(&waveio::RunHeader::read(&dir).unwrap()).as_ref(),
+        Some(&spec)
+    );
+    let rows: Vec<(BreakPoint, BreakPoint)> = s
+        .report
+        .metrics
+        .break_line
+        .iter()
+        .zip(&again.metrics.break_line)
+        .map(|(a, b)| {
+            (
+                a.expect("it breaks"),
+                b.expect("it breaks from its frames too"),
+            )
+        })
+        .collect();
+    let worst = |of: &dyn Fn(&(BreakPoint, BreakPoint)) -> f64| {
+        rows.iter().map(|r| of(r).abs()).fold(0.0, f64::max)
+    };
+    let x = worst(&|(a, b)| b.x_m - a.x_m);
+    let t = worst(&|(a, b)| b.t_s - a.t_s);
+    let h = worst(&|(a, b)| b.height_m.unwrap() / a.height_m.unwrap() - 1.0);
+    let median = |line: &[Option<BreakPoint>]| {
+        let mut v: Vec<f64> = line
+            .iter()
+            .flatten()
+            .filter_map(|p| p.peel_speed_ms)
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (step, frames) = (
+        median(&s.report.metrics.break_line),
+        median(&again.metrics.break_line),
+    );
+    println!(
+        "at worst {x:.2} m, {t:.3} s and {:.1}% of the height apart; peel {frames:.2} m/s from the \
+         frames, {step:.2} at every step",
+        100.0 * h
+    );
+    assert!(x <= 0.5 + 1e-9, "more than a cell apart: {x} m");
+    assert!(t <= 0.05, "{t} s apart");
+    assert!(h < 0.02, "{h} of the height apart");
+    assert!(
+        (frames / step - 1.0).abs() < 0.05,
+        "{frames} against {step} m/s"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// And every design file there, with the pool it starts from.
 #[test]
 fn every_pool_file_in_the_repo_passes_the_design_checks() {
