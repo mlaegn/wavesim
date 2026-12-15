@@ -322,6 +322,48 @@ reef that peels one way for a long stretch.
 
 Output in `out/basilisk-pool-peel20-c10at10-6to0.96-L12/sec-*/measure.json`.
 
+## Basin A, along its break
+
+Basin A ([pools/basin-a.json](../../pools/basin-a.json)) cut at three rows across the pool with
+`wavesim slice --pool out/pool/basin-a --section <y>`: the pool's own wave, made by its modules,
+along its own path over the reef ([plan.md](plan.md), step 10). Each is about half a minute of the
+pool again on 4 threads, then 3.5 to 4.4 minutes on one efficiency core (2026-12-15; the thermal
+state stayed nominal throughout).
+
+| Row across the pool | 20 m | 35 m | 50 m |
+|---|---|---|---|
+| Break point in the run | (94.2, 20.2) m, 19.66 s | (115.8, 35.2) m, 22.70 s | (136.8, 50.2) m, 25.75 s |
+| Peel there (the run's) | 36°, 8.6 m/s | 35°, 8.6 m/s | 37°, 8.2 m/s |
+| Heading at the break | −18.7° | −19.2° | −14.5° |
+| The ramp along the path | 1 in 7.4 | 1 in 7.4 | 1 in 7.8 |
+| Crest handed over, in 4 m | 1.21 m (the run's 1.21) | 1.20 m (1.20) | 1.19 m (1.19) |
+| Face vertical in | 0.50 m | 0.50 m | 0.50 m |
+| Crest then | 1.26 m | 1.25 m | 1.27 m |
+| Lip thrown | 4.53 m | 4.50 m | 4.49 m |
+| Tube, tall × wide | 0.74 × 1.17 m | 0.74 × 1.15 m | 0.74 × 1.19 m |
+| Air | 0.49 m² | 0.49 m² | 0.50 m² |
+| A/H² | 0.31 | 0.31 | 0.31 |
+| Ellipse, long × short | 1.19 × 0.54 m | 1.18 × 0.54 m | 1.19 × 0.55 m |
+| Lean | −28° | −29° | −28° |
+| Vortex ratio | 2.20, high | 2.17, very high | 2.18, very high |
+
+Output in `out/slice-basin-a-y20`, `-y35` and `-y50`.
+
+- **The same tube all along the arm.** The arm is one straight reef, and the wave reaching it is
+  the same wave further along, so this is what it should give: the three agree to 2% in every
+  measure. The arm's tube does not change with the distance from the point, from 15 m out.
+- **Inside the Surf Ranch's measured range.** A/H² of 0.31 against the 0.20 to 0.42 lidar
+  measured there, in its middle, and a little under the windless models' 0.35 and 0.38.
+- **Between the made-up floors, as the slope along the path says.** The reef is 1 in 6 square to
+  its depth lines, but the wave crosses it at an angle, so along its path the ramp is about
+  1 in 7.4. The tube lies between the made-up 1 in 6 floor's (0.41 m², 2.09) and the 1 in 10's
+  (0.53 m², 2.31).
+- **What 3D would take off.** In Basilisk, air made the tube 23 to 27% smaller on these floors,
+  and in 3D the peel took a further 9 to 19%. That peel was at about 11° to the crest. Basin A's
+  break peels at 35° to 37°, more slowly along its crest, which should take off less, but that was
+  not checked. With air and the 3D run's peel the tube would be 0.18 to 0.22 of the height squared, and
+  0.24 with air alone: still inside the measured range, in its lower part.
+
 ## What it leaves out
 
 - **The wave-maker.** A pool sends one wave from a moving foil or pressure source. The slice

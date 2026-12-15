@@ -825,7 +825,9 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 - **Effort.** 2 sessions. **Compute.** Quiet (tests); `npm run build` is light.
 - **To show.** A link: basin A, playable in a browser, with its numbers beside it.
 
-**Step 10. Slices along the wave's path.** *Built 2026-12-15; basin A's sections not yet run.*
+**Step 10. Slices along the wave's path.** *Built 2026-12-15. Basin A cut at three rows: the
+same tube all along its arm, A/H² 0.31, inside the Surf Ranch's measured range
+([results.md](results.md#basin-a-along-its-break)).*
 
 *What was built*
 
@@ -1023,7 +1025,7 @@ peak (root mean square). On 10 cm cells the peaks were within 5% of these.
 | 7 | `wavesim pool` and basin A: **built** | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal: **built** | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode: **built** | 2 | 2 | 7 | quiet |
-| 10 | Slices along the wave's path: **built** (basin A's not run) | 2 | 2 | 7 | slices, about 1 hour per design |
+| 10 | Slices along the wave's path: **built** | 2 | 2 | 7 | slices, about 1 hour per design |
 | 11 | Optimiser | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
 | 12 | SWASH and FUNWAVE-TVD | 4 | 3 | 7, 8 | GitHub only |
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
