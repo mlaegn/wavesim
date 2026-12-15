@@ -1,0 +1,47 @@
+# A pool design (`wavesim pool design`) on GitHub's machines: tens of pool runs, an hour or two,
+# more than the laptop should take on. Actions > Pool design > Run workflow, or
+# `gh workflow run design.yml -f design=pools/basin-a-beginner.json --ref <branch>`.
+#
+# What comes back is an artifact: `design.json`, every version of the pool tried and how it scored,
+# and `best.json`, the best as a pool file of its own, to run and slice on the laptop.
+name: Pool design
+
+env:
+  RUST: "1.98.1"
+
+on:
+  workflow_dispatch:
+    inputs:
+      design:
+        description: "The design's file"
+        type: string
+        default: pools/basin-a-beginner.json
+      max_minutes:
+        description: "The most minutes all its runs may take"
+        type: string
+        default: "330"
+
+jobs:
+  design:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p wavesim
+      - name: Design
+        env:
+          DESIGN: ${{ inputs.design }}
+          MINUTES: ${{ inputs.max_minutes }}
+        run: target/release/wavesim pool design "$DESIGN" --max-minutes "$MINUTES" --out out/design/this
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-${{ github.run_id }}
+          path: |
+            out/design/this/design.json
+            out/design/this/best.json
+          if-no-files-found: warn

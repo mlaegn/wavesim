@@ -3,7 +3,8 @@
 # Every push to main and every pull request: format, lints and the fast tests of the Rust
 # workspace, the Python tools' tests and the viewer's. The slow physics tests (whole
 # simulations, `#[ignore]`d locally) run once a week and on demand: Actions > CI > Run workflow,
-# with "slow" ticked, or `gh workflow run ci.yml -f slow=true --ref <branch>`.
+# with "slow" ticked, or `gh workflow run ci.yml -f slow=true --ref <branch>`; `-f tests=<name>`
+# runs only the tests whose names contain it.
 #
 # The Rust jobs run on Linux on ARM, except the weekly slow one. GitHub is often short of Macs:
 # about one macOS job in four waited 5 minutes or more, and some never started and failed after
@@ -29,6 +30,10 @@ on:
         description: "Also run the slow physics tests (about 20 minutes)"
         type: boolean
         default: false
+      tests:
+        description: "With slow: only the tests whose names contain this (empty: all)"
+        type: string
+        default: ""
   schedule:
     - cron: "17 4 * * 1" # Mondays, 04:17 UTC: the slow tests
 
@@ -94,4 +99,6 @@ jobs:
           toolchain: ${{ env.RUST }}
       - uses: Swatinem/rust-cache@v2
       # With what the tests print: the measured numbers, not only that they passed.
-      - run: cargo test --release --workspace -- --include-ignored --show-output
+      - env:
+          ONLY: ${{ inputs.tests }}
+        run: cargo test --release --workspace -- --include-ignored --show-output $ONLY
