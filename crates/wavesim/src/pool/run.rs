@@ -56,6 +56,17 @@ fn solver(grid: Grid, bed: Bathymetry) -> Solver {
         })
 }
 
+/// The pool's floor, and the solver its wave runs on: its modules, and its beach if it has one.
+/// A section ([`super::handoff`]) runs the same pool again up to its hand-off.
+pub(super) fn pool_solver(spec: &PoolSpec) -> (waveio::Bed, Solver) {
+    let bed = spec.bed();
+    let mut pool = solver(bed.grid(), bed.bathymetry(0.0)).with_flux_sources(spec.sources());
+    if let Some(sponge) = spec.sponge() {
+        pool = pool.with_sponge(sponge);
+    }
+    (bed, pool)
+}
+
 /// The tank one wave's energy is read in: the same modules at the end of a flat floor, long enough
 /// that the wave has not met the far wall when the last of them stops. Modules fired together make
 /// the same wave on every row, so a few rows stand for the whole width.
@@ -119,12 +130,8 @@ pub fn run_pool(
     }
     let energy = wave_energy(spec);
 
-    let bed = spec.bed();
+    let (bed, pool) = pool_solver(spec);
     let grid = bed.grid();
-    let mut pool = solver(grid, bed.bathymetry(0.0)).with_flux_sources(spec.sources());
-    if let Some(sponge) = spec.sponge() {
-        pool = pool.with_sponge(sponge);
-    }
     let set = spec.settings();
     let settings = serde_json::json!({
         "wave_height_m": spec.wave.height_m,

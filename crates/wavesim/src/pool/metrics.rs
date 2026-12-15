@@ -4,7 +4,7 @@
 //! runs across the pool towards the beach and `y` along it, so the wave crosses each row once and
 //! breaks there at most once. Still water is at zero.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use wavecore::Grid;
 
 /// One wave's passage, per interior cell (row-major, `y` outer), as [`crate::Fronts`] records it.
@@ -55,7 +55,7 @@ impl Settings {
 }
 
 /// Where the wave breaks on one row, and how the break runs on from there.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BreakPoint {
     pub x_m: f64,
     pub y_m: f64,

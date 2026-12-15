@@ -390,6 +390,26 @@ impl RunHeader {
         encoding.unpack(&bytes, &mut bed);
         Ok(bed)
     }
+
+    /// The run's statistics fields, one after another as `stats.fields` lists them, without its
+    /// frames: `None` if it recorded none. [`Run::stat`] reads one of a run read whole.
+    pub fn read_stats(&self, dir: &Path) -> Result<Option<Vec<f32>>, Error> {
+        let Some(st) = &self.stats else {
+            return Ok(None);
+        };
+        let p = dir.join(&st.file);
+        let bytes = fs::read(&p).map_err(|e| Error::io(&p, e))?;
+        let expected = st.fields.len() * self.nx * self.ny * 4;
+        if bytes.len() != expected {
+            return Err(Error::format(
+                &p,
+                format!("{} bytes, header promises {expected}", bytes.len()),
+            ));
+        }
+        let mut stats = Vec::with_capacity(st.fields.len() * self.nx * self.ny);
+        Encoding::F32.unpack(&bytes, &mut stats);
+        Ok(Some(stats))
+    }
 }
 
 impl Run {
@@ -418,23 +438,7 @@ impl Run {
                 rest = after;
             }
         }
-        let stats = match &header.stats {
-            None => None,
-            Some(st) => {
-                let p = dir.join(&st.file);
-                let bytes = fs::read(&p).map_err(|e| Error::io(&p, e))?;
-                let expected = st.fields.len() * header.nx * header.ny * 4;
-                if bytes.len() != expected {
-                    return Err(Error::format(
-                        &p,
-                        format!("{} bytes, header promises {expected}", bytes.len()),
-                    ));
-                }
-                let mut stats = Vec::with_capacity(st.fields.len() * cells);
-                Encoding::F32.unpack(&bytes, &mut stats);
-                Some(stats)
-            }
-        };
+        let stats = header.read_stats(dir)?;
         Ok(Self {
             header,
             data,
