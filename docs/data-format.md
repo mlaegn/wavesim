@@ -101,6 +101,23 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 | `ride.min_height_m`, `ride.max_speed_ms`, `ride.min_length_m` | what counts as a ride (defaults 0.6, 10 and 30) |
 | `max_duration_s`, `frame_interval_s` | the run stops when the pool is calm, and no later than this; how often it writes a frame |
 
+**Design files.** What `wavesim pool design` reads, e.g. [`pools/basin-a-beginner.json`](../pools/basin-a-beginner.json): which numbers of a pool may change, and the wave wanted. A field it does not know is an error.
+
+| Field | What it is |
+|---|---|
+| `format`, `version` | `"wavesim-pool-design"`, 1 |
+| `name`, `description` | the name is also the default output directory, `out/design/<name>`, and ends the best pool's name |
+| `pool` | the pool file it starts from, from the design file's own folder |
+| `vary` | 1 to 6 of `{what, from, to, start}`: `what` is one of `reef_angle_deg`, `reef_x_m` (the reef's point, down the pool), `ramp_run` and `shelf_m` (the last ramp's `[run, depth]`), `wave_height_m` and `module_delay_s`; `start` is optional |
+| `aim.peel_speed_ms` | `[slowest, fastest]` wanted, m/s |
+| `aim.length_m`, `aim.height_m` | how far along the break that peel must hold unbroken, and the lowest crest wanted where it breaks (each default 0, no aim) |
+| `aim.energy_weight` | how much the wave's energy counts, as a share of the first version's (default 0.1) |
+| `max_runs`, `frame_interval_s` | the most pool runs it may make, and how often each writes a frame (default 5 s) |
+
+Where `start` is left out a number starts from the pool's own value, except for the reef's angle, or the modules' delay if the angle is not varied: those start where a long straight reef would peel at the middle of the speeds wanted, at `c / sin θ`.
+
+A design writes `design.json` (`format` `"wavesim-pool-design-log"`) after every run: the `design`, the `pool`'s name, what it `varies`, `tried`, one entry per version with its `values` (in the order of `vary`), its `outcome` (`"ran"`, `"outside the limits"` or `"refused: "` and the pool's own reason), its `score` (`total`, then `peel`, `height`, `length` and `energy`, the parts it is the sum of, and `stretch_m`, `median_peel_ms`, `mean_height_m`, `energy_kwh`), its `wall_seconds` and its `run` directory; and `best`, the index of the best that ran. `best.json` is that version as a pool file.
+
 **Exported runs (version 2).** `wavesim export <run>` writes a pool run again, small enough for a web page. It averages the surface and the bed over blocks of cells (2 x 2 unless `--coarsen` says otherwise), which keeps the water's volume, takes the largest `breaking` of each block, and stops at `--until` seconds if that is given. Its files are `run.json`, `bed.bin` and `frames.bin`. `version` is 2, `dtype` is `"packed"`, and `encoding` says how the bed and each field are stored, by name:
 
 | `encoding` | One value |

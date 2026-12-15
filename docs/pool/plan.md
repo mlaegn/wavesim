@@ -885,7 +885,43 @@ through the break point on the row 30 m across the pool, along the wave's own pa
 
 ### Phase 3: wave sequence design
 
-**Step 11. A small optimiser.**
+**Step 11. A small optimiser.** *Built 2026-12-15; the real-run test and basin A's designs to run on
+GitHub.*
+
+*What was built*
+
+`wavesim pool design pools/basin-a-beginner.json` (`crates/wavesim/src/pool/design.rs`): a design file
+names the pool, which of its numbers may change and between what limits, and the wave wanted. Nelder and
+Mead's simplex method, written out in about 100 lines, runs one version after another as `wavesim pool`
+does.
+
+- **The numbers.** The reef's angle, its point down the pool, the last ramp's slope and the shelf's depth,
+  the wave's height and the modules' delay: six. The stroke and its length are not numbers of their own
+  here: the modules push a solitary wave, so both follow from the height. A taper across the row of
+  modules is not in the pool format yet.
+- **The score.** How far the peel misses the speeds wanted, as a share of their middle, averaged over the
+  break line; how far the crest falls short of the height wanted; how far the longest stretch meeting
+  both falls short of the length wanted; and the wave's energy as a share of the first version's,
+  weighted 0.1. Each miss counts in proportion, not squared. Squared, the first stand-in test kept a wave
+  of 1.24 m where 1.33 m was the lowest high enough: near the aim a squared miss costs less than the
+  energy it saves.
+- **Where it starts.** At the reef's angle for which a long straight reef peels at the middle of the
+  speeds wanted, `c / sin θ`, or, with the reef as it is, at the modules' delay that turns the wave to that
+  angle. Each number is searched over its range taken as 0 to 1, and a version outside the limits, or one
+  the pool's own checks refuse, scores more than any run without running.
+- **Checked** (`crates/wavesim/tests/design.rs`, and the unit tests in `design.rs`). Rosenbrock's minimum
+  within 1e-6 in 250 evaluations. On a stand-in for the pool run that peels exactly at `c / sin θ`: the
+  reef's angle for 9 m/s from 35° in 22 runs, within 0.01°; and with the energy counted, the lowest wave
+  high enough where it breaks, within 1%. The scores, the refusals and the files are checked too. On the
+  pool run itself, a slow test: a straight reef's angle for 9 m/s within 2°, set before the first run.
+- **Two designs of basin A**, the reef as it is and only the firing changed: `pools/basin-a-beginner.json`
+  (a peel of 7 to 8 m/s, starting from the modules 0.21 s apart) and `pools/basin-a-advanced.json` (9 to
+  10 m/s, from −0.08 s). Each is up to 30 runs, an hour or two: a GitHub workflow, `design.yml`, runs one
+  and returns its log and best pool. On 0.5 m cells the wave cannot be lower than 1.2 m (2.4 cells), so the
+  beginner wave is a slower peel, not a smaller wave; a smaller one needs 0.25 m cells and eight times the
+  time.
+
+*The plan, as it was written*
 
 - **What changes.** `crates/wavesim/src/pool/design.rs`: Nelder–Mead over 3 to 6 parameters (the
   reef's angle and slope, the stroke, its length, the stagger, the amplitude taper), pure, with
@@ -1026,7 +1062,7 @@ peak (root mean square). On 10 cm cells the peaks were within 5% of these.
 | 8 | Whalin's shoal: **built** | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode: **built** | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path: **built** | 2 | 2 | 7 | slices, about 1 hour per design |
-| 11 | Optimiser | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
+| 11 | Optimiser: **built** (its designs to run on GitHub) | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
 | 12 | SWASH and FUNWAVE-TVD | 4 | 3 | 7, 8 | GitHub only |
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
 | 14 | Preprint and public page | 6 | 2–3 | 8, 9, 10 | none |
