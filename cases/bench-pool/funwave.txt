@@ -33,14 +33,17 @@ Sponge_south_width = 0.0
 Sponge_north_width = 0.0
 R_sponge = 0.85
 A_sponge = 5.0
-! The fully nonlinear equations, no friction, breaking by switching to shallow water where the
-! surface stands SWE_ETA_DEP times the still depth (0.8, FUNWAVE-TVD's default, in the benchmark).
+! The fully nonlinear equations, no friction. Breaking by eddy viscosity, FUNWAVE-TVD's default
+! (Kennedy et al. 2000): a cell starts breaking where the surface rises faster than Cbrk1 sqrt(g h),
+! and stops below Cbrk2. With it on, SWE_ETA_DEP's switch to shallow water is not used.
+VISCOSITY_BREAKING = T
+Cbrk1 = 0.65
+Cbrk2 = 0.35
 DISPERSION = T
 Gamma1 = 1.0
 Gamma2 = 1.0
 Gamma3 = 1.0
 Beta_ref = -0.531
-SWE_ETA_DEP = {swe_eta_dep}
 Cd = 0.0
 HIGH_ORDER = FOURTH
 CONSTRUCTION = HLLC
