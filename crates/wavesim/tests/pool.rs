@@ -6,8 +6,8 @@ use wavesim::Fronts;
 use wavesim::pool::metrics::{BreakPoint, Metrics, Passage, Report, Settings, metrics};
 use wavesim::pool::spec::{Beach, Modules, POOL_FORMAT, Reef as PoolReef, Ride, Wave};
 use wavesim::pool::{
-    Cut, ExportOptions, PoolBed, PoolOptions, PoolSpec, PoolSummary, STEEP, Section,
-    SectionOptions, breaking, export, run_pool,
+    Cut, DESIGN_FORMAT, Design, ExportOptions, PoolBed, PoolOptions, PoolSpec, PoolSummary, STEEP,
+    Section, SectionOptions, breaking, export, run_pool,
 };
 use wavesim::slice::{SliceOptions, Start, run_slice};
 
@@ -627,15 +627,24 @@ fn a_pool_run_over_its_limit_is_refused_before_it_starts() {
     assert!(!out.exists());
 }
 
+/// And every design file there, with the pool it starts from.
 #[test]
 fn every_pool_file_in_the_repo_passes_the_design_checks() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../pools");
-    let mut found = 0;
+    let (mut pools, mut designs) = (0, 0);
     for entry in std::fs::read_dir(dir).unwrap() {
-        PoolSpec::read(&entry.unwrap().path()).unwrap();
-        found += 1;
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        if text.contains(&format!("\"{DESIGN_FORMAT}\"")) {
+            let (design, pool) = Design::read(&path).unwrap();
+            design.pool_at(&pool, &design.start(&pool)).check().unwrap();
+            designs += 1;
+        } else {
+            PoolSpec::read(&path).unwrap();
+            pools += 1;
+        }
     }
-    assert!(found > 0);
+    assert!(pools > 0 && designs > 0);
 }
 
 /// Basin A (docs/pool/plan.md, step 7): its arm peels as a long reef does, away from the point of

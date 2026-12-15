@@ -1,5 +1,6 @@
 //! Wave pools: one wave at a time over a floor somebody designed, and what a surfer gets from it.
 
+mod design;
 mod export;
 mod floor;
 mod handoff;
@@ -7,6 +8,10 @@ pub mod metrics;
 mod run;
 pub mod spec;
 
+pub use design::{
+    Aim, DESIGN_FORMAT, Design, Designed, Knob, Minimum, Score, Tried, Vary, design, nelder_mead,
+    score, start_angle, start_delay,
+};
 pub use export::{ExportOptions, Exported, export};
 pub use floor::PoolBed;
 pub use handoff::{BEFORE_FOOT, Cut, Section, SectionOptions, section};

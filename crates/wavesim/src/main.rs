@@ -4,8 +4,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use wavesim::ocean::line;
 use wavesim::pool::{
-    ExportOptions, PoolBed, PoolOptions, PoolSpec, Section, SectionOptions, estimate_pool, export,
-    run_pool,
+    Design, ExportOptions, Knob, PoolBed, PoolOptions, PoolSpec, Section, SectionOptions, design,
+    estimate_pool, export, run_pool,
 };
 use wavesim::slice::{Case, SliceOptions, Start, run_slice, solitary};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
@@ -182,10 +182,14 @@ enum Command {
         out: Option<PathBuf>,
     },
     /// Send one wave down a wave pool: where it breaks, how fast it peels, the rides it gives, and
-    /// how long the water takes to calm down.
+    /// how long the water takes to calm down. `wavesim pool design <file>` looks for a better pool.
+    #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
     Pool {
+        #[command(subcommand)]
+        design: Option<PoolCommand>,
         /// The pool's file, e.g. pools/basin-a.json
-        spec: PathBuf,
+        #[arg(required = true)]
+        spec: Option<PathBuf>,
         /// Only check the design, and say what to expect and how long a run could take
         #[arg(long)]
         check: bool,
@@ -241,6 +245,33 @@ enum Command {
         /// Length of a stretch of coast in metres
         #[arg(long, default_value_t = 60.0)]
         stretch: f64,
+    },
+}
+
+#[derive(Subcommand)]
+enum PoolCommand {
+    /// Look for a better pool: Nelder-Mead over a few of its numbers, every version run as `wavesim
+    /// pool` runs it and scored against the wave wanted. Writes every try and the best pool
+    Design {
+        /// The design's file, e.g. pools/basin-a-design.json
+        file: PathBuf,
+        /// Only check it, and say where it starts and how long it could take
+        #[arg(long)]
+        check: bool,
+        /// Threads for the solver, at most half the machine's cores (0 = that limit)
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// The most wall-clock minutes all its runs may take together (0 = no limit). A design is
+        /// many runs: one too long for this is refused before it starts, and is better run on GitHub
+        #[arg(long, default_value_t = 12.0)]
+        max_minutes: f64,
+        /// Scheduling priority; `background` (the default) keeps the runs on macOS's efficiency
+        /// cores
+        #[arg(long, value_enum, default_value_t = Priority::Background)]
+        priority: Priority,
+        /// Output directory (default: out/design/<the design's name>)
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -392,6 +423,18 @@ fn real_main() -> Result<(), Error> {
             slice(start, &opts)
         }
         Command::Pool {
+            design:
+                Some(PoolCommand::Design {
+                    file,
+                    check,
+                    threads,
+                    max_minutes,
+                    priority,
+                    out,
+                }),
+            ..
+        } => pool_design(&file, check, threads, max_minutes, priority, out),
+        Command::Pool {
             spec,
             check,
             cell,
@@ -399,7 +442,9 @@ fn real_main() -> Result<(), Error> {
             max_minutes,
             priority,
             out,
+            ..
         } => {
+            let spec = spec.expect("clap asks for a pool's file");
             let mut spec = PoolSpec::read(&spec)?;
             if let Some(cell) = cell {
                 spec.cell_m = cell;
@@ -782,6 +827,120 @@ fn describe(spec: &PoolSpec, opts: &PoolOptions) {
             ""
         }
     );
+}
+
+fn pool_design(
+    file: &std::path::Path,
+    check: bool,
+    threads: usize,
+    max_minutes: f64,
+    priority: Priority,
+    out: Option<PathBuf>,
+) -> Result<(), Error> {
+    let (d, spec) = Design::read(file)?;
+    let background = if check {
+        cfg!(target_os = "macos") && priority == Priority::Background
+    } else {
+        lower_priority(priority)
+    };
+    let opts = PoolOptions {
+        out: out.unwrap_or_else(|| PathBuf::from("out/design").join(&d.name)),
+        threads: use_threads(threads),
+        background,
+        max_wall_seconds: (max_minutes > 0.0).then_some(max_minutes * 60.0),
+    };
+    let start = d.start(&spec);
+    let names: Vec<String> = d.vary.iter().map(|v| knob(v.what).to_string()).collect();
+    let at = |values: &[f64]| -> String {
+        names
+            .iter()
+            .zip(values)
+            .map(|(n, v)| format!("{n} {v:.3}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let (lo, hi) = d.aim.peel_speed_ms;
+    println!(
+        "design {} of {}: a peel of {lo} to {hi} m/s along {} m of the break, the wave at least \
+         {} m high where it breaks, its energy weighted {}",
+        d.name, spec.name, d.aim.length_m, d.aim.height_m, d.aim.energy_weight
+    );
+    println!("it starts from {}", at(&start));
+    let first = d.pool_at(&spec, &start);
+    let mut each = first.clone();
+    each.frame_interval_s = d.frame_interval_s;
+    let estimate = estimate_pool(&each, &opts);
+    println!(
+        "up to {} runs of at most about {} each on {} thread(s){}: {} in all (a rough guess)",
+        d.max_runs,
+        human(estimate),
+        opts.threads,
+        if opts.background {
+            " on the efficiency cores"
+        } else {
+            ""
+        },
+        human(estimate * d.max_runs as f64)
+    );
+    if check {
+        return first.check();
+    }
+    let run = |spec: &PoolSpec, o: &PoolOptions| run_pool(spec, o, |_, _| {}).map(|s| s.report);
+    let found = design(&d, &spec, &opts, run, |t| {
+        let detail = match &t.score {
+            Some(s) => format!(
+                "score {:.4}: peel {:.3}, height {:.3}, length {:.3}, energy {:.3}; median peel \
+                 {}, {:.0} m that meets the aim, in {}",
+                s.total,
+                s.peel,
+                s.height,
+                s.length,
+                s.energy,
+                s.median_peel_ms
+                    .map_or("none".into(), |v| format!("{v:.1} m/s")),
+                s.stretch_m,
+                human(t.wall_seconds)
+            ),
+            None => t.outcome.clone(),
+        };
+        println!("  {:2}  {}  {detail}", t.n, at(&t.values));
+    })?;
+    println!(
+        "{} runs in {}; {}",
+        found.runs,
+        human(found.wall_seconds),
+        match &found.stopped {
+            None => "the simplex closed in on its best".to_string(),
+            Some(why) => format!("stopped: {why}"),
+        }
+    );
+    match (found.best, &found.best_pool) {
+        (Some(b), Some(path)) => {
+            let t = &found.tried[b];
+            println!("best: {}, score {:.4}", at(&t.values), t.total);
+            println!(
+                "wrote {} and {}; run the best with `wavesim pool {}`, and cut its tube with \
+                 `wavesim slice --pool`",
+                opts.out.join("design.json").display(),
+                path.display(),
+                path.display()
+            );
+        }
+        _ => println!("no version of the pool could be run"),
+    }
+    Ok(())
+}
+
+/// How a number a design varies is written in its file.
+fn knob(k: Knob) -> &'static str {
+    match k {
+        Knob::ReefAngleDeg => "reef_angle_deg",
+        Knob::ReefXM => "reef_x_m",
+        Knob::RampRun => "ramp_run",
+        Knob::ShelfM => "shelf_m",
+        Knob::WaveHeightM => "wave_height_m",
+        Knob::ModuleDelayS => "module_delay_s",
+    }
 }
 
 fn pool(spec: &PoolSpec, opts: &PoolOptions) -> Result<(), Error> {
