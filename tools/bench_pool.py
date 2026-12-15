@@ -205,6 +205,31 @@ def incoming(run: Path) -> float:
     return float(frames(run, header)[:, :, i].max(axis=0).mean())
 
 
+ROWS_Y_M = (20.0, 35.0, 50.0)
+
+
+def rows(run: Path) -> str:
+    """The surface along three rows of the arm at every frame, kept in `rows.npz` to look at, and a
+    line per row: the steepest front it reached and where, and the highest surface over the reef."""
+    header, bed = read_run(run)
+    eta = frames(run, header)
+    dx, ny = header["dx"], header["ny"]
+    times = np.array(header["times"], float)
+    kept, lines = {"times": times, "x_m": (np.arange(header["nx"]) + 0.5) * dx}, []
+    for y in ROWS_Y_M:
+        j = min(int(y / header["dy"]), ny - 1)
+        row = eta[:, j, :]
+        kept[f"eta_{y:.0f}"], kept[f"bed_{y:.0f}"] = row, bed[j]
+        # The front faces down-pool: the surface falls with x where the wave runs in.
+        wet = (row[:, 1:] - bed[j][1:]) > 0.05
+        front = np.where(wet, -(row[:, 1:] - row[:, :-1]) / dx, 0.0)
+        k, i = np.unravel_index(np.argmax(front), front.shape)
+        lines.append(f"row y = {y:.0f} m: steepest front {np.degrees(np.arctan(front[k, i])):.1f} degrees "
+                     f"at x = {(i + 1) * dx:.1f} m, t = {times[k]:.2f} s; highest surface {row.max():.3f} m")
+    np.savez_compressed(run / "rows.npz", **kept)
+    return "\n".join(f"{run}: {line}" for line in lines)
+
+
 def crest_of(run: Path) -> float:
     """The incoming crest, from `crest.json` if `crest` wrote one, or from the frames."""
     kept = run / "crest.json"
@@ -300,6 +325,7 @@ def main(argv=None) -> int:
         crest = incoming(args.run)
         (args.run / "crest.json").write_text(json.dumps({"crest_m": crest, "at_x_m": FLAT_X_M}) + "\n")
         print(f"{args.run}: the crest is {crest:.3f} m on the flat, {FLAT_X_M:.0f} m in")
+        print(rows(args.run))
     else:
         runs = {"wavesim": args.wavesim, "funwave": args.funwave, "swash": args.swash}
         return 0 if compare(runs, args.summary) else 1

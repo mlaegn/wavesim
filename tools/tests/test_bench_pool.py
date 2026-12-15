@@ -153,3 +153,22 @@ def test_three_break_lines_are_compared_on_the_arm(tmp_path):
     assert result["later_s"]["funwave"] == pytest.approx(later)
     text = summary.read_text()
     assert "| funwave | 1.00 m |" in text and "| yes |" in text and "| no |" in text
+
+
+def test_rows_finds_the_steepest_front_and_keeps_the_rows(tmp_path):
+    # A step 1 m high falling over one cell of 0.5 m, running in down x: a front of 63 degrees.
+    nx, ny, dx = 40, 120, 0.5
+    bed = np.full((ny, nx), -4.0, np.float32)
+    eta = np.zeros((2, ny, nx), np.float32)
+    eta[1, :, :20] = 1.0
+    run = tmp_path / "run"
+    run.mkdir()
+    bed.tofile(run / "bed.f32")
+    eta.tofile(run / "frames.f32")
+    (run / "run.json").write_text(json.dumps({
+        "nx": nx, "ny": ny, "dx": dx, "dy": dx, "bed": "bed.f32", "frames": "frames.f32",
+        "frame_count": 2, "fields": ["eta"], "times": [0.0, 0.5]}))
+    said = bench_pool.rows(run)
+    assert "steepest front 63.4 degrees at x = 10.0 m, t = 0.50 s" in said
+    kept = np.load(run / "rows.npz")
+    assert kept["eta_35"].shape == (2, nx) and kept["times"].tolist() == [0.0, 0.5]
