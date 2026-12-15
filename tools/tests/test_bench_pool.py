@@ -70,6 +70,9 @@ def test_both_models_get_wavesim_s_floor_and_wave(tmp_path):
                  "PLOT_INTV = 0.05", "TOTAL_TIME = 10.0"):
         assert line in fw
     assert "WAVEMAKER = INI_SOL" in fw and f"XWAVEMAKER = {bench_pool.FUNWAVE_START_M}" in fw
+    assert "SWE_ETA_DEP = 0.8\n" in fw
+    bench_pool.prepare(tmp_path / "run", tmp_path / "moved", 10.0, 0.05, funwave_switch=50.0)
+    assert "SWE_ETA_DEP = 50.0\n" in (tmp_path / "moved/funwave/input.txt").read_text()
     sw = (tmp_path / "in/swash/pool.sws").read_text()
     assert "CGRID REGULAR 0.25 0.25 0. 5.5 3.5 11 7" in sw
     assert "SPONGELAYER EAST 2.0" in sw and "COMPUTE 000000.000 0.01 SEC 000010.000" in sw

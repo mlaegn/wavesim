@@ -95,7 +95,10 @@ def fill(template: Path, values: dict) -> str:
     return text
 
 
-def prepare(run: Path, out: Path, total_s: float, every_s: float) -> None:
+def prepare(run: Path, out: Path, total_s: float, every_s: float, funwave_switch: float = 0.8) -> None:
+    """FUNWAVE-TVD and SWASH inputs for the wave in a wavesim run. `funwave_switch` is FUNWAVE-TVD's
+    SWE_ETA_DEP: it drops its dispersive terms in a cell where the surface stands more than this
+    times the still depth. 0.8 is its default; anything else is a diagnostic, not the benchmark."""
     header, bed = read_run(run)
     spec = header["waves"]["pool_spec"]
     if spec["modules"].get("delay_s", 0.0) != 0.0:
@@ -108,7 +111,7 @@ def prepare(run: Path, out: Path, total_s: float, every_s: float) -> None:
     values = {
         "name": spec["name"], "nx": nx, "ny": ny, "dx": dx, "total_s": total_s, "every_s": every_s,
         "height_m": spec["wave"]["height_m"], "depth_m": spec["depth_m"], "beach_m": beach,
-        "start_m": FUNWAVE_START_M,
+        "start_m": FUNWAVE_START_M, "swe_eta_dep": funwave_switch,
         # SWASH's grid has its points at wavesim's cell centres.
         "x0": dx / 2, "y0": dx / 2, "xlen": (nx - 1) * dx, "ylen": (ny - 1) * dx,
         "mx": nx - 1, "my": ny - 1, "end": hhmmss(total_s),
@@ -338,6 +341,7 @@ def main(argv=None) -> int:
     a.add_argument("out", type=Path)
     a.add_argument("--total", type=float, default=35.0)
     a.add_argument("--every", type=float, default=0.05)
+    a.add_argument("--funwave-switch", type=float, default=0.8)
     b = sub.add_parser("convert")
     b.add_argument("model", choices=["funwave", "swash"])
     b.add_argument("output", type=Path)
@@ -353,7 +357,7 @@ def main(argv=None) -> int:
     c.add_argument("--summary", type=Path)
     args = p.parse_args(argv)
     if args.what == "prepare":
-        prepare(args.run, args.out, args.total, args.every)
+        prepare(args.run, args.out, args.total, args.every, args.funwave_switch)
     elif args.what == "convert":
         convert(args.model, args.output, args.run, args.out, args.every)
     elif args.what == "crest":

@@ -39,6 +39,10 @@ on:
         description: "Run basin A in wavesim, FUNWAVE-TVD and SWASH (bench.yml, about an hour)"
         type: boolean
         default: false
+      funwave_switch:
+        description: "With bench: FUNWAVE-TVD's SWE_ETA_DEP (0.80, its default, is the benchmark)"
+        type: string
+        default: "0.80"
       design:
         description: "Run this pool design (design.yml), e.g. pools/basin-a-beginner.json"
         type: string
@@ -117,6 +121,8 @@ jobs:
   bench:
     if: github.event_name == 'workflow_dispatch' && inputs.bench
     uses: ./.github/workflows/bench.yml
+    with:
+      funwave_switch: ${{ inputs.funwave_switch }}
 
   design:
     if: github.event_name == 'workflow_dispatch' && inputs.design != ''

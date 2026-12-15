@@ -16,10 +16,21 @@ env:
   SWASH_SHA256: c8a2e149e4c1583f3f5a10fa6e9fa110e6db7d1eb41978420a4a387877ac397f
   FUNWAVE: b4c322e7582035ee19df8e6409a3dfedaff1cb96
   STEEP_DEG: 15
+  # FUNWAVE-TVD's SWE_ETA_DEP; 0.80, its default, is the benchmark, anything else a diagnostic.
+  FUNWAVE_SWITCH: ${{ inputs.funwave_switch || '0.80' }}
 
 on:
   workflow_call:
+    inputs:
+      funwave_switch:
+        type: string
+        default: "0.80"
   workflow_dispatch:
+    inputs:
+      funwave_switch:
+        description: "FUNWAVE-TVD's SWE_ETA_DEP (0.80 is the benchmark)"
+        type: string
+        default: "0.80"
 
 jobs:
   wavesim:
@@ -94,7 +105,9 @@ jobs:
           find funwave-src/funwave-work -maxdepth 1 -type f -executable -name 'funwave*' -ls
       - name: Run it
         run: |
-          python tools/bench_pool.py prepare out/bench/wavesim out/bench/in --total "$TOTAL_S" --every "$EVERY_S"
+          python tools/bench_pool.py prepare out/bench/wavesim out/bench/in --total "$TOTAL_S" --every "$EVERY_S" \
+            --funwave-switch "$FUNWAVE_SWITCH"
+          grep SWE_ETA_DEP out/bench/in/funwave/input.txt
           exe=$(find funwave-src/funwave-work -maxdepth 1 -type f -executable -name 'funwave*' | head -1)
           echo "running $exe"
           cd out/bench/in/funwave
@@ -184,6 +197,11 @@ jobs:
           path: out/bench
           pattern: "{wavesim,funwave,swash}"
       - run: python -m pip install numpy
+      - name: Say when FUNWAVE-TVD's switch was moved
+        if: env.FUNWAVE_SWITCH != '0.80'
+        run: |
+          echo "**A diagnostic, not the benchmark:** FUNWAVE-TVD ran with SWE_ETA_DEP = $FUNWAVE_SWITCH, not its default 0.80." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
       - run: python tools/bench_pool.py compare out/bench/wavesim out/bench/funwave out/bench/swash --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

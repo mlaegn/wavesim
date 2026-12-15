@@ -33,13 +33,14 @@ Sponge_south_width = 0.0
 Sponge_north_width = 0.0
 R_sponge = 0.85
 A_sponge = 5.0
-! The fully nonlinear equations, no friction, breaking by switching to shallow water at 0.8.
+! The fully nonlinear equations, no friction, breaking by switching to shallow water where the
+! surface stands SWE_ETA_DEP times the still depth (0.8, FUNWAVE-TVD's default, in the benchmark).
 DISPERSION = T
 Gamma1 = 1.0
 Gamma2 = 1.0
 Gamma3 = 1.0
 Beta_ref = -0.531
-SWE_ETA_DEP = 0.80
+SWE_ETA_DEP = {swe_eta_dep}
 Cd = 0.0
 HIGH_ORDER = FOURTH
 CONSTRUCTION = HLLC
