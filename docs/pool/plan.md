@@ -1006,7 +1006,7 @@ Points along the way where there is something to show:
   theory.
 - After step 5: the same peel as an 11-hour 3D run, from a few minutes of wavesim.
 - After step 7: basin A's numbers, locally.
-- After steps 8 and 9: a public link.
+- After steps 8 and 9: basin A playable in a browser (kept local for now, see decision 2 below).
 - After step 10: tubes along a pool's break, beside the Surf Ranch measurements.
 - After step 11: the same basin making two different waves.
 
@@ -1039,7 +1039,9 @@ Points along the way where there is something to show:
    as volume fluxes, steps 1 and 2) is the recommendation. A source moving along a track
    (step 2b) is cheap to add after.
 2. **Where the public page lives.** GitHub Pages on the public wavesim repo, or an artifact
-   page, and whether it goes up before or after step 10's tubes.
+   page, and whether it goes up before or after step 10's tubes. *Decided 2026-12-15: basin A stays
+   local for now (`wavesim export`, then the viewer from `npm run dev`). The page goes up once there
+   is more to show, after step 10's tubes or step 11's two waves.*
 3. **Compute for design sweeps.** GitHub Actions on demand is the recommendation (half an hour to
    an hour and a half per sweep). The laptop can do a short one, guarded; anything bigger is a
    rented machine.
