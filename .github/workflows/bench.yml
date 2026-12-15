@@ -75,19 +75,17 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/fengyanshi/FUNWAVE-TVD funwave-src
           git -C funwave-src log -1 --format='FUNWAVE-TVD at %H, %cs'
-          cd funwave-src/src
-          sed -n 1,40p Makefile
-          sed -i -E 's/^#? *FLAG_1 *=.*/FLAG_1 = -DDOUBLE_PRECISION/; s/^#? *FLAG_2 *=.*/FLAG_2 = -DPARALLEL/; s/^#? *FLAG_4 *=.*/FLAG_4 = -DCARTESIAN/; s/^FC *=.*/FC = mpif90/' Makefile
-          make
-          ls -l
+          make -C funwave-src COMPILER=gnu PRECISION=double MPI=mpich PARALLEL=true
+          find funwave-src/funwave-work -maxdepth 1 -type f -executable -name 'funwave*' -ls
       - name: Run it
         run: |
           python tools/bench_pool.py prepare out/bench/wavesim out/bench/in --total "$TOTAL_S" --every "$EVERY_S"
-          exe=$(find funwave-src/src -maxdepth 1 -type f -executable -name 'funwave*' | head -1)
+          exe=$(find funwave-src/funwave-work -maxdepth 1 -type f -executable -name 'funwave*' | head -1)
           echo "running $exe"
           cd out/bench/in/funwave
           mkdir -p output
-          mpirun -np 4 "$GITHUB_WORKSPACE/$exe" input.txt
+          # What it prints says when it wrote each frame.
+          mpirun -np 4 "$GITHUB_WORKSPACE/$exe" input.txt | tee output/funwave.log | grep -v "PRINTING FILE" | tail -40
       - name: Measure it
         run: |
           python tools/bench_pool.py convert funwave out/bench/in/funwave/output out/bench/wavesim out/bench/funwave --every "$EVERY_S"

@@ -118,7 +118,9 @@ def prepare(run: Path, out: Path, total_s: float, every_s: float) -> None:
 
 def funwave_frames(folder: Path, nx: int, ny: int, every_s: float):
     """FUNWAVE-TVD's `eta_00000`, `eta_00001`, ... in binary: raw doubles, x fastest, south first.
-    Frame `k` is at `k * every_s`: it writes the first step past each, a step late at most."""
+    It writes a frame at the first step past each `every_s`, and says when in what it prints
+    (`PRINTING FILE NO. n TIME/TOTAL: t`), kept in `funwave.log`; without that, frame `k` is taken
+    to be at `k * every_s`, a step early at most."""
     files = sorted(folder.glob("eta_[0-9][0-9][0-9][0-9][0-9]"))
     if not files:
         raise SystemExit(f"{folder}: no eta_ files")
@@ -129,7 +131,12 @@ def funwave_frames(folder: Path, nx: int, ny: int, every_s: float):
             raise SystemExit(f"{f}: {raw.size} values, not {nx} x {ny}")
         out.append(raw.reshape(ny, nx))
     numbers = [int(f.name.split("_")[1]) for f in files]
-    return np.array(numbers, float) * every_s, np.stack(out)
+    said = {}
+    log = folder / "funwave.log"
+    if log.exists():
+        for m in re.finditer(r"PRINTING FILE NO\.\s*(\d+)\s+TIME/TOTAL:\s*([-+.\dEe]+)", log.read_text()):
+            said[int(m.group(1))] = float(m.group(2))
+    return np.array([said.get(n, n * every_s) for n in numbers]), np.stack(out)
 
 
 def swash_frames(folder: Path, bed: np.ndarray):

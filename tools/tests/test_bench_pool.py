@@ -95,6 +95,13 @@ def test_funwave_s_frames_come_back_as_a_run(tmp_path):
     bench_pool.convert("funwave", out, tmp_path / "run", tmp_path / "fw", 0.05)
     header = json.loads((tmp_path / "fw/run.json").read_text())
     assert header["times"] == pytest.approx([0.0, 0.05, 0.1])
+    # Where it said when it wrote them, those times.
+    (out / "funwave.log").write_text(
+        " PRINTING FILE NO.     1 TIME/TOTAL:      0.053/    10.000\n"
+        " PRINTING FILE NO.     2 TIME/TOTAL:      0.104/    10.000\n")
+    bench_pool.convert("funwave", out, tmp_path / "run", tmp_path / "fw", 0.05)
+    header = json.loads((tmp_path / "fw/run.json").read_text())
+    assert header["times"] == pytest.approx([0.0, 0.053, 0.104])
     assert header["fields"] == ["eta"] and "pool" not in header
     assert header["waves"]["pool_spec"] == SPEC
     eta = bench_pool.frames(tmp_path / "fw", header)

@@ -5,14 +5,15 @@ SET LEVEL 0.0 GRAV 9.81
 MODE NONSTATIONARY TWODIMENSIONAL
 $ Points at wavesim's cell centres.
 CGRID REGULAR {x0} {y0} 0. {xlen} {ylen} {mx} {my}
+$ Two layers, right after the grid as SWASH asks.
+VERTICAL 2
 INPGRID BOTTOM REGULAR {x0} {y0} 0. {mx} {my} {dx} {dx}
 READINP BOTTOM 1. 'bottom.txt' 3 0 FREE
 $ wavesim's push: the discharge per metre through the west boundary, hhmmss.mmm and m2/s.
 BOUNDCOND SIDE WEST BTYPE DISCH CONSTANT SERIES 'west.bnd' 7
 $ The beach.
 SPONGELAYER EAST {beach_m}
-$ Two layers and the breaking switch, as the manual advises for a few layers.
-VERTICAL 2
+$ The breaking switch, as the manual advises for a few layers.
 NONHYDROSTATIC BOX 1.
 BREAKING
 TIMEI 0.2 0.5
