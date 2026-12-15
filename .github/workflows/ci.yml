@@ -36,7 +36,7 @@ on:
         type: string
         default: ""
       bench:
-        description: "Run basin A in wavesim, FUNWAVE-TVD and SWASH (bench.yml, about an hour)"
+        description: "Run basin A in wavesim, FUNWAVE-TVD and SWASH (bench.yml, about 15 minutes)"
         type: boolean
         default: false
       design:

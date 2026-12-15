@@ -84,6 +84,14 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 - `riders`: how many rides are at least `min_ride_m` long.
 - `energy_j` (the water's energy in one wave), `reset_s` (from the break until less than 2% of that is left and the water moves at under 0.1 m/s) and `waves_per_hour`; each `null` if the run did not measure it.
 
+**Measured from frames.** `wavesim pool measure <run> [--pool <file>] [--steep-deg <angle>] [--out <file>]` finds the same `break_line`, `rides` and `riders` from the frames of any run that has `eta`: wavesim's own, or another model's turned into a wavesim run (`tools/bench_pool.py convert`, whose `run.json` has `source.model`, `"funwave"` or `"swash"`, and `fields` `["eta"]` alone). It writes `measured.json` in the run's folder unless `--out` says otherwise: `settings`, `break_line`, `rides` and `riders` as above, `energy_j`, `reset_s` and `waves_per_hour` as `null`, and `steep_deg`, the front's slope that counted as breaking (30 unless `--steep-deg` said otherwise). The pool is the one in the run's `waves.pool_spec`, or `--pool`.
+
+**The benchmark's files** (`tools/bench_pool.py`, step 12 of [the pool plan](pool/plan.md)). Beside each model's run and its `measured.json`:
+
+- `crest.json`: `crest_m`, the incoming crest's height averaged across the pool where it passes `at_x_m` on the flat floor; `passes_start_s`, when it passes `start_m` (wavesim's run only; FUNWAVE-TVD's times are shifted by it).
+- `rows.npz`: `times` (s), `x_m`, and for the rows `y` = 20, 35 and 50 m, `eta_<y>` (m, one row per frame) and `bed_<y>` (m, below still water negative).
+- `bench.json`, from `compare`: the arm's `rows` (their `y_m`) that break in all three; per model (`wavesim`, `funwave`, `swash`) `crest_m`, the medians `peel_ms`, `height_m` and `depth_m`, and `later_s` (when each row breaks against wavesim's, the median); `steep_deg`; the `bounds` (`break_m`, and `peel` and `height` as fractions); and `within`, whether both models met them.
+
 **Pool files.** What `wavesim pool` reads, e.g. [`pools/basin-a.json`](../pools/basin-a.json). Lengths are in metres; `x` runs from the modules (0) to the beach and `y` across the pool. A field it does not know is an error, so a misspelt one is not silently ignored.
 
 | Field | What it is |

@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; steps 1 to 5, 7a, 7, 8 and 9 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 to 5, 7a and 7 to 12 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -50,7 +50,10 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   0.5% of full theory, and a row fired for 30° sends its wave at 30.1°. Step 7a then put the ocean code
   in its own folder, and step 7 added `wavesim pool`, which runs a whole pool from a file. Step 8
   checked waves focused by a shaped floor against a laboratory tank, and step 9 made a run small enough
-  to put on a web page and gave the viewer a pool mode.
+  to put on a web page and gave the viewer a pool mode. Step 10 slices a pool wave along its own path for
+  its tube, step 11 tunes a pool's numbers by optimiser, and step 12 ran basin A in SWASH and
+  FUNWAVE-TVD: the peel speed and the height at the break agree within 1% and 10%, where it breaks
+  within 4.5 m.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -1008,7 +1011,74 @@ peak (root mean square). On 10 cm cells the peaks were within 5% of these.
 - **To show.** "Focusing over a shaped floor, against laboratory data": the one external check
   a pool engineer will ask about first.
 
-**Step 12. SWASH and FUNWAVE-TVD.**
+**Step 12. SWASH and FUNWAVE-TVD.** *Built 2026-12-15, basin A only. The peel speed and the height
+at the break are within their bounds; where the wave breaks is not.*
+
+*What was built*
+
+`.github/workflows/bench.yml`, started from CI (`gh workflow run ci.yml -f bench=true --ref <branch>`),
+builds SWASH 12.01 and FUNWAVE-TVD (commit `b4c322e`) from source on a GitHub Linux machine and sends
+basin A's wave down all three models on the same grid and floor: 0.5 m cells, 170 by 60 m, the modules
+firing together, 35 s. wavesim takes 3 minutes there, FUNWAVE-TVD 3 and SWASH 9.
+`tools/bench_pool.py` writes each model's input from wavesim's run, turns its output back into a wavesim
+run, and compares; `wavesim pool measure` then reads all three runs the same way, wavesim's own
+included.
+
+- **The same wave.** SWASH (two layers, its breaking switch on) takes the very discharge wavesim's
+  modules push in, through its west boundary. FUNWAVE-TVD (fully nonlinear, breaking by eddy viscosity,
+  its default) does not take a discharge: its own solitary wave starts whole 35 m from the wall
+  (`INI_SOL`), with its clock set so its crest passes there when wavesim's does. Sending the wave in at
+  the wall instead (`LEF_SOL`) sets only the surface there, not the water's speed, and made a wave of
+  0.85 m for 1.2. On the flat floor, 50 m in, the crests are 1.233 m in wavesim, 1.164 m in FUNWAVE-TVD
+  and 1.250 m in SWASH. The floors are the same to the millimetre.
+- **Breaking at a front of 15°, in all three.** wavesim counts a row as breaking where its front first
+  stands at 30°. On the reef's top its front stands at 40 to 44°, a bore one or two cells wide. SWASH's
+  breaking spreads its front over several cells: it stays near 20° and never reaches 30°, and
+  FUNWAVE-TVD's stands at 26 to 30°. So the benchmark measures all three at 15° (`pool measure
+  --steep-deg 15`), decided before the run below and with the bounds unchanged; wavesim's own 30° point
+  is reported beside it, 6 m further in. Pool runs keep 30°.
+
+On the 80 rows of the reef's arm from 15 m past its point to 5 m from the wall:
+
+| | wavesim | FUNWAVE-TVD | SWASH |
+|---|---|---|---|
+| Crest on the flat, 50 m in | 1.233 m | 1.164 m | 1.250 m |
+| Peel speed (median) | 8.54 m/s | 8.62 m/s (+1.0%) | 8.59 m/s (+0.6%) |
+| Height at the break (median) | 1.246 m | 1.195 m (−4.1%) | 1.132 m (−9.2%) |
+| Where it breaks, against wavesim (median, every row) | | 3.0 m further out (2.5 to 3.5) | 1.5 m further in (0.5 to 2.5) |
+| Depth at the break (median) | 0.73 m | 1.03 m | 0.59 m |
+| When it breaks, against wavesim (median) | | 0.10 s sooner | 0.06 s later |
+
+The bounds, set before the runs: every row's break point within 2 m, the median peel speed and height at
+the break within 10%. Against both models the peel speed and the height pass, and the break point
+fails: on every row against FUNWAVE-TVD, and on 4 rows of 80 against SWASH, each 2.5 m, one cell past
+the bound.
+
+- **Why the break points differ.** All three fronts are measured from frames 0.05 s apart, over the
+  same two cells. On the flat floor FUNWAVE-TVD's and SWASH's fronts are at 6.0 and 6.1°, near the
+  6.25° of an exact solitary wave of 1.2 m in 4 m; wavesim's is gentler, at 5.5°. Up the reef's slope
+  FUNWAVE-TVD's and SWASH's stay together down to about 1.8 m of water; below that FUNWAVE-TVD's
+  steepens faster, and at 1.0 m it is at 15.1° against SWASH's 13.6° and wavesim's 12.2°. There the
+  front's slope rises by only 1 to 2° per metre, so a front 10% steeper reaches 15° metres sooner.
+- **A 15° front is not breaking in every model.** FUNWAVE-TVD starts breaking a cell where the surface
+  rises faster than 0.65 `√(g h)`. Read from its frames, that happens about 5 m past its 15° point, at
+  0.53 to 0.57 m of water and a front of about 22°: within 1 m of SWASH's 15° points, and 1.5 to 2.5 m
+  past wavesim's (three rows checked). SWASH's own breaking switches on near 1.0 m of water and holds
+  its front back, from 13.6 to 12.0°, before it steepens again. So wavesim landing near SWASH at 15° is
+  partly chance: its front is gentler all the way, and SWASH's breaking slows SWASH's.
+- **What it means for pools.** How fast a wave peels along the reef and how high it is where it breaks
+  agree across the three models to 1% and 10%. Where along a row it breaks they place within 4.5 m of
+  one another, wavesim between the other two: a break line known to about ±3 m, not 2.
+- **On the way.** FUNWAVE-TVD needs OpenMPI here: with MPICH each of its four processes ran the whole
+  pool alone. Our input first said it broke by switching to shallow water where the surface stands 0.8
+  of the depth (`SWE_ETA_DEP`); a run with that moved to 1.5 came out the same to 0.01 mm, which is how
+  it showed that FUNWAVE-TVD's eddy-viscosity breaking, on unless the input turns it off, ignores that
+  switch. The input now says `VISCOSITY_BREAKING = T` itself.
+- **Left out.** Whalin's shoal in the two models, which the plan had here too; basin A's modules fired
+  in turn (the tool refuses a delay, which SWASH's single west boundary cannot take); and the tube,
+  which none of the three resolve.
+
+*The plan, as it was written*
 
 - **What changes.** A workflow that builds both from source on a GitHub Linux runner and runs
   basin A and Whalin's shoal on the same grids. FUNWAVE-TVD uses the same kind of source:
@@ -1070,7 +1140,7 @@ peak (root mean square). On 10 cm cells the peaks were within 5% of these.
 | 9 | Export and viewer pool mode: **built** | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path: **built** | 2 | 2 | 7 | slices, about 1 hour per design |
 | 11 | Optimiser: **built** (its designs to run on GitHub) | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
-| 12 | SWASH and FUNWAVE-TVD | 4 | 3 | 7, 8 | GitHub only |
+| 12 | SWASH and FUNWAVE-TVD: **built** (basin A; Whalin's shoal is not) | 4 | 3 | 7, 8 | GitHub only |
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
 | 14 | Preprint and public page | 6 | 2–3 | 8, 9, 10 | none |
 
@@ -1089,6 +1159,7 @@ Points along the way where there is something to show:
 - After steps 8 and 9: basin A playable in a browser (kept local for now, see decision 2 below).
 - After step 10: tubes along a pool's break, beside the Surf Ranch measurements.
 - After step 11: the same basin making two different waves.
+- After step 12: basin A in two published models, with the peel speed within 1% of both.
 
 ## Honest limits of the whole approach
 

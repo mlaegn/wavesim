@@ -13,9 +13,14 @@ and how high the wave is there. `.github/workflows/bench.yml` runs it all on Git
 
 The wave. wavesim's modules push water in at the wall `x = 0`, as much per metre as a solitary wave
 carries past a point: `q(t) = c H sech^2(k c (t - t0))`. SWASH takes exactly that, as a discharge
-through its west boundary. FUNWAVE-TVD sends a solitary wave in from its left boundary
-(`WAVEMAKER = LEF_SOL`), the shape of its own equations. The crest each brings is measured on the flat
-floor, 15 m from the wall, and reported beside the rest.
+through its west boundary. FUNWAVE-TVD starts its own solitary wave whole, its crest FUNWAVE_START_M
+from the wall (`WAVEMAKER = INI_SOL`), and its times are shifted so the crest passes there when
+wavesim's does. The crest each brings is measured on the flat floor, FLAT_X_M from the wall, and
+reported beside the rest.
+
+Breaking. wavesim's bore stands at 40 degrees and more, SWASH's spread front near 20, so the three are
+measured at one front slope given to `pool measure --steep-deg` (15 in bench.yml), and compare refuses
+runs measured at different ones.
 """
 
 import argparse

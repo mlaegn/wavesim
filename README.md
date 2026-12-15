@@ -56,7 +56,7 @@ Design rules:
 | [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
 | [docs/ocean/pipeline.md](docs/ocean/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
 | [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, the steps to Basilisk and 3D, and basin A's tube along its break |
-| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a, 7, 8, 9, 10 and 11 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
+| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a and 7 to 12 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
 | [docs/v1-breaking-wave.md](docs/v1-breaking-wave.md) | One breaking wave in waveslice, OpenFOAM and Basilisk, scored against Surf Ranch lidar: the short write-up, with figures |
 | [docs/3d-box.md](docs/3d-box.md) | A scope, parked after V1 and a first 3D strip: a 3D Basilisk box around the break, to see whether the peel makes a bigger tube. A made-up 20° peel says no: its tube is 9% smaller than straight |
 | [docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
@@ -319,6 +319,12 @@ gh workflow run design.yml -f design=pools/basin-a-beginner.json --ref <branch> 
 
 It starts where the formula for a long straight reef puts the reef's angle, or the modules' delay: so the runs go on what that formula does not know, the point, the ends and the height. Every version tried, and how it scored, goes to `out/design/<name>/design.json`, and the best to `best.json`, a pool file of its own. A design is tens of runs, an hour or two for basin A, so it is refused on the laptop unless `--max-minutes` allows it all, and the workflow runs it on GitHub's machines.
 
+**Against other models.** `wavesim pool measure <run>` reads a run's frames for where each row breaks, how fast the break runs and how high the wave is there, and `--steep-deg` sets the front's slope that counts as breaking (30° by default, as in a pool run). The benchmark sends basin A's wave down wavesim, SWASH and FUNWAVE-TVD on GitHub's machines and measures all three this way, at 15°:
+
+```bash
+gh workflow run ci.yml -f bench=true --ref <branch>   # about 15 minutes; the table is in the run's summary
+```
+
 `pools/basin-a.json` is a pool of our own: a straight wave meets a V-shaped reef and peels both ways from its point. The model, what it can and cannot say about a pool, and what comes next are in [docs/pool/plan.md](docs/pool/plan.md).
 
 ## Numerics
@@ -385,6 +391,7 @@ Choose the order with `Solver::with_order`; the default is `Order::Second`. Add 
 | Big swell in deep water | A 2.5 m, 14 s swell in 8 m keeps at least 90% of its energy over 400 m (measured 95%); shallow water keeps 14% |
 | Shoaling and breaking on a 1:30 beach | Shoaling from 6 to 3.5 m of x1.15 matches Green's law (x1.14); the tallest wave has `H/h` 0.81 at 2.8 m depth (textbook 0.55 to 1.2; Goda about 0.9); the surf zone stays depth-limited, its height falling steadily with the depth (`H/h` up to 1.01 in 1 to 2.5 m, where saturated surf zones sit at 0.5 to 0.65: too tall, see the surf-zone row below) |
 | Breaking against a laboratory beach | Ting & Kirby's (1994) spilling (0.125 m, 2 s) and plunging (0.128 m, 5 s) breakers on a 1:35 slope, made by a relaxation zone pulling towards a cnoidal wave tuned to the measured incident height: the wave is tallest within 0.5 m of where the laboratory saw it break, a bound set before the first run (measured 0.26 m late and 0.31 m early on 5 cm cells, depth at breaking within 1 cm; within 0.4 m on 10 and 2.5 cm cells too, when the incident wave was still tuned on the envelope). Where the switch first reads breaking moves with the cell size and is reported, not tested |
+| A pool wave in two other models | Basin A in SWASH and FUNWAVE-TVD on the same grid and floor, all three measured at a front of 15°: the median peel speed within 10% of both (measured +0.6% and +1.0%) and the height at the break within 10% (−9.2% and −4.1%); every row's break point within 2 m fails, at 1.5 m (median) and 2.5 m (worst) from SWASH and 3.0 and 3.5 m from FUNWAVE-TVD, wavesim between the two, because the models steepen a shoaling front at different rates. On GitHub (`bench.yml`); see [docs/pool/plan.md](docs/pool/plan.md), step 12 |
 | Focusing by a shaped floor, against a laboratory tank | Whalin's (1971) waves over a floor of half-circular depth lines. At 2 s the first harmonic's peak is within 10% of the measured one (measured 3% high); at 3 s it is 16% high, outside that bound, as another solver of the same equations has it, and is held to 20% of the tank and 5% of that solver (measured 3%); see [docs/pool/plan.md](docs/pool/plan.md), step 8 |
 | Surf zone against a laboratory beach | Ting & Kirby's spilling breaker, measured height across the surf zone: inner surf zone (0.17 to 0.05 m deep) within 15% of the laboratory's by the median, no station off by more than 30%, bounds set before the first run. By default the model is 1.66 times as tall (`H/d` near 1.0 against 0.6); following breaking fronts (`Breaking::viscosity`, off by default because it breaks the plunging breaker 0.86 m early) gives 1.04, worst station 11%, and the test runs with it. See [docs/dispersion.md](docs/dispersion.md) |
 | Cnoidal waves | Height, zero mean and period exact; wavelength within 2% of the reported 3.85 m (3.785 m); the long-wave limit for a small wave |
@@ -473,8 +480,9 @@ wavesim/
 │   ├── direction.py            # which way a run's waves travel where they break, and their peel
 │   ├── spot_sheet.py           # a spot's runs boiled down to its sheet: breaking zone, takeoffs, map
 │   ├── module_row.py           # the picture of a row of wave-maker modules
+│   ├── bench_pool.py           # basin A in SWASH and FUNWAVE-TVD: their inputs, their output as runs, the comparison
 │   ├── sheet_preview.html      # the sheet's preview map (Leaflet on satellite imagery)
-│   └── tests/test_{fetch_spot,merge_bed,fetch_line,direction,spot_sheet}.py
+│   └── tests/test_{fetch_spot,merge_bed,fetch_line,direction,spot_sheet,bench_pool}.py
 └── crates/
     ├── wavecore/               # pure numerics; its only dependency, rayon, is optional
     │   ├── src/
