@@ -4,8 +4,9 @@ as wavesim runs without turning or shifting them.
 A made-up pool run 12 x 8 cells, its floor sloping along x and y so that a flip shows. Each model's
 output is made up from a known surface, written the way that model writes it.
 """
-
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -70,6 +71,10 @@ def test_both_models_get_wavesim_s_floor_and_wave(tmp_path):
     for line in ("Mglob = 12", "Nglob = 8", "DX = 0.5", "AMP = 1.2", "DEP = 4.0", "Sponge_east_width = 2.0",
                  "PLOT_INTV = 0.05", "TOTAL_TIME = 10.0"):
         assert line in fw
+    # LAGTIME is a distance: the crest's path from the start to the wall at the push's peak.
+    t, q = bench_pool.push(json.loads((tmp_path / "run/run.json").read_text())["waves"]["pool_spec"])
+    lag = float(re.search(r"LAGTIME = ([\d.]+)", fw).group(1))
+    assert lag == pytest.approx(t[np.argmax(q)] * math.sqrt(9.81 * 5.2), rel=1e-3)
     sw = (tmp_path / "in/swash/pool.sws").read_text()
     assert "CGRID REGULAR 0.25 0.25 0. 5.5 3.5 11 7" in sw
     assert "SPONGELAYER EAST 2.0" in sw and "COMPUTE 000000.000 0.01 SEC 000010.000" in sw

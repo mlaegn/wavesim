@@ -57,10 +57,15 @@ def frames(run: Path, header) -> np.ndarray:
     return data[:, fields.index("eta")]
 
 
+def celerity(spec) -> float:
+    """A solitary wave's speed, sqrt(g (d + H))."""
+    return math.sqrt(G * (spec["depth_m"] + spec["wave"]["height_m"]))
+
+
 def push(spec) -> tuple[np.ndarray, np.ndarray]:
     """The discharge per metre wavesim's modules push in, fired together: times and values."""
     h, d = spec["wave"]["height_m"], spec["depth_m"]
-    c = math.sqrt(G * (d + h))
+    c = celerity(spec)
     rate = math.sqrt(3 * h / (4 * d * d * (d + h))) * c
     peak = PUSH_REACH / rate
     t = np.arange(0.0, 2 * peak + 1e-9, 0.02)
@@ -99,7 +104,8 @@ def prepare(run: Path, out: Path, total_s: float, every_s: float) -> None:
     values = {
         "name": spec["name"], "nx": nx, "ny": ny, "dx": dx, "total_s": total_s, "every_s": every_s,
         "height_m": spec["wave"]["height_m"], "depth_m": spec["depth_m"], "beach_m": beach,
-        "peak_s": round(float(t[np.argmax(q)]), 3),
+        # FUNWAVE-TVD's LAGTIME is a distance: its wall's surface is A sech^2(k (LAGTIME - c t)).
+        "lag_m": round(float(t[np.argmax(q)]) * celerity(spec), 3),
         # SWASH's grid has its points at wavesim's cell centres.
         "x0": dx / 2, "y0": dx / 2, "xlen": (nx - 1) * dx, "ylen": (ny - 1) * dx,
         "mx": nx - 1, "my": ny - 1, "end": hhmmss(total_s),

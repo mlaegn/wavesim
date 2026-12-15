@@ -16,10 +16,11 @@ PLOT_INTV = {every_s}
 PLOT_INTV_STATION = 1000.0
 SCREEN_INTV = 1.0
 ! A solitary wave from the left boundary, the crest passing it at the peak of wavesim's push.
+! LAGTIME is in metres: the boundary's surface is AMP sech^2(k (LAGTIME - c t)) (samples.F).
 WAVEMAKER = LEF_SOL
 AMP = {height_m}
 DEP = {depth_m}
-LAGTIME = {peak_s}
+LAGTIME = {lag_m}
 PERIODIC = F
 ! The beach: a sponge along the far end, as wide as wavesim's.
 DIFFUSION_SPONGE = F
