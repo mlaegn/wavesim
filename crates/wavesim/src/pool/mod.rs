@@ -2,12 +2,14 @@
 
 mod export;
 mod floor;
+mod handoff;
 pub mod metrics;
 mod run;
 pub mod spec;
 
 pub use export::{ExportOptions, Exported, export};
 pub use floor::PoolBed;
+pub use handoff::{BEFORE_FOOT, Cut, Section, SectionOptions, section};
 pub use run::{PoolOptions, PoolSummary, estimate_pool, run_pool};
 pub use spec::PoolSpec;
 use wavecore::Breaking;

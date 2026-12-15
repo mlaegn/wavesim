@@ -4,7 +4,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use wavesim::ocean::line;
 use wavesim::pool::{
-    ExportOptions, PoolBed, PoolOptions, PoolSpec, estimate_pool, export, run_pool,
+    ExportOptions, PoolBed, PoolOptions, PoolSpec, Section, SectionOptions, estimate_pool, export,
+    run_pool,
 };
 use wavesim::slice::{Case, SliceOptions, Start, run_slice, solitary};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
@@ -162,6 +163,18 @@ enum Command {
         /// six offshore depths)
         #[arg(long)]
         shelf: Option<f64>,
+        /// A finished pool run, e.g. out/pool/basin-a, to cut a section of along its wave's own
+        /// path, through the break point on the row --section: the pool runs again up to the
+        /// hand-off, two depths short of the reef's foot unless --handoff-depth says otherwise
+        #[arg(long)]
+        pool: Option<PathBuf>,
+        /// For --pool: the row of the break line to cut through, in metres across the pool
+        #[arg(long)]
+        section: Option<f64>,
+        /// For --pool: threads for running the pool again up to the hand-off, at most half the
+        /// machine's cores (the slice itself uses one)
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
         /// Output directory (default: out/slice-<case>, with -handoff-<depth> for a hand-off;
         /// for the pool the case is named from its ramps, so give --out when changing the depth
         /// or the wave on the same floor)
@@ -282,8 +295,41 @@ fn real_main() -> Result<(), Error> {
             handoff_file,
             ramp,
             shelf,
+            pool,
+            section,
+            threads,
             out,
         } => {
+            match (&pool, section) {
+                (Some(run), Some(y)) => {
+                    if line.is_some() || !ramp.is_empty() || shelf.is_some() || height.is_some() {
+                        return Err(Error::Setup(
+                            "--pool takes its floor and its wave from the pool run: leave out \
+                             --line, --ramp, --shelf and --height"
+                                .into(),
+                        ));
+                    }
+                    let section = Section { y, handoff_depth };
+                    return pool_section(
+                        run,
+                        section,
+                        finest,
+                        frame_every,
+                        max_minutes,
+                        priority,
+                        threads,
+                        out,
+                    );
+                }
+                (None, None) => {}
+                _ => {
+                    return Err(Error::Setup(
+                        "--pool and --section go together: a pool run, and the row of its break \
+                         line to cut through"
+                            .into(),
+                    ));
+                }
+            }
             if case != SliceCase::Pool && (!ramp.is_empty() || shelf.is_some()) {
                 return Err(Error::Setup(
                     "--ramp and --shelf shape the pool: give the pool case with them".into(),
@@ -601,6 +647,64 @@ fn moved(status: std::io::Result<std::process::ExitStatus>) -> Result<(), String
         Ok(s) => Err(format!("failed: {s}")),
         Err(e) => Err(format!("could not start: {e}")),
     }
+}
+
+/// A section of a finished pool run, along its wave's own path, broken by the slice solver.
+#[allow(clippy::too_many_arguments)]
+fn pool_section(
+    run: &std::path::Path,
+    section: Section,
+    finest: Option<f64>,
+    frame_every: usize,
+    max_minutes: f64,
+    priority: Priority,
+    threads: usize,
+    out: Option<PathBuf>,
+) -> Result<(), Error> {
+    let background = lower_priority(priority);
+    let threads = use_threads(threads);
+    let limit = (max_minutes > 0.0).then_some(max_minutes * 60.0);
+    let header = waveio::RunHeader::read(run)?;
+    let depth = header.waves["pool_spec"]["depth_m"].as_f64().unwrap_or(4.0);
+    let finest = finest.unwrap_or(0.05 * depth);
+    let opts = SectionOptions {
+        threads,
+        background,
+        max_wall_seconds: limit,
+    };
+    println!(
+        "the pool in {}, again up to the hand-off on its wave's path through y = {} m",
+        run.display(),
+        section.y
+    );
+    let (start, cut) = wavesim::pool::section(run, section, finest, &opts)?;
+    let p = cut.break_point;
+    println!(
+        "its break point there: ({:.1}, {:.1}) m, in {:.2} m of water at {:.2} s, the wave heading \
+         {:.1} degrees from the modules' direction ({:.1} where the slice begins)",
+        p.x_m, p.y_m, p.depth_m, p.t_s, cut.heading_deg, cut.heading_start_deg
+    );
+    println!(
+        "handed over at ({:.1}, {:.1}) m in {:.2} m of water at {:.2} s, crest {:.2} m (the run's \
+         {:.2} m), after {} of running the pool again; the break point is {:.1} m along the slice",
+        cut.handoff_xy.0,
+        cut.handoff_xy.1,
+        cut.handoff_depth,
+        cut.time,
+        cut.crest,
+        cut.run_crest,
+        human(cut.wall_seconds),
+        cut.break_at
+    );
+    let opts = SliceOptions {
+        finest,
+        frame_every: frame_every.max(1),
+        out: out.unwrap_or_else(|| {
+            PathBuf::from("out").join(format!("slice-{}-y{}", cut.spec.name, section.y))
+        }),
+        max_wall_seconds: limit,
+    };
+    slice(start, &opts)
 }
 
 fn slice(start: Start, opts: &SliceOptions) -> Result<(), Error> {
