@@ -56,7 +56,7 @@ Design rules:
 | [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
 | [docs/ocean/pipeline.md](docs/ocean/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
 | [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, and the steps to Basilisk and 3D |
-| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a, 7, 8 and 9 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
+| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a, 7, 8, 9 and 10 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
 | [docs/v1-breaking-wave.md](docs/v1-breaking-wave.md) | One breaking wave in waveslice, OpenFOAM and Basilisk, scored against Surf Ranch lidar: the short write-up, with figures |
 | [docs/3d-box.md](docs/3d-box.md) | A scope, parked after V1 and a first 3D strip: a 3D Basilisk box around the break, to see whether the peel makes a bigger tube. A made-up 20° peel says no: its tube is 9% smaller than straight |
 | [docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
@@ -302,6 +302,14 @@ A pool is a small file: the basin, the depth, the wave, the row of modules that 
 
 **In the browser.** The viewer shows a pool with the line where the wave breaks on the water, coloured by how fast it peels and thick where it can be ridden, a ring where each surfer takes off, a ball where the wave is breaking for them at that moment, and the numbers beside it. A run of half a symmetric pool is shown whole. `wavesim export` writes a copy a tenth of the size in `out/export/<name>`, on cells twice as wide, for a web page (under "View a run").
 
+**The tube, from a section.** A depth-averaged run breaks a wave as a bore, so it says where and how fast the wave breaks but not the shape of its lip. A slice along the wave's own path does:
+
+```bash
+cargo run --release -p wavesim -- slice --pool out/pool/basin-a --section 30
+```
+
+That cuts through the break point on the row 30 m across the pool. The path is traced back from it against the slope of the front's arrival times, which the run keeps: straight down the pool from the modules, then turning over the reef towards its depth lines as Snell's law says, and on from the break point across the shelf. The pool runs again from the start, exactly as before, until the crest is two depths short of the reef's foot on that path. Its surface and its velocity along the path start the slice, over the pool's own floor along the path. Handed over at the foot itself, the slice would start from a bump the depth-averaged model puts on the crest where a 1 in 6 floor turns up. Running the pool again costs about half a minute for basin A on 4 threads; the slice after it is one efficiency core, as for any slice. `--handoff-depth` hands over on the reef instead, and the hand-off is refused if the crest there is not the first run's, or if the surface ahead of it stands higher. A straightened path leaves out what the crest does sideways between the hand-off and the break, and the peel: [docs/pool/plan.md](docs/pool/plan.md), step 10. Square on to a straight reef, the section is the made-up floor of [docs/pool/results.md](docs/pool/results.md) under the pool's own wave.
+
 `pools/basin-a.json` is a pool of our own: a straight wave meets a V-shaped reef and peels both ways from its point. The model, what it can and cannot say about a pool, and what comes next are in [docs/pool/plan.md](docs/pool/plan.md).
 
 ## Numerics
@@ -504,6 +512,7 @@ wavesim/
     │   │       ├── run.rs      # `wavesim pool`
     │   │       ├── export.rs   # `wavesim export`: a small copy of a run
     │   │       ├── floor.rs    # floors of straight ramps, for a slice
+    │   │       ├── handoff.rs  # a section along the wave's path, for a slice
     │   │       └── metrics.rs  # where the wave breaks, how it peels, the ride
     │   ├── examples/{module_row,surf_lines}.rs
     │   └── tests/{ocean,pool,fronts}.rs, layout.rs  # layout: ocean and pool never use each other

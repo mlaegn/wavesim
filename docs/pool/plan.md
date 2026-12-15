@@ -825,7 +825,42 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 - **Effort.** 2 sessions. **Compute.** Quiet (tests); `npm run build` is light.
 - **To show.** A link: basin A, playable in a browser, with its numbers beside it.
 
-**Step 10. Slices along the wave's path.**
+**Step 10. Slices along the wave's path.** *Built 2026-12-15; basin A's sections not yet run.*
+
+*What was built*
+
+`wavesim slice --pool out/pool/basin-a --section 30` (`crates/wavesim/src/pool/handoff.rs`): a slice
+through the break point on the row 30 m across the pool, along the wave's own path.
+
+- **The path.** The run keeps when the front arrived in every cell, and a wave travels across its front, so
+  the arrival times' slope is its heading. Followed back from the break point (a plane fitted over three
+  cells either way, the break line's own reach), it runs straight down the pool from the modules, then
+  turns over the reef towards its depth lines. Beyond the break point the slice goes straight on across the
+  shelf, six depths further. On a strip 48 m wide with its reef turned 20° the path turned to −6.30° at the
+  break, where Snell's law, with the front's speeds from the same run, says −6.60°.
+- **The hand-off.** A run's frames keep only the surface, so the pool runs again from the start up to the
+  hand-off: half a minute for basin A on 4 threads, against the slice's 6 to 25 minutes. Its crest must
+  match the first run's within 3%. The surface, and the velocity along the path, start the slice as in
+  `approach.rs`.
+- **Not at the foot, as planned, but two depths short of it**, on the flat floor. At the foot of a 1 in 6
+  ramp the depth-averaged model, whose dispersion is a flat floor's, raises the crest by 8% within a metre
+  over water that hardly moves. Handed over there, the water under the slice's crest moved at 1.15 m/s,
+  against 2.01 under a solitary wave as tall; two depths short of it, 1.912 against 1.917. A hand-off is
+  refused where the surface ahead stands higher than the crest. `--handoff-depth` hands over on the reef
+  instead. So a section needs 38 m of the path behind the foot (7.5 depths behind the crest and the
+  modules' own bump), and its foot at least 47 m from the modules: basin A's arms can be cut from about
+  15 m across the pool on.
+- **`--section` is a row, `y` across the pool,** not a distance along the break line as planned: the
+  break line is kept row by row, and its arc length starts again at every gap.
+- **Checked** (`crates/wavesim/tests/pool.rs`). Square on to a straight reef the section is the made-up
+  floor of [results.md](results.md) to the centimetre, under the pool's own wave, 1.21 m high on the flat.
+  On the strip 16 m wide the path turns, but only to −4.2°: its walls are mirrors, so its reef is a
+  zigzag, and its middle feels the points. The slow test, the section's slice against the made-up floor's
+  (bounds below), runs on GitHub.
+- **What a straightened path leaves out.** What the crest does sideways between the hand-off and the
+  break, gathering or spreading, and the peel ([question 2](#2-does-every-pool-case-need-a-waveslice-pass)).
+
+*The plan, as it was written*
 
 - **What changes.** A transient hand-off: catch the first crest as it passes a depth on a line
   through a chosen break point, along the wave's own path, from the pool's analytic floor. The
@@ -988,7 +1023,7 @@ peak (root mean square). On 10 cm cells the peaks were within 5% of these.
 | 7 | `wavesim pool` and basin A: **built** | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
 | 8 | Whalin's shoal: **built** | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode: **built** | 2 | 2 | 7 | quiet |
-| 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |
+| 10 | Slices along the wave's path: **built** (basin A's not run) | 2 | 2 | 7 | slices, about 1 hour per design |
 | 11 | Optimiser | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
 | 12 | SWASH and FUNWAVE-TVD | 4 | 3 | 7, 8 | GitHub only |
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
