@@ -93,4 +93,5 @@ jobs:
         with:
           toolchain: ${{ env.RUST }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --release --workspace -- --include-ignored
+      # With what the tests print: the measured numbers, not only that they passed.
+      - run: cargo test --release --workspace -- --include-ignored --show-output

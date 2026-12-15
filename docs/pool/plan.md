@@ -1,7 +1,7 @@
 # From a coastal solver to wave pools and surf parks (plan)
 
 December 2026, reviewed 2026-12-14 against the 3D pool run and a set of small trial runs (below).
-A plan; steps 1 to 5, 7a and 7 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
+A plan; steps 1 to 5, 7a, 7, 8 and 9 are built, the rest is not. It turns the broad roadmap (kept outside the repo, in
 `~/Projects/personal/wavesim-pool-roadmap.md`) into PR-sized steps grounded in the code as it
 is on `main` (2a0d077). Each step names the files it touches, the test with a known answer
 that proves it, a rough effort, the compute it needs under the laptop rules, and what it gives
@@ -48,7 +48,9 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   wall, measures of a wave's energy, arrival and steepness, and from those where it breaks, how fast
   it peels and how long the ride is. They change no existing result. A piston's waves are within
   0.5% of full theory, and a row fired for 30° sends its wave at 30.1°. Step 7a then put the ocean code
-  in its own folder, and step 7 added `wavesim pool`, which runs a whole pool from a file.
+  in its own folder, and step 7 added `wavesim pool`, which runs a whole pool from a file. Step 8
+  checked waves focused by a shaped floor against a laboratory tank, and step 9 made a run small enough
+  to put on a web page and gave the viewer a pool mode.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
   side by side on top of it, in one repo and one program. See "Where the code goes".
 - **Size:** 14 steps and a tidy-up, about 26 to 28 sessions, or 29 to 31 with the optional ones.
@@ -158,7 +160,7 @@ What each part of the code does today that matters here:
   against (step 5): the V1 slope on a 32 m strip ([3d-box.md](../3d-box.md)) and the 1 in 6 pool floor
   on a 16 m strip ([results.md](results.md)), both with the depth lines at 20°.
 - **The viewer** (`viewer/`) loads a whole run as `float32` (120 MB for Pipeline). There is no
-  compact export, so nothing can be hosted yet.
+  compact export, so nothing can be hosted yet. (Step 9 added one.)
 
 ## Answers to the open questions
 
@@ -366,7 +368,7 @@ Step 1 landed with this plan.
 |---|---|---|
 | Wave-maker transfer | Ursell, Dean & Yu (1960): piston-made waves in a flume against linear theory (3.4% low at small steepness, 10% low at `H/L` 0.045) | The realistic error bar around Biésel |
 | Solitary-wave generation | Goring (1978) and Guizien & Barthélemy (2002): piston strokes that make clean solitary waves, with trailing tails measured for `a/h` 0.05 to 0.5 | The waveslice paddle (step 6) and the source's tail (step 1) |
-| Focusing by a shaped floor | Whalin (1971), as tabulated in later Boussinesq papers (Madsen & Sørensen 1992 among them; the tabulated values still to be found) | Step 8 |
+| Focusing by a shaped floor | Whalin (1971), digitised by Wittenstein et al. (2026), checked against his 1972 paper; in `crates/wavecore/tests/data` | Used in step 8 |
 | Breaking on a slope | Ting & Kirby (1994), already in `crates/wavecore/tests/data` | Already passing |
 | Peel on a shaped reef | Henriquez (2005), a TU Delft MSc thesis with laboratory peel angles over an artificial surf reef (whether the numbers are tabulated is still to check) | A check on the peel-angle metric, if usable |
 | The overturn of a pool wave | Feddersen et al. (2023): lidar of 22 Surf Ranch waves | Already used in V1 and [results.md](results.md) |
@@ -778,7 +780,37 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
   duration each way, height along the break, energy per wave in kWh, reset time and waves per
   hour. Locally in the viewer as an ordinary run.
 
-**Step 9. Export and a pool mode in the viewer.**
+**Step 9. Export and a pool mode in the viewer.** *Built 2026-12-14.*
+
+*What was built*
+
+- **`wavesim export <run>`** writes a pool run again as `wavesim-run` version 2: cells averaged 2 × 2,
+  the surface and the bed in whole millimetres, breaking in one byte. `--until` leaves out the end,
+  where the pool only calms down. Basin A takes 31 KB a frame, so its first 45 s at 5 frames a second
+  are 7.0 MB. That is under the 10 MB without compression, so there is none.
+- **The viewer's pool mode** (`viewer/src/pool.ts`): the break line coloured by peel speed, thick where
+  it can be ridden and grey where it is too fast, a ring where each surfer takes off, a ball where
+  the wave is breaking for them now, and a panel with the numbers.
+- **Half a pool is shown whole.** Basin A is run as one half of a symmetric pool. The viewer adds the
+  mirror image, so there are a left and a right, two surfers and twice the energy.
+- **It works as a static site** from any folder, and on a phone.
+
+*Different from the plan*
+
+- **No crop past the wave-maker.** It would save 5% of basin A and move every coordinate in the `pool`
+  block. The viewer hides that strip already.
+- **Only pool runs.** Ocean runs record widths in cells and one break point per row, which averaging
+  would have to rewrite. That can wait until somebody wants to host one.
+- **Frames every 0.2 s, not 0.5.** In half a second the steep front moves three cells of the export, and
+  between two such frames it turned into steps. Basin A's file now asks for 0.2 s, in which the front
+  moves about one.
+- **Breaking is not averaged.** The front breaks over two or three cells, and an average over 2 × 2 of
+  them lost the foam in a third to two thirds of the rows. The export keeps the most of each block. The
+  viewer hands it from frame to frame instead of blending, for the same reason.
+- **No side views of slices in the export.** There are none of basin A before step 10.
+
+*The plan, as it was written*
+
 
 - **What changes.** `wavesim export` as in question 6. The viewer reads version 2. A pool mode
   draws the break line coloured by peel speed, the rideable stretches, the takeoff points, and
@@ -839,7 +871,49 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 
 ### Phase 4: benchmarks
 
-**Step 8. Whalin's shoal.** *Before the hosted page goes public.*
+**Step 8. Whalin's shoal.** *Built 2026-12-14.*
+
+*What was built*
+
+A slow test, `crates/wavecore/tests/whalin.rs`: Whalin's tank, 6.1 m wide, with 0.457 m of water over a
+floor that rises to 0.152 m along half circles. The floor bends the waves towards the middle, as a pool's
+floor is meant to. The test compares the first three harmonics along the centreline with what he
+measured, and with another solver of the same equations.
+
+- **The data.** His 1971 report is not online as numbers. Wittenstein et al. (2026) digitised the
+  points from a later paper and share them under the MIT licence. Whalin's own 1972 paper gives the
+  floor's formula and where each gauge stood, and the points fit it to 0.3 m.
+
+| On 5 cm cells | Measured | wavesim | The other solver |
+|---|---|---|---|
+| 2 s: first harmonic's peak | 11.7 mm | 12.0 mm (+3%) | 12.2 mm (+4%) |
+| 2 s: second harmonic's peak | 5.9 mm | 6.9 mm (+17%) | 6.6 mm (+11%) |
+| 3 s: first harmonic's peak | 9.1 mm | 10.6 mm (+16%) | 10.4 mm (+14%) |
+| 3 s: second harmonic's peak | 5.7 mm | 4.7 mm (−19%) | 4.7 mm (−18%) |
+
+Along the whole centreline wavesim is within 3% of the other solver, as a share of the first harmonic's
+peak (root mean square). On 10 cm cells the peaks were within 5% of these.
+
+- **At 2 s wavesim meets the plan's bounds.** The focused wave is within 10% of the measured one, and
+  it is level from 16 to 22 m, as in the tank.
+- **At 3 s it does not.** The first harmonic comes out too high and the two above it too low. The other
+  solver misses in the same places by nearly the same amounts, and its authors say the same of other
+  dispersive models. So the difference is in the equations, or in what is known of the experiment. The
+  3 s test is held to 20% of the laboratory and to 5% of the other solver.
+- **Two other bounds changed after the first run**, on 10 cm cells. Where the 2 s peak lies says nothing
+  when the wave is level for 6 m, so the test asks that the model be at its own peak where the measured
+  one is. And the 3 s wave is 6.13 m long in a tank 6.10 m wide, so waves straight across the tank are
+  almost in tune, and after 100 s they were still changing a little. The test for a settled run now looks at the mean across
+  the tank, which also shows the incident wave to be right within 2%.
+- **What it means for pools.** Where a floor gathers waves, the model can be trusted for their height to a
+  few per cent at `kh` 0.74, and was about 15% high at `kh` 0.47, where the waves pass more of their energy
+  to harmonics. Pool waves are long, so the second is the one to keep in mind. It is not a number for
+  basin A: that is a single wave, and it breaks.
+- **Left out.** His 1 s waves (`kh` 1.9), which are too short for the wave-maker and for these equations,
+  and the crushed-rock absorber at the end of his tank. Gauges over it are not compared.
+
+*The plan, as it was written*
+
 
 - **What changes.** A slow test and a section here: a flume about 25 m by 6 m on 0.05 m cells,
   the semicircular shoal, 2 s and 3 s waves from the step-1 source, with the first three
@@ -912,8 +986,8 @@ lines of public names, and the code sits where [the map above](#where-the-code-g
 | 6 | Moving paddle in waveslice | 1 | 2 | nothing | short; long tests on GitHub |
 | 7a | Ocean code into its own folder: **built** | 2 | 1 | nothing | quiet; three short runs |
 | 7 | `wavesim pool` and basin A: **built** | 2 | 2–3 | 2, 4, 5, 7a | guarded runs of a few minutes |
-| 8 | Whalin's shoal | 4 | 1–2 | 1 | slow tests on GitHub |
-| 9 | Export and viewer pool mode | 2 | 2 | 7 | quiet |
+| 8 | Whalin's shoal: **built** | 4 | 1–2 | 1 | slow tests on GitHub |
+| 9 | Export and viewer pool mode: **built** | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path | 2 | 2 | 7 | slices, about 1 hour per design |
 | 11 | Optimiser | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
 | 12 | SWASH and FUNWAVE-TVD | 4 | 3 | 7, 8 | GitHub only |
@@ -932,7 +1006,7 @@ Points along the way where there is something to show:
   theory.
 - After step 5: the same peel as an 11-hour 3D run, from a few minutes of wavesim.
 - After step 7: basin A's numbers, locally.
-- After steps 8 and 9: a public link.
+- After steps 8 and 9: basin A playable in a browser (kept local for now, see decision 2 below).
 - After step 10: tubes along a pool's break, beside the Surf Ranch measurements.
 - After step 11: the same basin making two different waves.
 
@@ -965,7 +1039,9 @@ Points along the way where there is something to show:
    as volume fluxes, steps 1 and 2) is the recommendation. A source moving along a track
    (step 2b) is cheap to add after.
 2. **Where the public page lives.** GitHub Pages on the public wavesim repo, or an artifact
-   page, and whether it goes up before or after step 10's tubes.
+   page, and whether it goes up before or after step 10's tubes. *Decided 2026-12-15: basin A stays
+   local for now (`wavesim export`, then the viewer from `npm run dev`). The page goes up once there
+   is more to show, after step 10's tubes or step 11's two waves.*
 3. **Compute for design sweeps.** GitHub Actions on demand is the recommendation (half an hour to
    an hour and a half per sweep). The laptop can do a short one, guarded; anything bigger is a
    rented machine.
@@ -1003,7 +1079,7 @@ Points along the way where there is something to show:
   surfing skill. *J. Coastal Research* SI 29, 66–81.
 - Madsen, P. A. & Sørensen, O. R. (1992). A new form of the Boussinesq equations with improved
   linear dispersion characteristics. Part 2. A slowly-varying bathymetry. *Coastal Engineering*
-  18, 183–204 (Whalin's data as used there; not checked).
+  18, 183–204 (not used in the end).
 - Munk, W. H. (1949). The solitary wave theory and its application to surf problems. *Annals of
   the New York Academy of Sciences* 51, 376–424.
 - Orszaghova, J., Borthwick, A. G. L. & Taylor, P. H. (2012). From the paddle to the beach – A
@@ -1029,6 +1105,11 @@ Points along the way where there is something to show:
   source function method. *Coastal Engineering* 36, 271–299.
 - Whalin, R. W. (1971). The limit of applicability of linear wave refraction theory in a
   convergence zone. Research report H-71-3, US Army Engineer Waterways Experiment Station.
+- Whalin, R. W. (1972). Wave refraction theory in a convergence zone. *Proc. 12th Coastal Engineering
+  Conference*, 451–470. doi:10.9753/icce.v12.139
+- Wittenstein, C., Marks, V., Ricchiuto, M. & Ranocha, H. (2026). GPU-accelerated energy-conserving
+  methods for the two-dimensional hyperbolized Serre–Green–Naghdi equations.
+  [arXiv:2601.02540](https://arxiv.org/abs/2601.02540)
 - Zijlema, M., Stelling, G. & Smit, P. (2011). SWASH: an operational public domain code for
   simulating wave fields and rapid variability in coastal waters. *Coastal Engineering* 58,
   992–1012. Boundary options from the SWASH user manual,

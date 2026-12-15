@@ -11,6 +11,10 @@ export class RunError extends Error {
   }
 }
 
+/** How a field's numbers are stored: as they are, in whole millimetres, or in 255ths of 1. */
+export type Encoding = "f32-le" | "i16-mm" | "u8-unit";
+const BYTES: Record<Encoding, number> = { "f32-le": 4, "i16-mm": 2, "u8-unit": 1 };
+
 export interface RunHeader {
   format: string;
   version: number;
@@ -22,7 +26,8 @@ export interface RunHeader {
   bed: string;
   frames: string;
   fields: string[];
-  dtype: string;
+  /** How the bed and each field are stored, by name; every one `f32-le` in a version 1 run. */
+  encoding: Record<string, Encoding>;
   frame_count: number;
   times: number[];
   frame: {
@@ -35,9 +40,11 @@ export interface RunHeader {
   source?: Record<string, unknown> | null;
   /** Fields recorded at every step over a window of the run, in their own file. */
   stats?: { file: string; fields: string[]; from_s: number; to_s: number } | null;
+  /** A pool run's break line, rides and summary numbers, as they are in the file (see pool.ts). */
+  pool?: unknown;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 function num(o: Record<string, unknown>, key: string): number {
@@ -66,13 +73,15 @@ export function parseHeader(raw: unknown): RunHeader {
   if (raw.format !== "wavesim-run") {
     throw new RunError(`not a wavesim run: format is ${JSON.stringify(raw.format)}`);
   }
-  if (raw.version !== 1) throw new RunError(`unsupported run version ${String(raw.version)} (this viewer reads 1)`);
-  if (str(raw, "dtype") !== "f32-le") throw new RunError(`unsupported dtype ${str(raw, "dtype")}`);
+  if (raw.version !== 1 && raw.version !== 2) {
+    throw new RunError(`unsupported run version ${String(raw.version)} (this viewer reads 1 and 2)`);
+  }
 
   const fields = raw.fields;
   if (!Array.isArray(fields) || !fields.every((f) => typeof f === "string") || !fields.includes("eta")) {
     throw new RunError('run.json: "fields" must be a list that includes "eta"');
   }
+  const encoding = parseEncoding(raw, fields as string[]);
   const times = raw.times;
   if (!Array.isArray(times) || !times.every((t) => typeof t === "number" && Number.isFinite(t))) {
     throw new RunError('run.json: "times" must be a list of numbers');
@@ -89,7 +98,7 @@ export function parseHeader(raw: unknown): RunHeader {
 
   return {
     format: "wavesim-run",
-    version: 1,
+    version: raw.version,
     name: str(raw, "name"),
     nx: posInt(raw, "nx"),
     ny: posInt(raw, "ny"),
@@ -98,7 +107,7 @@ export function parseHeader(raw: unknown): RunHeader {
     bed: str(raw, "bed"),
     frames: str(raw, "frames"),
     fields: fields as string[],
-    dtype: "f32-le",
+    encoding,
     frame_count: frameCount,
     times: times as number[],
     frame: {
@@ -110,7 +119,26 @@ export function parseHeader(raw: unknown): RunHeader {
     waves: isRecord(raw.waves) ? raw.waves : {},
     source: isRecord(raw.source) ? raw.source : null,
     stats: parseStats(raw.stats),
+    pool: raw.pool ?? null,
   };
+}
+
+function parseEncoding(raw: Record<string, unknown>, fields: string[]): Record<string, Encoding> {
+  const names = ["bed", ...fields];
+  if (raw.version === 1) {
+    if (str(raw, "dtype") !== "f32-le") throw new RunError(`unsupported dtype ${str(raw, "dtype")}`);
+    return Object.fromEntries(names.map((n) => [n, "f32-le"]));
+  }
+  const said = isRecord(raw.encoding) ? raw.encoding : {};
+  return Object.fromEntries(
+    names.map((n) => {
+      const e = said[n];
+      if (e !== "f32-le" && e !== "i16-mm" && e !== "u8-unit") {
+        throw new RunError(`run.json: "${n}" is stored in a way this viewer does not know (${String(e)})`);
+      }
+      return [n, e];
+    }),
+  );
 }
 
 function parseStats(raw: unknown): RunHeader["stats"] {
@@ -133,6 +161,24 @@ function floats(buf: ArrayBuffer, expectedCount: number, what: string): Float32A
     throw new RunError(`${what}: ${buf.byteLength} bytes, expected ${expectedCount * 4} (${expectedCount} values)`);
   }
   return new Float32Array(buf);
+}
+
+/** The values of `blocks`, each `cells` long and stored its own way, one after another. */
+function decode(buf: ArrayBuffer, blocks: Encoding[], cells: number, what: string): Float32Array {
+  if (blocks.every((e) => e === "f32-le")) return floats(buf, blocks.length * cells, what);
+  const expected = blocks.reduce((sum, e) => sum + BYTES[e] * cells, 0);
+  if (buf.byteLength !== expected) throw new RunError(`${what}: ${buf.byteLength} bytes, expected ${expected}`);
+  const out = new Float32Array(blocks.length * cells);
+  // Blocks of single bytes leave the next one at an odd offset, where only a DataView can read.
+  const view = new DataView(buf);
+  let at = 0;
+  let n = 0;
+  for (const e of blocks) {
+    for (const end = n + cells; n < end; n++, at += BYTES[e]) {
+      out[n] = e === "f32-le" ? view.getFloat32(at, true) : e === "i16-mm" ? view.getInt16(at, true) / 1000 : view.getUint8(at) / 255;
+    }
+  }
+  return out;
 }
 
 /** How a wave breaks, from Battjes' surf-similarity number: mellow, heavy, or riding up. */
@@ -197,6 +243,27 @@ export class Run {
     this.etaField = header.fields.indexOf("eta");
   }
 
+  /**
+   * This run with its mirror image below it, in twice as many rows: a symmetric pool of which the
+   * run is the half from the centre line, `y = 0`, up.
+   */
+  withMirrorImage(): Run {
+    const { nx, ny } = this.header;
+    const unfold = (data: Float32Array): Float32Array => {
+      const out = new Float32Array(2 * data.length);
+      for (let start = 0; start < data.length; start += this.cells) {
+        for (let j = 0; j < ny; j++) {
+          const row = data.subarray(start + j * nx, start + (j + 1) * nx);
+          out.set(row, 2 * start + (ny + j) * nx);
+          out.set(row, 2 * start + (ny - 1 - j) * nx);
+        }
+      }
+      return out;
+    };
+    const stats = this.stats && unfold(this.stats);
+    return new Run({ ...this.header, ny: 2 * ny }, unfold(this.bed), unfold(this.frames), stats);
+  }
+
   get cells(): number {
     return this.header.nx * this.header.ny;
   }
@@ -254,6 +321,23 @@ export class Run {
   /** Any field at time `t`, interpolated the same way. `breaking` stays within 0 to 1. */
   sampleFieldInto(name: string, t: number, out: Float32Array): void {
     this.sample(name, t, out);
+  }
+
+  /**
+   * `breaking` at time `t`, handed over from each frame to the next instead of blended: one is
+   * full until the next one is. A pool's front breaks over a couple of cells and moves as far
+   * between frames, so blended it would be half as strong in both places, and look unbroken.
+   */
+  sampleBreakingInto(t: number, out: Float32Array): void {
+    const times = this.header.times;
+    const next = times.findIndex((at) => at > t);
+    const f = this.fieldIndex("breaking");
+    if (next <= 0) return void out.set(this.block(f, next < 0 ? this.frameCount - 1 : 0));
+    const [t0, t1] = [times[next - 1] as number, times[next] as number];
+    const u = (t - t0) / (t1 - t0);
+    const [a, b] = [this.block(f, next - 1), this.block(f, next)];
+    const [wa, wb] = [Math.min(2 - 2 * u, 1), Math.min(2 * u, 1)];
+    for (let n = 0; n < out.length; n++) out[n] = Math.max(wa * (a[n] as number), wb * (b[n] as number));
   }
 
   private sample(name: string, t: number, out: Float32Array): void {
@@ -414,8 +498,10 @@ export function runFromBuffers(
   if (!isLittleEndian()) throw new RunError("this device is big-endian; the run files are little-endian");
   const header = parseHeader(headerJson);
   const cells = header.nx * header.ny;
-  const bed = floats(bedBytes, cells, header.bed);
-  const frames = floats(frameBytes, header.frame_count * header.fields.length * cells, header.frames);
+  const stored = (name: string): Encoding => header.encoding[name] as Encoding;
+  const bed = decode(bedBytes, [stored("bed")], cells, header.bed);
+  const perFrame = header.fields.map(stored);
+  const frames = decode(frameBytes, header.times.flatMap(() => perFrame), cells, header.frames);
   for (const v of bed) if (!Number.isFinite(v)) throw new RunError(`${header.bed} contains a value that is not finite`);
   const st = header.stats;
   const stats = st && statsBytes ? floats(statsBytes, st.fields.length * cells, st.file) : null;

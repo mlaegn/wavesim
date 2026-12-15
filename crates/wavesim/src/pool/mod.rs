@@ -1,10 +1,12 @@
 //! Wave pools: one wave at a time over a floor somebody designed, and what a surfer gets from it.
 
+mod export;
 mod floor;
 pub mod metrics;
 mod run;
 pub mod spec;
 
+pub use export::{ExportOptions, Exported, export};
 pub use floor::PoolBed;
 pub use run::{PoolOptions, PoolSummary, estimate_pool, run_pool};
 pub use spec::PoolSpec;

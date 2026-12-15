@@ -6,7 +6,8 @@ import { defineConfig } from "vitest/config";
 
 /**
  * Serves finished runs and slices from `../out` (or $WAVESIM_RUNS) under `/runs/<name>/...`, and
- * a listing of both at `/runs/index.json`. Runs are large and git-ignored, so they are never
+ * a listing of both at `/runs/index.json`, those in a folder of their own (`pool/`, `export/`)
+ * included. Runs are large and git-ignored, so they are never
  * copied into the build.
  */
 function runs(dir: string): Plugin {
@@ -21,14 +22,18 @@ function runs(dir: string): Plugin {
     const rel = decodeURIComponent(url.pathname.slice("/runs/".length));
 
     if (rel === "index.json") {
-      const holding = (file: string): string[] =>
-        fs.existsSync(dir)
+      const folders = (at: string): string[] =>
+        fs.existsSync(path.join(dir, at))
           ? fs
-              .readdirSync(dir, { withFileTypes: true })
-              .filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, file)))
-              .map((e) => e.name)
+              .readdirSync(path.join(dir, at), { withFileTypes: true })
+              .filter((e) => e.isDirectory())
+              .map((e) => path.posix.join(at, e.name))
               .sort()
           : [];
+      const has = (at: string, file: string) => fs.existsSync(path.join(dir, at, file));
+      // A folder that is neither a run nor a slice may hold some.
+      const all = folders("").flatMap((d) => (has(d, "run.json") || has(d, "slice.json") ? [d] : folders(d)));
+      const holding = (file: string): string[] => all.filter((d) => has(d, file));
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ runs: holding("run.json"), slices: holding("slice.json") }));
       return;
@@ -59,6 +64,8 @@ function runs(dir: string): Plugin {
 }
 
 export default defineConfig({
+  // Relative, so a build works from any folder of any site.
+  base: "./",
   plugins: [runs(path.resolve(process.env.WAVESIM_RUNS ?? path.join(import.meta.dirname, "../out")))],
   build: {
     target: "es2022",

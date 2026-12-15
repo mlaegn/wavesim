@@ -112,7 +112,9 @@ input[type="range"] { accent-color: var(--accent); }
 
 @media (max-width: 640px) {
   .group { margin-left: 0; }
-  #info { top: auto; bottom: 120px; }
+  /* Over the sky, with the water free below. */
+  #info { top: 84px; right: 8px; left: 8px; width: auto; padding: 8px 12px; font-size: 12px; }
+  #peel-legend p { display: none; }
 }
 
 #profile-panel {
@@ -134,3 +136,10 @@ input[type="range"] { accent-color: var(--accent); }
 #profile-readout { margin: 0; padding: 2px 12px 9px; color: var(--muted); line-height: 1.45; }
 #profile-readout b { color: var(--ink); font-weight: 600; }
 @media (max-width: 640px) { #profile-panel { bottom: 150px; } }
+
+#peel-legend { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+#peel-legend[hidden] { display: none; }
+#peel-legend p { margin: 0 0 6px; }
+#peel-legend div { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+#peel-ramp { flex: 1 1 60px; height: 8px; border-radius: 4px; }
+#peel-none { width: 14px; height: 8px; margin-left: 6px; border-radius: 4px; }

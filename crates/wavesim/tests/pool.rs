@@ -5,7 +5,9 @@ use waveio::{Bed, Run, RunWriter};
 use wavesim::Fronts;
 use wavesim::pool::metrics::{BreakPoint, Metrics, Passage, Report, Settings, metrics};
 use wavesim::pool::spec::{Beach, Modules, POOL_FORMAT, Reef as PoolReef, Ride, Wave};
-use wavesim::pool::{PoolBed, PoolOptions, PoolSpec, PoolSummary, STEEP, breaking, run_pool};
+use wavesim::pool::{
+    ExportOptions, PoolBed, PoolOptions, PoolSpec, PoolSummary, STEEP, breaking, export, run_pool,
+};
 
 const DEPTH: f64 = 4.0;
 const HEIGHT: f64 = 1.2;
@@ -163,6 +165,81 @@ fn a_pool_run_keeps_its_numbers_in_run_json() {
     assert_eq!(pool["settings"]["max_speed_ms"], 10.0);
     assert_eq!(pool["waves_per_hour"], 80.0);
     assert_eq!(pool["energy_j"], 7.2e6);
+}
+
+/// A pool run of 12 x 4 cells and three frames, made up rather than simulated, with a beach that
+/// stays dry at its far end; with its `pool` block if `whole`.
+fn made_up_run(dir: &std::path::Path, whole: bool) {
+    let bed = Bed {
+        header: Bed::header_for("made-up", 12, 4, 0.5, 0.5),
+        elevation: (0..48).map(|n| -4.0 + 0.5 * (n % 12) as f32).collect(),
+    };
+    let waves = serde_json::json!({"near_field_end_m": 1.0});
+    let mut w = RunWriter::create(dir, &bed, &["eta", "breaking"], waves).unwrap();
+    for k in 0..3 {
+        let eta: Vec<f32> = (bed.elevation.iter().enumerate())
+            .map(|(n, b)| (0.7 * ((n + 5 * k) as f32).sin()).max(*b))
+            .collect();
+        let breaking: Vec<f32> = (0..48).map(|n| (n as f32 / 50.0).powi(2)).collect();
+        w.write_frame(0.5 * k as f64, &[&eta, &breaking]).unwrap();
+    }
+    if whole {
+        w.pool(serde_json::json!({"riders": 2, "break_line": [null, {"x_m": 3.0}]}));
+    }
+    w.finish().unwrap();
+}
+
+#[test]
+fn an_export_is_the_run_on_wider_cells_to_half_a_millimetre() {
+    let dir = std::env::temp_dir().join(format!("wavesim-export-{}", std::process::id()));
+    let (from, to) = (dir.join("run"), dir.join("export"));
+    made_up_run(&from, true);
+    let opts = |coarsen, until, out: &std::path::Path| ExportOptions {
+        coarsen,
+        until,
+        out: Some(out.into()),
+    };
+    let done = export(&from, &opts(2, Some(0.6), &to)).unwrap();
+    assert_eq!((done.nx, done.ny, done.frames), (6, 2, 2));
+
+    let (a, b) = (Run::read(&from).unwrap(), Run::read(&to).unwrap());
+    assert_eq!(b.header.pool, a.header.pool);
+    assert_eq!(b.header.waves["near_field_end_m"], 1.0);
+    assert_eq!(b.header.waves["run_end_s"], 1.0);
+    assert_eq!((b.header.dx, b.header.dy), (1.0, 1.0));
+    assert_eq!(b.header.times, [0.0, 0.5]);
+    let mean = |f: &[f32], i: usize, j: usize| {
+        let at = |a: usize, b: usize| f64::from(f[(2 * j + b) * 12 + 2 * i + a]);
+        (at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4.0
+    };
+    let fine = a.header.read_bed(&from).unwrap();
+    let coarse = b.header.read_bed(&to).unwrap();
+    for k in 0..2 {
+        for (i, j) in (0..6).flat_map(|i| [(i, 0), (i, 1)]) {
+            let n = 6 * j + i;
+            let eta = f64::from(b.frame(k)[n]);
+            assert!((eta - mean(a.frame(k), i, j)).abs() < 0.501e-3);
+            let breaking = f64::from(b.field("breaking", k).unwrap()[n]);
+            // It only grows along a row and from row to row, so a block's last cell has the most.
+            let expected = a.field("breaking", k).unwrap()[(2 * j + 1) * 12 + 2 * i + 1];
+            let expected = f64::from(expected);
+            assert!((breaking - expected).abs() < 0.501 / 255.0);
+            assert!((f64::from(coarse[n]) - mean(&fine, i, j)).abs() < 0.501e-3);
+        }
+        // The last column is all beach above the water, and still dry.
+        assert_eq!(b.frame(k)[5], coarse[5]);
+    }
+
+    let refused = |from: &std::path::Path, o: &ExportOptions, why: &str| {
+        let e = export(from, o).unwrap_err().to_string();
+        assert!(e.contains(why), "{e}");
+    };
+    refused(&from, &opts(3, None, &to), "cannot be averaged");
+    refused(&from, &opts(2, Some(-1.0), &to), "no frame");
+    refused(&from, &opts(2, None, &from), "would replace the run");
+    made_up_run(&from, false);
+    refused(&from, &opts(2, None, &to), "not a pool run");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 // ---- The peel ------------------------------------------------------------------------------

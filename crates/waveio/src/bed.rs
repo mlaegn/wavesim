@@ -206,18 +206,7 @@ impl Bed {
             h.nx,
             h.ny
         );
-        let elevation = (0..nx * ny)
-            .map(|n| {
-                let (i, j) = (n % nx, n / nx);
-                let sum: f64 = (0..factor * factor)
-                    .map(|m| {
-                        let (a, b) = (i * factor + m % factor, j * factor + m / factor);
-                        f64::from(self.elevation[b * h.nx + a])
-                    })
-                    .sum();
-                (sum / (factor * factor) as f64) as f32
-            })
-            .collect();
+        let elevation = averaged(&self.elevation, h.nx, factor);
         let mut header = h.clone();
         (header.nx, header.ny) = (nx, ny);
         header.dx *= factor as f64;
@@ -244,4 +233,23 @@ impl Bed {
             .collect();
         Bathymetry::from_interior(&self.grid(), &values)
     }
+}
+
+/// The mean of each `factor` x `factor` block of a field `nx` cells wide, dropping the cells left
+/// over at the high-x and high-y edges. Of the bed and the surface alike it keeps the volume
+/// of the water between them, and a block is dry only if all of it is.
+pub fn averaged(field: &[f32], nx: usize, factor: usize) -> Vec<f32> {
+    let (wide, high) = (nx / factor, field.len() / nx / factor);
+    (0..wide * high)
+        .map(|n| {
+            let (i, j) = (n % wide, n / wide);
+            let sum: f64 = (0..factor * factor)
+                .map(|m| {
+                    let (a, b) = (i * factor + m % factor, j * factor + m / factor);
+                    f64::from(field[b * nx + a])
+                })
+                .sum();
+            (sum / (factor * factor) as f64) as f32
+        })
+        .collect()
 }

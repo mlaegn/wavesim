@@ -13,5 +13,5 @@
   "reef": { "point_m": [25, 0], "angle_deg": 55, "ramps": [[6, 0.5]] },
   "beach": { "width_m": 20, "strength": 1.5 },
   "max_duration_s": 120,
-  "frame_interval_s": 0.5
+  "frame_interval_s": 0.2
 }

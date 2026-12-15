@@ -1,5 +1,4 @@
 import type { Run } from "./run";
-import { breakColour } from "./view";
 
 export interface Readout {
   /** The steepest face of the surface along the line, where there is real water. */
@@ -15,8 +14,8 @@ function mix(c0: [number, number, number], c1: [number, number, number], t: numb
 
 /**
  * Draw the wave along one line across the break, side-on: the bed, the water, and the
- * surface coloured by how close to breaking the switch says it is, and a white line where the
- * waves break over the run (where they are tallest). `row` is the cell row
+ * surface coloured by how close to breaking the switch says it is, and an upright line at `mark`,
+ * where the waves break over the run. `row` is the cell row
  * (the position along the shore). Returns the numbers worth reading off it.
  */
 export function drawProfile(
@@ -27,6 +26,7 @@ export function drawProfile(
   row: number,
   from: number,
   to: number,
+  mark: { x: number; colour: string } | null,
 ): Readout {
   const { nx, dx } = run.header;
   const dpr = window.devicePixelRatio || 1;
@@ -118,8 +118,7 @@ export function drawProfile(
     }
   }
 
-  // Mark the steepest point, and where the waves break on this line over the run: where they
-  // are tallest, as the run records it.
+  // Mark the steepest point, and where the waves break on this line over the run.
   if (steepest) {
     const i = steepest.x / dx - 0.5;
     g.fillStyle = "#ffd23f";
@@ -127,16 +126,15 @@ export function drawProfile(
     g.arc(X(i), Z(eta[base + Math.round(i)] as number), 4, 0, Math.PI * 2);
     g.fill();
   }
-  const point = run.breakLine[row];
-  if (point) {
-    const i = point.x / dx - 0.5;
-    g.strokeStyle = breakColour(point.surfSimilarity);
+  if (mark) {
+    const i = mark.x / dx - 0.5;
+    g.strokeStyle = mark.colour;
     g.lineWidth = 2;
     g.beginPath();
     g.moveTo(X(i), m.top);
     g.lineTo(X(i), h - m.bottom);
     g.stroke();
-    g.fillStyle = breakColour(point.surfSimilarity);
+    g.fillStyle = mark.colour;
     g.fillText("breaks", X(i) + 4, m.top + 10);
   }
   return { steepest };

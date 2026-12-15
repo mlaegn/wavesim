@@ -43,7 +43,9 @@ describe("parseHeader", () => {
 
   it.each([
     [{ format: "something-else" }, /not a wavesim run/],
-    [{ version: 2 }, /unsupported run version/],
+    [{ version: 3 }, /unsupported run version/],
+    [{ version: 2 }, /"bed" is stored in a way/],
+    [{ version: 2, encoding: { bed: "f32-le", eta: "i8-mm" } }, /"eta" is stored in a way.*i8-mm/],
     [{ dtype: "f64-le" }, /dtype/],
     [{ fields: ["h"] }, /eta/],
     [{ nx: 0 }, /nx/],
@@ -179,8 +181,12 @@ describe("sampleInto", () => {
   });
 });
 
-describe("the file written by the Rust solver", () => {
-  const dir = path.join(__dirname, "fixtures", "tiny");
+describe.each([
+  { fixture: "tiny", suffix: "f32", metres: 1e-7, share: 1e-9 },
+  // In whole millimetres, and 255ths.
+  { fixture: "tiny-packed", suffix: "bin", metres: 0.501e-3, share: 0.501 / 255 },
+])("the run the Rust solver wrote as $fixture", ({ fixture, suffix, metres, share }) => {
+  const dir = path.join(__dirname, "fixtures", fixture);
   const exists = fs.existsSync(path.join(dir, "run.json"));
 
   it.skipIf(!exists)("loads and reads back the values the Rust test wrote", () => {
@@ -188,7 +194,8 @@ describe("the file written by the Rust solver", () => {
       const b = fs.readFileSync(path.join(dir, f));
       return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
     };
-    const run = runFromBuffers(JSON.parse(fs.readFileSync(path.join(dir, "run.json"), "utf8")), bytes("bed.f32"), bytes("frames.f32"));
+    const run = runFromBuffers(JSON.parse(fs.readFileSync(path.join(dir, "run.json"), "utf8")), bytes(`bed.${suffix}`), bytes(`frames.${suffix}`));
+    const near = (v: number | undefined, to: number, by: number) => expect(Math.abs((v as number) - to)).toBeLessThanOrEqual(by);
     expect(run.header.nx).toBe(6);
     expect(run.header.ny).toBe(4);
     expect(run.header.frame.x_bearing_deg).toBe(130);
@@ -198,13 +205,13 @@ describe("the file written by the Rust solver", () => {
     expect(run.hasField("breaking")).toBe(true);
     // Cell (i = 3, j = 1): bed = -2 + 0.75 * 3 = 0.25, dry, so the surface equals the bed.
     const n = 1 * 6 + 3;
-    expect(run.bed[n]).toBe(0.25);
+    near(run.bed[n], 0.25, 0);
     for (let k = 0; k < 4; k++) expect(run.frame(k)[n]).toBe(0.25);
     // Cell (i = 1, j = 0): bed = -1.25, wet: eta = 0.125 k + 0.0625 i - 0.25.
-    for (let k = 0; k < 4; k++) expect(run.frame(k)[1]).toBeCloseTo(0.125 * k + 0.0625 - 0.25, 7);
+    for (let k = 0; k < 4; k++) near(run.frame(k)[1], 0.125 * k + 0.0625 - 0.25, metres);
     // The second field: wet cells hold 0.25 * ((n + k) % 4), dry cells 0.
     for (let k = 0; k < 4; k++) {
-      expect(run.field("breaking", k)[1]).toBe(0.25 * ((1 + k) % 4));
+      near(run.field("breaking", k)[1], 0.25 * ((1 + k) % 4), share);
       expect(run.field("breaking", k)[n]).toBe(0);
     }
   });

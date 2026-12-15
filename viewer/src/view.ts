@@ -1,5 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { peelShare, riderAt, type Pool, type PoolBreak } from "./pool";
 import { breakingStrength, type Run } from "./run";
 
 export type Preset = "oblique" | "top" | "beach";
@@ -150,6 +154,18 @@ export function breakColour(surfSimilarity: number | undefined): string {
   return `#${c.getHexString()}`;
 }
 
+/**
+ * The colour of a pool's break: from pale where it peels slowly, through orange, to red where it is
+ * as fast as can be ridden; grey where it is faster, or breaks all at once.
+ */
+export function peelColour(speed: number | null, maxSpeed: number): string {
+  const t = peelShare(speed, maxSpeed);
+  if (t === null) return "#8b98a3";
+  const [pale, orange, red] = ["#fff6d8", "#ff9a1f", "#c4100a"].map((c) => new THREE.Color(c)) as [THREE.Color, THREE.Color, THREE.Color];
+  const c = t < 0.5 ? pale.lerp(orange, 2 * t) : orange.lerp(red, 2 * t - 1);
+  return `#${c.getHexString()}`;
+}
+
 /** Terrain colour for a bed elevation in metres above mean sea level. */
 const PALETTE: [number, string][] = [
   [-15, "#0f2538"],
@@ -241,6 +257,9 @@ export class RunView {
   private readonly transect: THREE.Line;
   /** Where the waves break, row by row, drawn on the water. */
   private readonly breakLine: THREE.LineSegments;
+  /** A pool's break line and rides, and the surfer of each ride. */
+  private readonly poolMarks = new THREE.Group();
+  private readonly surfers: THREE.Mesh[] = [];
   private readonly uniforms: Record<string, THREE.IUniform>;
   private readonly lengthX: number;
   private readonly lengthY: number;
@@ -250,6 +269,7 @@ export class RunView {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     readonly run: Run,
+    readonly pool: Pool | null = null,
   ) {
     const { nx, ny, dx, dy } = run.header;
     this.lengthX = nx * dx;
@@ -389,6 +409,9 @@ export class RunView {
     this.breakLine.frustumCulled = false;
     this.scene.add(this.breakLine);
 
+    if (pool) this.markPool(pool);
+    this.scene.add(this.poolMarks);
+
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
@@ -397,6 +420,48 @@ export class RunView {
     this.setTime(run.start);
     this.setExaggeration(2);
     this.resize();
+  }
+
+  /**
+   * Draw a pool's break line coloured by how fast it peels, thick where it can be ridden, with a
+   * ring where each surfer takes off and a ball where the wave is breaking for them now.
+   */
+  private markPool(pool: Pool): void {
+    const thick = (line: PoolBreak[], pixels: number, order: number) => {
+      const at: number[] = [];
+      const colours: number[] = [];
+      for (let n = 0; n + 1 < line.length; n++) {
+        const [a, b] = [line[n] as PoolBreak, line[n + 1] as PoolBreak];
+        // Rows between them do not break: no line there.
+        if (Math.abs(b.y - a.y) > 4 * this.run.header.dy) continue;
+        for (const p of [a, b]) {
+          at.push(p.x, 0, -p.y);
+          colours.push(...new THREE.Color(peelColour(p.speed, pool.maxSpeed)).toArray());
+        }
+      }
+      if (at.length === 0) return;
+      const geometry = new LineSegmentsGeometry().setPositions(at).setColors(colours);
+      const material = new LineMaterial({ vertexColors: true, linewidth: pixels, depthTest: false, transparent: true });
+      const mesh = new LineSegments2(geometry, material);
+      mesh.renderOrder = order;
+      mesh.frustumCulled = false;
+      this.poolMarks.add(mesh);
+    };
+    thick(pool.breakLine, 2.5, 11);
+    const flat = (geometry: THREE.BufferGeometry, colour: number, order: number) => {
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: colour, depthTest: false, transparent: true }));
+      mesh.renderOrder = order;
+      this.poolMarks.add(mesh);
+      return mesh;
+    };
+    for (const ride of pool.rides.filter((r) => r.length >= pool.minRide)) {
+      thick(ride.line, 7, 12);
+      const ring = flat(new THREE.RingGeometry(1.6, 2.4, 32).rotateX(-Math.PI / 2), 0xffffff, 13);
+      ring.position.set(ride.from[0], 0, -ride.from[1]);
+      const surfer = flat(new THREE.SphereGeometry(1.1, 20, 12), 0xffffff, 14);
+      surfer.userData.ride = ride;
+      this.surfers.push(surfer);
+    }
   }
 
   private uniform(name: string): THREE.IUniform {
@@ -411,8 +476,13 @@ export class RunView {
     this.run.sampleInto(t, this.etaData);
     this.etaTexture.needsUpdate = true;
     if (this.run.hasField("breaking")) {
-      this.run.sampleFieldInto("breaking", t, this.breakData);
+      if (this.pool) this.run.sampleBreakingInto(t, this.breakData);
+      else this.run.sampleFieldInto("breaking", t, this.breakData);
       this.breakTexture.needsUpdate = true;
+    }
+    for (const s of this.surfers) {
+      const [x, y] = riderAt(s.userData.ride, t);
+      s.position.set(x, 0, -y);
     }
   }
 
@@ -470,6 +540,7 @@ export class RunView {
     this.terrain.scale.y = factor;
     // A metre above still water, so the line shows over the troughs.
     this.breakLine.position.y = factor;
+    this.poolMarks.position.y = factor;
     this.uniform("uExag").value = factor;
     this.transect.position.y = 2 * factor;
   }
@@ -513,6 +584,8 @@ export class RunView {
         position.set(shore - 0.04 * sea, 5 * e, -(y0 + 0.18 * width));
         break;
     }
+    // On an upright screen, step back so the width still fits.
+    if (preset === "oblique") position.sub(target).multiplyScalar(Math.min(Math.max(1 / this.camera.aspect, 1), 2)).add(target);
     this.camera.position.copy(position);
     this.controls.target.copy(target);
     this.controls.update();
@@ -554,6 +627,10 @@ export class RunView {
     (this.transect.material as THREE.Material).dispose();
     this.breakLine.geometry.dispose();
     (this.breakLine.material as THREE.Material).dispose();
+    for (const mark of this.poolMarks.children as THREE.Mesh[]) {
+      mark.geometry.dispose();
+      (mark.material as THREE.Material).dispose();
+    }
     this.renderer.dispose();
   }
 }
