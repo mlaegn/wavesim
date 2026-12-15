@@ -912,8 +912,15 @@ does.
 - **Checked** (`crates/wavesim/tests/design.rs`, and the unit tests in `design.rs`). Rosenbrock's minimum
   within 1e-6 in 250 evaluations. On a stand-in for the pool run that peels exactly at `c / sin θ`: the
   reef's angle for 9 m/s from 35° in 22 runs, within 0.01°; and with the energy counted, the lowest wave
-  high enough where it breaks, within 1%. The scores, the refusals and the files are checked too. On the
-  pool run itself, a slow test: a straight reef's angle for 9 m/s within 2°, set before the first run.
+  high enough where it breaks, within 1%. The scores, the refusals and the files are checked too.
+- **On the pool run itself** (a slow test, a straight reef on a strip 24 m wide, 25 runs in 9 minutes on
+  GitHub): asked for a peel of 9 m/s from 35°, it ended at 49.1°, where the run's median peel is
+  9.03 m/s. The bound set before the run, the formula's angle within 2°, failed: `c / sin θ` says 52.5°.
+  The model peels about 6% slower than the formula, as basin A did in step 7 (8.2 to 8.6 m/s against
+  8.7), and 2° is about 2% of the peel. That is the formula's error, and the reason the runs are worth
+  making; the bound is now the optimiser's own, the median peel within 2% of the speed asked for. The
+  same log showed the simplex coming back to versions it had run, three times to 50°: a version tried
+  before is not run again now.
 - **Two designs of basin A**, the reef as it is and only the firing changed: `pools/basin-a-beginner.json`
   (a peel of 7 to 8 m/s, starting from the modules 0.21 s apart) and `pools/basin-a-advanced.json` (9 to
   10 m/s, from −0.08 s). Each is up to 30 runs, an hour or two: a GitHub workflow, `design.yml`, runs one

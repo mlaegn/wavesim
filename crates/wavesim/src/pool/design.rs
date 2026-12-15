@@ -477,7 +477,8 @@ pub struct Tried {
     pub n: usize,
     /// One for each number the design varies, in its order.
     pub values: Vec<f64>,
-    /// `"ran"`, or why it did not run.
+    /// `"ran"`; `"as try n"` where it is a version tried before, which is not run again; or why it
+    /// did not run.
     pub outcome: String,
     pub score: Option<Score>,
     pub total: f64,
@@ -587,7 +588,17 @@ pub fn design(
             run: None,
         };
         let spec = per_run(&design.pool_at(pool, &values));
-        if outside > 0.0 {
+        // The simplex comes back to a corner now and then: a run is the same run again.
+        let again = tried
+            .iter()
+            .find(|t| t.values == values && t.score.is_some())
+            .cloned();
+        if let Some(before) = again {
+            t.outcome = format!("as try {}", before.n);
+            t.score = before.score;
+            t.total = before.total;
+            t.run = before.run;
+        } else if outside > 0.0 {
             t.outcome = "outside the limits".into();
             t.total = OUTSIDE + outside;
         } else if let Err(e) = spec.check() {
@@ -631,7 +642,7 @@ pub fn design(
             t.run = Some(dir);
         }
         let total = t.total;
-        let better = t.score.is_some() && best.is_none_or(|b| total < tried[b].total);
+        let better = t.outcome == "ran" && best.is_none_or(|b| total < tried[b].total);
         on_tried(&t);
         tried.push(t);
         if better {
