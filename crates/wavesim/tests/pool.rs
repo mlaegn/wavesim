@@ -635,7 +635,7 @@ fn a_run_measured_from_its_frames_breaks_where_it_measured_itself() {
     let mut spec = strip("measured", 20.0, 80.0, 16.0);
     spec.frame_interval_s = 0.05;
     let (s, dir) = run_kept(&spec);
-    let again = wavesim::pool::measure(&dir, &spec).unwrap();
+    let again = wavesim::pool::measure(&dir, &spec, wavesim::pool::STEEP).unwrap();
     assert_eq!(
         wavesim::pool::run_pool_spec(&waveio::RunHeader::read(&dir).unwrap()).as_ref(),
         Some(&spec)
@@ -684,6 +684,24 @@ fn a_run_measured_from_its_frames_breaks_where_it_measured_itself() {
         (frames / step - 1.0).abs() < 0.05,
         "{frames} against {step} m/s"
     );
+    // A gentler slope counts the same wave as breaking sooner, on every row, never later.
+    let tan15 = 15f64.to_radians().tan();
+    let sooner = wavesim::pool::measure(&dir, &spec, tan15).unwrap();
+    for (at30, at15) in again
+        .metrics
+        .break_line
+        .iter()
+        .zip(&sooner.metrics.break_line)
+    {
+        let (at30, at15) = (at30.unwrap(), at15.expect("it breaks at 15 degrees too"));
+        assert!(
+            at15.t_s <= at30.t_s + 1e-9,
+            "{} s at 15, {} at 30",
+            at15.t_s,
+            at30.t_s
+        );
+    }
+    assert!(wavesim::pool::measure(&dir, &spec, 0.0).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

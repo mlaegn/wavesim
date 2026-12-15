@@ -15,6 +15,7 @@ env:
   SWASH: "12.01"
   SWASH_SHA256: c8a2e149e4c1583f3f5a10fa6e9fa110e6db7d1eb41978420a4a387877ac397f
   FUNWAVE: b4c322e7582035ee19df8e6409a3dfedaff1cb96
+  STEEP_DEG: 15
 
 on:
   workflow_call:
@@ -39,7 +40,11 @@ jobs:
         run: |
           jq ".frame_interval_s = $EVERY_S | .max_duration_s = $TOTAL_S" pools/basin-a.json > basin-a-bench.json
           target/release/wavesim pool basin-a-bench.json --max-minutes 80 --out out/bench/wavesim
-          target/release/wavesim pool measure out/bench/wavesim
+          # All three are measured at a front of 15 degrees: SWASH's breaking spreads a bore's front over
+          # several cells and never stands it at the 30 a pool run uses, where wavesim's is a cell or
+          # two wide. wavesim's own 30 is measured too, and reported beside.
+          target/release/wavesim pool measure out/bench/wavesim --steep-deg "$STEEP_DEG"
+          target/release/wavesim pool measure out/bench/wavesim --out out/bench/wavesim/measured-30.json
           python tools/bench_pool.py crest out/bench/wavesim
       - uses: actions/upload-artifact@v4
         with:
@@ -48,6 +53,7 @@ jobs:
             out/bench/wavesim/run.json
             out/bench/wavesim/bed.f32
             out/bench/wavesim/measured.json
+            out/bench/wavesim/measured-30.json
             out/bench/wavesim/crest.json
             out/bench/wavesim/rows.npz
       - uses: actions/upload-artifact@v4
@@ -103,7 +109,7 @@ jobs:
         run: |
           python tools/bench_pool.py convert funwave out/bench/in/funwave/output out/bench/wavesim out/bench/funwave --every "$EVERY_S"
           chmod +x bin/wavesim
-          bin/wavesim pool measure out/bench/funwave
+          bin/wavesim pool measure out/bench/funwave --steep-deg "$STEEP_DEG"
           python tools/bench_pool.py crest out/bench/funwave
       - uses: actions/upload-artifact@v4
         with:
@@ -154,7 +160,7 @@ jobs:
         run: |
           python tools/bench_pool.py convert swash out/bench/in/swash out/bench/wavesim out/bench/swash
           chmod +x bin/wavesim
-          bin/wavesim pool measure out/bench/swash
+          bin/wavesim pool measure out/bench/swash --steep-deg "$STEEP_DEG"
           python tools/bench_pool.py crest out/bench/swash
       - uses: actions/upload-artifact@v4
         with:

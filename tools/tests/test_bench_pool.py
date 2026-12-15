@@ -131,11 +131,11 @@ def test_swash_s_frames_come_back_the_right_way_up(tmp_path, upside_down):
     np.testing.assert_allclose(eta[1], surface(1.25), atol=1e-6)
 
 
-def measured(dir: Path, x: float, peel: float, height: float, t: float):
+def measured(dir: Path, x: float, peel: float, height: float, t: float, steep=15.0, name="measured.json"):
     line = [{"x_m": x + 0.01 * j, "y_m": j + 0.5, "t_s": t + j / peel, "depth_m": 0.5, "height_m": height,
              "along_m": float(j), "peel_speed_ms": peel, "peel_angle_deg": None, "front_speed_ms": None}
             for j in range(60)]
-    (dir / "measured.json").write_text(json.dumps({"break_line": line}))
+    (dir / name).write_text(json.dumps({"break_line": line, "steep_deg": steep}))
 
 
 def test_three_break_lines_are_compared_on_the_arm(tmp_path):
@@ -148,6 +148,8 @@ def test_three_break_lines_are_compared_on_the_arm(tmp_path):
         (tmp_path / name / "run.json").write_text(json.dumps(header))
         measured(tmp_path / name, x, peel, height, t)
         runs[name] = tmp_path / name
+    # wavesim at its own 30 degrees, 5 m further in.
+    measured(tmp_path / "wavesim", 95.0, 8.6, 1.2, 21.0, steep=30.0, name="measured-30.json")
     summary = tmp_path / "summary.md"
     # SWASH breaks 3 m further on and peels 18% slower: outside the bounds.
     assert not bench_pool.compare(runs, summary)
@@ -158,6 +160,12 @@ def test_three_break_lines_are_compared_on_the_arm(tmp_path):
     assert result["later_s"]["funwave"] == pytest.approx(later)
     text = summary.read_text()
     assert "| funwave | 1.00 m |" in text and "| yes |" in text and "| no |" in text
+    assert "a front of 15.0 degrees counting as breaking" in text and result["steep_deg"] == 15.0
+    assert "it breaks 5.00 m further in (median), peeling at 8.60 m/s" in text
+    # Three measured at different slopes are not compared.
+    measured(tmp_path / "swash", 93.0, 7.0, 1.10, 19.8, steep=30.0)
+    with pytest.raises(SystemExit, match="different front slopes"):
+        bench_pool.compare(runs, None)
 
 
 def test_rows_finds_the_steepest_front_and_keeps_the_rows(tmp_path):

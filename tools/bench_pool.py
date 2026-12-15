@@ -259,8 +259,13 @@ def compare(runs: dict, summary: Path | None) -> bool:
         return float(np.median(v)) if v else float("nan")
 
     report, ok = [], True
+    steep = {m.get("steep_deg") for m in measured.values()}
+    if len(steep) != 1:
+        raise SystemExit(f"the three are measured at different front slopes: {sorted(map(str, steep))}")
+    steep = steep.pop()
     report.append(f"On the reef's arm, {ARM_FROM_M:.0f} m from the point to {ARM_WALL_M:.0f} m from the "
-                  f"wall: {len(rows)} rows that break in all three.\n")
+                  f"wall: {len(rows)} rows that break in all three, a front of {steep} degrees counting "
+                  f"as breaking.\n")
     report.append("| | wavesim | FUNWAVE-TVD | SWASH |")
     report.append("|---|---|---|---|")
     crest = {k: crest_of(r) for k, r in runs.items()}
@@ -288,6 +293,16 @@ def compare(runs: dict, summary: Path | None) -> bool:
         ok &= within
         report.append(f"| {k} | {max(apart):.2f} m | {np.median(apart):.2f} m | {p:+.1%} | {h:+.1%} | "
                       f"{'yes' if within else 'no'} |")
+    own = runs["wavesim"] / "measured-30.json"
+    if own.exists():
+        line = arm(json.loads(own.read_text())["break_line"], width)
+        at = [y for y in rows if y in line]
+        ahead = [line[y]["x_m"] - lines["wavesim"][y]["x_m"] for y in at]
+        own_peel = [abs(line[y]["peel_speed_ms"]) for y in at if line[y]["peel_speed_ms"] is not None]
+        report.append("")
+        report.append(f"wavesim at its own front of 30 degrees, on {len(at)} of those rows: it breaks "
+                      f"{np.median(ahead):.2f} m further in (median), peeling at "
+                      f"{np.median(own_peel):.2f} m/s.")
     text = "\n".join(report) + "\n"
     print(text)
     if summary:
@@ -295,7 +310,7 @@ def compare(runs: dict, summary: Path | None) -> bool:
             f.write("## Basin A in three models\n\n" + text)
     (runs["wavesim"].parent / "bench.json").write_text(json.dumps({
         "rows": rows, "crest_m": crest, "peel_ms": peel, "height_m": height, "depth_m": depth,
-        "later_s": lag, "within": ok,
+        "later_s": lag, "within": ok, "steep_deg": steep,
         "bounds": {"break_m": BREAK_M, "peel": PEEL, "height": HEIGHT},
     }, indent=1) + "\n")
     return ok

@@ -11,7 +11,6 @@ use std::path::Path;
 use wavecore::{Bathymetry, State};
 use waveio::{Bed, Run};
 
-use super::STEEP;
 use super::metrics::{Passage, Report, metrics};
 use super::spec::PoolSpec;
 use crate::front::Fronts;
@@ -24,7 +23,16 @@ pub fn run_pool_spec(run: &waveio::RunHeader) -> Option<PoolSpec> {
 
 /// Measure the run in `dir` as a pool run of `spec` is measured: where its wave breaks on every row,
 /// how fast that runs along the reef, and the rides. Its frames must have `eta`.
-pub fn measure(dir: &Path, spec: &PoolSpec) -> Result<Report, Error> {
+///
+/// `steep` is the front slope that counts as breaking; a pool run's own is [`STEEP`](super::STEEP), 30 degrees.
+/// Another model may need less: one whose breaking spreads a bore's front over several cells never
+/// stands it as steep as wavesim's, whose bore is a cell or two wide.
+pub fn measure(dir: &Path, spec: &PoolSpec, steep: f64) -> Result<Report, Error> {
+    if !(steep > 0.0 && steep.is_finite()) {
+        return Err(setup(format!(
+            "a front slope of {steep}: it must be above 0"
+        )));
+    }
     let run = Run::read(dir)?;
     let h = &run.header;
     let cells = h.nx * h.ny;
@@ -49,7 +57,7 @@ pub fn measure(dir: &Path, spec: &PoolSpec) -> Result<Report, Error> {
         )));
     }
     let bathymetry: Bathymetry = bed.bathymetry(0.0);
-    let mut fronts = Fronts::new(grid, 0.5 * spec.wave.height_m, STEEP);
+    let mut fronts = Fronts::new(grid, 0.5 * spec.wave.height_m, steep);
     let mut state = State::lake_at_rest(&grid, &bathymetry, 0.0);
     for k in 0..h.frame_count {
         let eta = run.frame(k);

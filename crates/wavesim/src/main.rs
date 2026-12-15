@@ -284,6 +284,9 @@ enum PoolCommand {
         /// Where to write the measures, as a run's `pool` block (default: <run>/measured.json)
         #[arg(long)]
         out: Option<PathBuf>,
+        /// The front slope that counts as breaking, in degrees; a pool run's own is 30
+        #[arg(long, default_value_t = 30.0)]
+        steep_deg: f64,
     },
 }
 
@@ -447,9 +450,15 @@ fn real_main() -> Result<(), Error> {
             ..
         } => pool_design(&file, check, threads, max_minutes, priority, out),
         Command::Pool {
-            design: Some(PoolCommand::Measure { run, pool, out }),
+            design:
+                Some(PoolCommand::Measure {
+                    run,
+                    pool,
+                    out,
+                    steep_deg,
+                }),
             ..
-        } => pool_measure(&run, pool.as_deref(), out),
+        } => pool_measure(&run, pool.as_deref(), out, steep_deg),
         Command::Pool {
             spec,
             check,
@@ -951,7 +960,13 @@ fn pool_measure(
     run: &std::path::Path,
     pool: Option<&std::path::Path>,
     out: Option<PathBuf>,
+    steep_deg: f64,
 ) -> Result<(), Error> {
+    if !(steep_deg > 0.0 && steep_deg < 90.0) {
+        return Err(Error::Setup(format!(
+            "--steep-deg {steep_deg}: a slope between 0 and 90 degrees"
+        )));
+    }
     let spec = match pool {
         Some(file) => PoolSpec::read(file)?,
         None => run_pool_spec(&waveio::RunHeader::read(run)?).ok_or_else(|| {
@@ -961,7 +976,7 @@ fn pool_measure(
             ))
         })?,
     };
-    let report = measure(run, &spec)?;
+    let report = measure(run, &spec, steep_deg.to_radians().tan())?;
     let points: Vec<_> = report.metrics.break_line.iter().flatten().collect();
     let mut speeds: Vec<f64> = points
         .iter()
@@ -969,7 +984,7 @@ fn pool_measure(
         .collect();
     speeds.sort_by(f64::total_cmp);
     println!(
-        "{}: it breaks on {} of {} rows{}",
+        "{}: at a front of {steep_deg} degrees it breaks on {} of {} rows{}",
         run.display(),
         points.len(),
         report.metrics.break_line.len(),
@@ -986,10 +1001,14 @@ fn pool_measure(
         );
     }
     let out = out.unwrap_or_else(|| run.join("measured.json"));
-    let text = serde_json::to_string_pretty(&report).map_err(|source| waveio::Error::Json {
+    let json = |source| waveio::Error::Json {
         path: out.clone(),
         source,
-    })?;
+    };
+    // The report, and the slope it was measured at.
+    let mut kept = serde_json::to_value(&report).map_err(json)?;
+    kept["steep_deg"] = serde_json::json!(steep_deg);
+    let text = serde_json::to_string_pretty(&kept).map_err(json)?;
     std::fs::write(&out, text + "\n")
         .map_err(|e| Error::Setup(format!("{}: {e}", out.display())))?;
     println!("wrote {}", out.display());
