@@ -51,7 +51,8 @@ developers. Pool designs here are our own. None copies a company's layout, brand
   in its own folder, and step 7 added `wavesim pool`, which runs a whole pool from a file. Step 8
   checked waves focused by a shaped floor against a laboratory tank, and step 9 made a run small enough
   to put on a web page and gave the viewer a pool mode. Step 10 slices a pool wave along its own path for
-  its tube, step 11 tunes a pool's numbers by optimiser, and step 12 ran basin A in SWASH and
+  its tube, step 11 tunes a pool's numbers by optimiser (on basin A it found that the reef, not the firing,
+  sets the peel), and step 12 ran basin A in SWASH and
   FUNWAVE-TVD: the peel speed and the height at the break agree within 1% and 10%, where it breaks
   within 4.5 m.
 - **Pool and ocean code are kept apart.** One shared engine, with an `ocean/` and a `pool/` folder
@@ -888,8 +889,8 @@ through the break point on the row 30 m across the pool, along the wave's own pa
 
 ### Phase 3: wave sequence design
 
-**Step 11. A small optimiser.** *Built 2026-12-15; the real-run test and basin A's designs to run on
-GitHub.*
+**Step 11. A small optimiser.** *Built 2026-12-15. Basin A's two designs ran on GitHub the same day:
+neither reached its peel speed, because on this reef the firing barely moves the peel.*
 
 *What was built*
 
@@ -930,6 +931,33 @@ does.
   and returns its log and best pool. On 0.5 m cells the wave cannot be lower than 1.2 m (2.4 cells), so the
   beginner wave is a slower peel, not a smaller wave; a smaller one needs 0.25 m cells and eight times the
   time.
+- **What they found** (GitHub runs 49626378131 and 49626395177, 30 pool runs each, 4.5 minutes a run,
+  2 hours 14 and 2 hours 17 in all; the advanced design also tried 6 versions outside the limits and one
+  it had run before, which were not run):
+
+  | | Beginner | Advanced |
+  |---|---|---|
+  | Peel wanted | 7 to 8 m/s | 9 to 10 m/s, at least 1.1 m high |
+  | Best modules' delay | 0.081 s | 0.156 s |
+  | Best wave height | 1.217 m | 1.205 m |
+  | Median peel of the best | 8.58 m/s | 8.73 m/s |
+  | Mean height at the break | 1.17 m | 1.13 m |
+  | Longest stretch meeting the aim (60 m wanted) | 18.9 m | 23.4 m |
+  | Energy of the wave | 3.33 kWh | 3.17 kWh |
+
+  Over every delay either design tried, −0.08 to 0.33 s, the median peel stayed between 8.3 and 8.8 m/s,
+  around the 8.7 m/s basin A's reef was drawn for. So neither design met its speed, and the best of each
+  is a compromise: the delay that puts the most neighbouring rows of the break line inside the speeds
+  wanted, where the peel happens to dip below 8 m/s or rise above 9. The two best delays are 0.08 s
+  apart, and their waves differ by 0.15 m/s of peel: not a beginner wave and an advanced wave. What the
+  delay does change is the height: at 0.33 s the crest at the break fell to 0.98 m, from 1.17 m at
+  0.08 s. Why the turn the delay gives the wave as it is made does not reach the reef as a slower or
+  faster peel is not checked; the likely reason is refraction on the ramp, which turns the crest back
+  towards the reef's contours.
+- **What it means.** On basin A the reef sets the peel, and the firing only trims it. A beginner wave and
+  an advanced wave from one basin need the reef's angle to change too (a number the design format
+  already allows), or a pool whose reef can move, which is not in the format. The step's aim, two
+  different waves from the firing alone, is not met on this reef.
 
 *The plan, as it was written*
 
@@ -1139,7 +1167,7 @@ the bound.
 | 8 | Whalin's shoal: **built** | 4 | 1–2 | 1 | slow tests on GitHub |
 | 9 | Export and viewer pool mode: **built** | 2 | 2 | 7 | quiet |
 | 10 | Slices along the wave's path: **built** | 2 | 2 | 7 | slices, about 1 hour per design |
-| 11 | Optimiser: **built** (its designs to run on GitHub) | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
+| 11 | Optimiser: **built** (basin A's two designs ran; the firing alone does not make two waves) | 3 | 2 | 7 | 0.5 to 1.5 hours per sweep, on GitHub |
 | 12 | SWASH and FUNWAVE-TVD: **built** (basin A; Whalin's shoal is not) | 4 | 3 | 7, 8 | GitHub only |
 | 13 | River standing wave | 5 | 2 | nothing | quiet |
 | 14 | Preprint and public page | 6 | 2–3 | 8, 9, 10 | none |
@@ -1158,7 +1186,8 @@ Points along the way where there is something to show:
 - After step 7: basin A's numbers, locally.
 - After steps 8 and 9: basin A playable in a browser (kept local for now, see decision 2 below).
 - After step 10: tubes along a pool's break, beside the Surf Ranch measurements.
-- After step 11: the same basin making two different waves.
+- After step 11: an optimiser that tunes a pool by running it; on basin A it showed that the reef, not
+  the firing, sets the peel (the two waves wanted need the reef's angle to change too).
 - After step 12: basin A in two published models, with the peel speed within 1% of both.
 
 ## Honest limits of the whole approach
