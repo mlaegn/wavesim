@@ -72,7 +72,7 @@ jobs:
         with:
           name: wavesim-binary
           path: bin
-      - run: sudo apt-get update && sudo apt-get install -y gfortran mpich libmpich-dev
+      - run: sudo apt-get update && sudo apt-get install -y gfortran openmpi-bin libopenmpi-dev
       - run: python -m pip install numpy
       - name: Build FUNWAVE-TVD
         run: |
@@ -81,10 +81,10 @@ jobs:
           git -C funwave-src fetch -q --depth 1 https://github.com/fengyanshi/FUNWAVE-TVD "$FUNWAVE"
           git -C funwave-src checkout -q FETCH_HEAD
           git -C funwave-src log -1 --format='FUNWAVE-TVD at %H, %cs'
-          # mpich's own compiler and launcher by name, so the two match: with plain mpirun each of the
-          # four copies ran alone.
-          mpif90.mpich -show
-          make -C funwave-src COMPILER=gnu PRECISION=double MPI=mpich PARALLEL=true DEF_FC=mpif90.mpich
+          # OpenMPI, FUNWAVE-TVD's own default. With Ubuntu's MPICH each of the four copies ran alone,
+          # though built and launched with MPICH's own tools.
+          mpif90.openmpi -show
+          make -C funwave-src COMPILER=gnu PRECISION=double MPI=openmpi PARALLEL=true DEF_FC=mpif90.openmpi
           find funwave-src/funwave-work -maxdepth 1 -type f -executable -name 'funwave*' -ls
       - name: Run it
         run: |
@@ -94,7 +94,11 @@ jobs:
           cd out/bench/in/funwave
           mkdir -p output
           # What it prints says when it wrote each frame.
-          mpiexec.mpich -np 4 "$GITHUB_WORKSPACE/$exe" input.txt | tee output/funwave.log | grep -v "PRINTING FILE" | tail -40
+          mpirun.openmpi --oversubscribe -np 4 "$GITHUB_WORKSPACE/$exe" input.txt > output/funwave.log 2>&1 \
+            || { tail -60 output/funwave.log; exit 1; }
+          grep -v "PRINTING FILE\|DOES NOT EXIST" output/funwave.log | tail -40
+          # It ends a run it refuses with a message, not always an exit code.
+          if grep -q "STOP ::" output/funwave.log; then exit 1; fi
       - name: Measure it
         run: |
           python tools/bench_pool.py convert funwave out/bench/in/funwave/output out/bench/wavesim out/bench/funwave --every "$EVERY_S"
