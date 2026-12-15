@@ -4,7 +4,8 @@
 # workspace, the Python tools' tests and the viewer's. The slow physics tests (whole
 # simulations, `#[ignore]`d locally) run once a week and on demand: Actions > CI > Run workflow,
 # with "slow" ticked, or `gh workflow run ci.yml -f slow=true --ref <branch>`; `-f tests=<name>`
-# runs only the tests whose names contain it.
+# runs only the tests whose names contain it. `-f bench=true` runs the pool benchmark (bench.yml) and
+# `-f design=<file>` a pool design (design.yml): from here they run on any branch.
 #
 # The Rust jobs run on Linux on ARM, except the weekly slow one. GitHub is often short of Macs:
 # about one macOS job in four waited 5 minutes or more, and some never started and failed after
@@ -32,6 +33,14 @@ on:
         default: false
       tests:
         description: "With slow: only the tests whose names contain this (empty: all)"
+        type: string
+        default: ""
+      bench:
+        description: "Run basin A in wavesim, FUNWAVE-TVD and SWASH (bench.yml, about an hour)"
+        type: boolean
+        default: false
+      design:
+        description: "Run this pool design (design.yml), e.g. pools/basin-a-beginner.json"
         type: string
         default: ""
   schedule:
@@ -102,3 +111,13 @@ jobs:
       - env:
           ONLY: ${{ inputs.tests }}
         run: cargo test --release --workspace -- --include-ignored --show-output $ONLY
+
+  bench:
+    if: github.event_name == 'workflow_dispatch' && inputs.bench
+    uses: ./.github/workflows/bench.yml
+
+  design:
+    if: github.event_name == 'workflow_dispatch' && inputs.design != ''
+    uses: ./.github/workflows/design.yml
+    with:
+      design: ${{ inputs.design }}

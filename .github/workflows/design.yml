@@ -1,6 +1,7 @@
 # A pool design (`wavesim pool design`) on GitHub's machines: tens of pool runs, an hour or two,
-# more than the laptop should take on. Actions > Pool design > Run workflow, or
-# `gh workflow run design.yml -f design=pools/basin-a-beginner.json --ref <branch>`.
+# more than the laptop should take on. Started from CI, on any branch:
+# `gh workflow run ci.yml -f design=pools/basin-a-beginner.json --ref <branch>`; or on its own once it
+# is on main: Actions > Pool design > Run workflow.
 #
 # What comes back is an artifact: `design.json`, every version of the pool tried and how it scored,
 # and `best.json`, the best as a pool file of its own, to run and slice on the laptop.
@@ -10,6 +11,14 @@ env:
   RUST: "1.98.1"
 
 on:
+  workflow_call:
+    inputs:
+      design:
+        type: string
+        required: true
+      max_minutes:
+        type: string
+        default: "330"
   workflow_dispatch:
     inputs:
       design:
