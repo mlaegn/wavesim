@@ -1,7 +1,9 @@
 import { listRuns, loadRunFromFiles, loadRunFromUrl, RUNS } from "./load";
-import { openPool, SLOW_PEEL, type Pool, type PoolBreak } from "./pool";
+import { openPool, parsePool, SLOW_PEEL, type Pool, type PoolBreak } from "./pool";
 import { drawProfile } from "./profile";
 import type { Run } from "./run";
+import { listSlices, parseSliceHeader, sliceFromBuffers } from "./slice";
+import { sectionOf, type Section } from "./tube";
 import { breakColour, peelColour, RunView, type Overlay, type Preset } from "./view";
 
 function el<T extends HTMLElement>(id: string): T {
@@ -28,6 +30,10 @@ const speedSelect = el<HTMLSelectElement>("speed");
 const exag = el<HTMLInputElement>("exag");
 const exagOut = el("exag-out");
 const foam = el<HTMLInputElement>("foam");
+const tube = el<HTMLInputElement>("tube");
+const tubeLabel = el("tube-label");
+const tubeView = el("tube-view");
+const tubeNote = el("tube-note");
 const zones = el<HTMLInputElement>("zones");
 const mapKind = el<HTMLSelectElement>("mapkind");
 const crop = el<HTMLInputElement>("crop");
@@ -201,6 +207,54 @@ function updateProfile(): void {
   profileReadout.textContent = parts.filter(Boolean).join(" ");
 }
 
+/**
+ * The sections of this pool's slices, from the slices the dev server lists: those made from a run
+ * of the pool of this name. Only their headers are read for the rest.
+ */
+async function poolSections(name: string): Promise<Section[]> {
+  const sections: Section[] = [];
+  for (const slice of await listSlices()) {
+    const root = `${RUNS}/${slice.split("/").map(encodeURIComponent).join("/")}`;
+    try {
+      const response = await fetch(`${root}/slice.json`);
+      if (!response.ok) continue;
+      const raw: unknown = await response.json();
+      const header = parseSliceHeader(raw);
+      if (header.wave.pool !== name || typeof header.wave.section !== "object") continue;
+      const frames = await fetch(`${root}/${header.frames}`);
+      if (!frames.ok) continue;
+      const section = sectionOf(sliceFromBuffers(raw, await frames.arrayBuffer()), name);
+      if (section) sections.push(section);
+    } catch {
+      // A slice that cannot be read is left out; the pool run is shown without it.
+    }
+  }
+  return sections;
+}
+
+/** Lay the tube from this pool's slices into the view, if there are any. */
+async function addTube(loaded: Run, shown: RunView): Promise<void> {
+  const half = parsePool(loaded);
+  const spec = loaded.header.waves.pool_spec;
+  const name = typeof spec === "object" && spec !== null && "name" in spec ? spec.name : null;
+  if (!half || typeof name !== "string") return;
+  const sections = await poolSections(name);
+  if (view !== shown || sections.length === 0) return;
+  shown.setTube({
+    sections,
+    line: half.breakLine,
+    mirrorWidth: half.mirrored ? loaded.header.ny * loaded.header.dy : null,
+  });
+  shown.setTubeShown(tube.checked);
+  tubeLabel.hidden = false;
+  tubeView.hidden = false;
+  tubeNote.hidden = false;
+  const ys = sections.map((s) => Math.round(s.breakY)).sort((a, b) => a - b);
+  tubeNote.textContent =
+    `Tube: from ${sections.length} side view${sections.length > 1 ? "s" : ""} of the break (${ys.join(", ")} m from the centre line), ` +
+    "each placed along the break line at the moment the pool run breaks there; between them the shape is blended, not computed.";
+}
+
 function setRun(loaded: Run, label: string): void {
   const { run, pool } = openPool(loaded);
   view?.dispose();
@@ -223,6 +277,10 @@ function setRun(loaded: Run, label: string): void {
   transect.value = String(Math.round((Number(transect.min) + Number(transect.max)) / 2));
   profilePanel.hidden = !side.checked;
   showFacts(run, pool);
+  tubeLabel.hidden = true;
+  tubeView.hidden = true;
+  tubeNote.hidden = true;
+  void addTube(loaded, view);
   meta.textContent = `${label} · ${run.header.nx} × ${run.header.ny} cells`;
   controls.hidden = false;
   hideOverlay();
@@ -297,6 +355,7 @@ exag.addEventListener("input", () => {
   view?.setExaggeration(Number(exag.value));
 });
 foam.addEventListener("change", () => view?.setFoam(foam.checked));
+tube.addEventListener("change", () => view?.setTubeShown(tube.checked));
 zones.addEventListener("change", () => view?.setZones(zones.checked));
 mapKind.addEventListener("change", () => view?.setOverlay(mapKind.value as Overlay));
 crop.addEventListener("change", () => view?.setCrop(crop.checked));
@@ -306,7 +365,20 @@ side.addEventListener("change", () => {
 });
 transect.addEventListener("input", updateProfile);
 for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]")) {
-  b.addEventListener("click", () => view?.setPreset(b.dataset.view as Preset));
+  b.addEventListener("click", () => {
+    const preset = b.dataset.view as Preset;
+    // The tube is drawn true to size: stretched, it would stand twice as tall as it is wide.
+    const shot = preset === "tube" ? view?.tubeShot : null;
+    if (view && shot) {
+      exag.value = "1";
+      exagOut.textContent = "1";
+      view.setExaggeration(1);
+      // At the moment the lip is in the air there, paused: play runs the tube towards the camera.
+      setPlaying(false);
+      seek(shot.time);
+    }
+    view?.setPreset(preset);
+  });
 }
 runsSelect.addEventListener("change", () => void openByName(runsSelect.value));
 
