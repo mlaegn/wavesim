@@ -1,0 +1,280 @@
+/**
+ * A pool's tube in 3D, from its slices. The pool run cannot show a lip: it knows one height per
+ * cell, so its wave breaks as a steep front. A slice (`wavesim slice --pool`) follows the same wave
+ * along its path in a vertical section and lets it overturn. Here each row of the break line gets
+ * the section of the slice nearest it, or a blend of the two either side, at the same moment of its
+ * own break: the break reaches each row at the time the pool run says, and the slice's wave is
+ * shifted in time by as much. So the tube peels along the reef as the pool run's break does, with
+ * the shape the slices give it.
+ *
+ * That is an approximation in two ways, which the page says: between slices the shape is blended,
+ * not computed, and each section is laid out straight along the wave's heading at its break.
+ *
+ * No DOM and no WebGL here, so it can be tested in Node.
+ */
+
+import type { PoolBreak } from "./pool";
+import type { Slice } from "./slice";
+
+/** A slice of a pool run, placed in the pool. Coordinates are of the half the run holds. */
+export interface Section {
+  slice: Slice;
+  /** The slice's `x` where the pool run's wave breaks on this section. */
+  breakAt: number;
+  /** Where and when that is, in the pool. */
+  breakX: number;
+  breakY: number;
+  breakT: number;
+  /** The wave's heading there, a unit vector in the pool's `(x, y)`. */
+  dir: [number, number];
+  /** The slice's first and last time, s. */
+  start: number;
+  end: number;
+  /** The long-wave speed offshore, m/s, which the water's speed is a share of. */
+  speed: number;
+}
+
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Where a slice sits in a pool, from the `section` its hand-off wrote, or `null` for a slice that
+ * is not of a pool run, or of a different pool than `pool` (its name).
+ */
+export function sectionOf(slice: Slice, pool?: string): Section | null {
+  const wave = slice.header.wave;
+  if (pool !== undefined && wave.pool !== pool) return null;
+  const section = wave.section;
+  const handoff = wave.handoff;
+  if (!isRecord(section) || !isRecord(handoff)) return null;
+  const point = section.break_point;
+  const path = section.path;
+  const every = section.path_every_m;
+  const start = handoff.start;
+  if (!isRecord(point) || !Array.isArray(path) || !isNumber(every) || every <= 0 || !isNumber(start)) return null;
+  const breakAt = section.break_at;
+  const [x, y, t] = [point.x_m, point.y_m, point.t_s];
+  if (!isNumber(breakAt) || !isNumber(x) || !isNumber(y) || !isNumber(t)) return null;
+  const at = (k: number): [number, number] | null => {
+    const p = path[Math.min(Math.max(k, 0), path.length - 1)];
+    return Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) ? [p[0], p[1]] : null;
+  };
+  // The path is the wave's, a point every `every` metres from the slice's start: its heading at the
+  // break is the step that spans it.
+  const k = Math.floor((breakAt - start) / every);
+  const [a, b] = [at(k), at(k + 1)];
+  if (!a || !b) return null;
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const length = Math.hypot(dx, dy);
+  if (!(length > 0)) return null;
+  return {
+    slice,
+    breakAt,
+    breakX: x,
+    breakY: y,
+    breakT: t,
+    dir: [dx / length, dy / length],
+    start: slice.start,
+    end: slice.duration,
+    speed: slice.waveSpeed,
+  };
+}
+
+/** One section of the surface: distance along the wave's heading from its break, height, and the
+ * water's speed as a share of the wave's. As many points in each, evenly spaced along the surface. */
+export interface Profile {
+  xi: Float32Array;
+  z: Float32Array;
+  speed: Float32Array;
+}
+
+/** The part of the tube shown, along the wave's heading from where it breaks, m. */
+export interface Window {
+  /** Seaward end (negative) and shoreward end. */
+  from: number;
+  to: number;
+  /** How long before its break a row is shown from the slice, s. */
+  lead: number;
+  /** Points in each section. */
+  points: number;
+}
+
+export const WINDOW: Window = { from: -12, to: 8, lead: 3, points: 128 };
+
+/**
+ * The section's surface between `window.from` and `window.to` of its break at slice time `tau`,
+ * resampled to `window.points` points evenly spaced along it; `null` outside the slice's time, or
+ * where too little of it is in the window.
+ */
+export function profileAt(section: Section, tau: number, window: Window = WINDOW): Profile | null {
+  const { slice } = section;
+  if (tau < section.start || tau > section.end) return null;
+  const times = slice.header.times;
+  const last = times.length - 1;
+  let k = 0;
+  while (k < last && (times[k + 1] as number) <= tau) k++;
+  const k1 = Math.min(k + 1, last);
+  const span = (times[k1] as number) - (times[k] as number);
+  const w = span > 0 ? Math.min(1, Math.max(0, (tau - (times[k] as number)) / span)) : 0;
+  const [x0, x1] = [slice.field(k, 0), slice.field(k1, 0)];
+  const [z0, z1] = [slice.field(k, 1), slice.field(k1, 1)];
+  const [s0, s1] = [slice.field(k, 2), slice.field(k1, 2)];
+  const lerp = (a: Float32Array, b: Float32Array, i: number): number => (a[i] as number) + ((b[i] as number) - (a[i] as number)) * w;
+
+  // The run of nodes from the first in the window to the last: the chain goes from wall to wall, so
+  // a lip that turns back on itself stays whole between them.
+  const [lo, hi] = [section.breakAt + window.from, section.breakAt + window.to];
+  const n = slice.header.nodes;
+  let first = -1;
+  let lastIn = -1;
+  for (let i = 0; i < n; i++) {
+    const x = lerp(x0, x1, i);
+    if (x >= lo && x <= hi) {
+      if (first < 0) first = i;
+      lastIn = i;
+    }
+  }
+  if (first < 0 || lastIn - first < 2) return null;
+  const count = lastIn - first + 1;
+  const xs = new Float64Array(count);
+  const zs = new Float64Array(count);
+  const ss = new Float64Array(count);
+  const along = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    xs[i] = lerp(x0, x1, first + i) - section.breakAt;
+    zs[i] = lerp(z0, z1, first + i);
+    ss[i] = lerp(s0, s1, first + i) / section.speed;
+    if (i > 0) along[i] = (along[i - 1] as number) + Math.hypot((xs[i] as number) - (xs[i - 1] as number), (zs[i] as number) - (zs[i - 1] as number));
+  }
+  return resample(xs, zs, ss, along, window.points);
+}
+
+function resample(xs: Float64Array, zs: Float64Array, ss: Float64Array, along: Float64Array, points: number): Profile {
+  const total = along[along.length - 1] as number;
+  const out: Profile = { xi: new Float32Array(points), z: new Float32Array(points), speed: new Float32Array(points) };
+  let j = 0;
+  for (let p = 0; p < points; p++) {
+    const s = (total * p) / (points - 1);
+    while (j < along.length - 2 && (along[j + 1] as number) < s) j++;
+    const a = along[j] as number;
+    const b = along[j + 1] as number;
+    const u = b > a ? Math.min(Math.max((s - a) / (b - a), 0), 1) : 0;
+    const mix = (v: Float64Array): number => (v[j] as number) + ((v[j + 1] as number) - (v[j] as number)) * u;
+    out.xi[p] = mix(xs);
+    out.z[p] = mix(zs);
+    out.speed[p] = mix(ss);
+  }
+  return out;
+}
+
+/** Point by point, `a` and `b` mixed: `w` of `b`. */
+export function blend(a: Profile, b: Profile, w: number): Profile {
+  const mix = (u: Float32Array, v: Float32Array): Float32Array => u.map((x, i) => x + ((v[i] as number) - x) * w);
+  return { xi: mix(a.xi, b.xi), z: mix(a.z, b.z), speed: mix(a.speed, b.speed) };
+}
+
+/**
+ * The break line with where and when each row breaks smoothed by a straight line fitted to the rows
+ * within `reach` metres of it. The pool run finds both to a cell and a time step, so neighbouring
+ * rows step by half a cell, which a tube laid along them would show as a saw. A gap in the line, or
+ * a jump of more than `jump` metres in `y`, ends a stretch, and no fit reaches across it.
+ */
+export function smoothLine(line: PoolBreak[], reach = 2.5, jump = 1.5): PoolBreak[] {
+  const out = line.map((p) => ({ ...p }));
+  let from = 0;
+  for (let n = 1; n <= line.length; n++) {
+    const ends = n === line.length || Math.abs((line[n] as PoolBreak).y - (line[n - 1] as PoolBreak).y) > jump;
+    if (!ends) continue;
+    for (let i = from; i < n; i++) {
+      const y0 = (line[i] as PoolBreak).y;
+      let [sw, sy, sx, st, syy, syx, syt] = [0, 0, 0, 0, 0, 0, 0];
+      for (let k = from; k < n; k++) {
+        const p = line[k] as PoolBreak;
+        const d = p.y - y0;
+        if (Math.abs(d) > reach) continue;
+        sw += 1;
+        sy += d;
+        sx += p.x;
+        st += p.t;
+        syy += d * d;
+        syx += d * p.x;
+        syt += d * p.t;
+      }
+      // The fitted line's value at the row itself: its intercept.
+      const det = sw * syy - sy * sy;
+      const at = (s: number, sd: number): number => (det > 1e-12 ? (s * syy - sy * sd) / det : s / sw);
+      const q = out[i] as PoolBreak;
+      q.x = at(sx, syx);
+      q.t = at(st, syt);
+    }
+    from = n;
+  }
+  return out;
+}
+
+/**
+ * How much water hangs over each point of a profile, 0 to 1: the height of the profile above the
+ * point, where the profile comes back over it, against `full` metres. It is 0 on the open face and
+ * on the back of the wave, and rises under the lip, so a renderer can shade the inside of the tube.
+ */
+export function coverOf(profile: Profile, full = 0.4): Float32Array {
+  const { xi, z } = profile;
+  const n = xi.length;
+  const cover = new Float32Array(n);
+  // Closer than this along the profile is the same stretch of surface, not water above it.
+  const apart = 4;
+  for (let i = 0; i < n; i++) {
+    const [xa, za] = [xi[i] as number, z[i] as number];
+    let over = 0;
+    for (let k = 0; k + 1 < n; k++) {
+      if (Math.abs(k - i) < apart) continue;
+      const [x0, x1] = [xi[k] as number, xi[k + 1] as number];
+      if ((x0 - xa) * (x1 - xa) > 0) continue;
+      const w = x1 === x0 ? 0 : (xa - x0) / (x1 - x0);
+      const above = (z[k] as number) + w * ((z[k + 1] as number) - (z[k] as number)) - za;
+      over = Math.max(over, above);
+    }
+    cover[i] = Math.min(1, over / full);
+  }
+  return cover;
+}
+
+/** A row of the break line with its section of tube: where it breaks, the heading, and the surface. */
+export interface TubeRow {
+  x: number;
+  y: number;
+  dir: [number, number];
+  profile: Profile;
+}
+
+/**
+ * The tube at pool time `t`: one row for each point of the break line whose own break is near
+ * enough (from `window.lead` before it to the end of its slice), `null` for the rest. `sections`
+ * are of the same half as `line`, in any order.
+ */
+export function tubeAt(sections: Section[], line: PoolBreak[], t: number, window: Window = WINDOW): (TubeRow | null)[] {
+  const sorted = [...sections].sort((a, b) => a.breakY - b.breakY);
+  if (sorted.length === 0) return line.map(() => null);
+  return line.map((p) => {
+    // The sections either side of this row, and how far it is from the first towards the second.
+    let hi = sorted.findIndex((s) => s.breakY >= p.y);
+    if (hi < 0) hi = sorted.length - 1;
+    const lo = Math.max(hi - 1, 0);
+    const [a, b] = [sorted[lo] as Section, sorted[hi] as Section];
+    const w = b.breakY > a.breakY ? Math.min(Math.max((p.y - a.breakY) / (b.breakY - a.breakY), 0), 1) : 0;
+    const at = (s: Section): Profile | null => {
+      // The same moment of its own break as this row is of its.
+      const tau = t - p.t + s.breakT;
+      return tau < s.breakT - window.lead ? null : profileAt(s, tau, window);
+    };
+    const [pa, pb] = [w < 1 ? at(a) : null, w > 0 ? at(b) : null];
+    // Where only one is in its time, that one: on basin A every slice's lip lands 0.7 to 0.9 s
+    // after its break, so they leave off nearly together.
+    const profile = pa && pb ? blend(pa, pb, w) : (pa ?? pb);
+    if (!profile) return null;
+    const dx = a.dir[0] + (b.dir[0] - a.dir[0]) * w;
+    const dy = a.dir[1] + (b.dir[1] - a.dir[1]) * w;
+    const length = Math.hypot(dx, dy);
+    return { x: p.x, y: p.y, dir: [dx / length, dy / length], profile };
+  });
+}
