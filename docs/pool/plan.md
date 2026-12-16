@@ -890,7 +890,8 @@ through the break point on the row 30 m across the pool, along the wave's own pa
 ### Phase 3: wave sequence design
 
 **Step 11. A small optimiser.** *Built 2026-12-15. Basin A's two designs ran on GitHub the same day:
-neither reached its peel speed, because on this reef the firing barely moves the peel.*
+neither reached its peel speed, because on this reef the firing barely moves the peel; why was found
+on 2026-12-16.*
 
 *What was built*
 
@@ -951,13 +952,41 @@ does.
   wanted, where the peel happens to dip below 8 m/s or rise above 9. The two best delays are 0.08 s
   apart, and their waves differ by 0.15 m/s of peel: not a beginner wave and an advanced wave. What the
   delay does change is the height: at 0.33 s the crest at the break fell to 0.98 m, from 1.17 m at
-  0.08 s. Why the turn the delay gives the wave as it is made does not reach the reef as a slower or
-  faster peel is not checked; the likely reason is refraction on the ramp, which turns the crest back
-  towards the reef's contours.
-- **What it means.** On basin A the reef sets the peel, and the firing only trims it. A beginner wave and
-  an advanced wave from one basin need the reef's angle to change too (a number the design format
-  already allows), or a pool whose reef can move, which is not in the format. The step's aim, two
-  different waves from the firing alone, is not met on this reef.
+  0.08 s.
+- **Why the firing does not steer the peel** (2026-12-16, three runs of basin A on the laptop, delays
+  −0.15, 0 and +0.25 s, about 5 minutes each). Not refraction, as this page first guessed: over a reef
+  with straight contours the speed a crest's trace runs along them is the same at every depth, and that
+  is the speed `c / sin θ` gives. Two other things take the turn away, read from the time the wave
+  arrives in every cell and from the break line:
+
+  | Delay | Peel by the formula | Turn by the formula | Turn just off the modules | Speed along the reef's foot | Median peel |
+  |---|---|---|---|---|---|
+  | −0.15 s | 10.6 m/s | −12.4° | −7 to −10° | 9.8 near the point, 8.4 at the side wall | 8.1 m/s |
+  | 0 | 8.7 m/s | 0° | 0° | 8.7 all along | 8.5 m/s |
+  | +0.25 s | 7.4 m/s | +20.9° | +10 to +17° | 7.6 near the point, 8.9 at the side wall | 8.7 m/s |
+
+  1. **The basin loses part of the turn before the reef.** A turned wave runs towards one wall of the
+     half: away from the side wall or away from the centre line, and the wave fills the gap it leaves by
+     spreading sideways, while at the other wall it reflects. So the turn is two thirds to four fifths of
+     the formula's by 10 m from the modules, and by the reef's foot only the half nearest the point keeps
+     most of it. The arm runs back 86 m, to 111 m from the modules, which is far for a turn to last in a
+     basin 60 m wide.
+  2. **The height undoes the rest.** The same turn makes the wave taller where it converges and lower where
+     it spreads: with −0.15 s, 1.30 m at the break near the point and 0.88 m at the side wall; with
+     +0.25 s the other way, 0.92 m and 1.15 m. Basin A's wave breaks on the shelf, 0.5 m deep, not on the
+     ramp (every row, every delay), and a lower wave runs further over the shelf before its front is
+     steep enough: from the foot to the break it takes 6.0 to 7.9 s, and 3 to 5 s longer for each metre
+     lower (correlation −0.99 in both turned runs). Along the arm that time changes by 1.2 to 1.3 s, as
+     much as the turn had gained at the foot (1.0 s with +0.25 s) or more (0.4 s with −0.15 s). A turn
+     towards the centre line makes the far end low and late, and so slows the peel it was meant to speed
+     up; a turn away from it does the opposite.
+- **What it means.** On basin A the reef sets the peel, and the firing only trims it. The step's aim, two
+  different waves from the firing alone, is not met on this reef. Two things would let the firing steer:
+  a taper of the modules' strokes across the row, so that a turned wave keeps one height along the reef
+  (in the plan for this step from the start, not yet in the pool format); and a reef that breaks the wave
+  on its ramp rather than over a shallow shelf, where the break depends less on the height. Changing the
+  reef's angle changes the peel by the formula, which the slow test above already showed the optimiser
+  can find.
 
 *The plan, as it was written*
 
