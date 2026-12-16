@@ -67,7 +67,8 @@ function breakX(s: Slice): number {
   const x = s.field(last, 0);
   const z = s.field(last, 1);
   let top = 0;
-  for (let i = 1; i < z.length; i++) if ((z[i] as number) > (z[top] as number)) top = i;
+  for (let i = 1; i < z.length; i++)
+    if ((z[i] as number) > (z[top] as number)) top = i;
   return x[top] as number;
 }
 
@@ -101,7 +102,10 @@ function draw(): void {
   const dpr = window.devicePixelRatio || 1;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
-  if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+  if (
+    canvas.width !== Math.round(width * dpr) ||
+    canvas.height !== Math.round(height * dpr)
+  ) {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
   }
@@ -111,7 +115,10 @@ function draw(): void {
   const s = slice;
   const b = box(s, viewSelect.value, width, height);
   // Uniform scale in x; z stretched by b.stretch.
-  const scale = Math.min(width / (b.x1 - b.x0), height / ((b.z1 - b.z0) * b.stretch));
+  const scale = Math.min(
+    width / (b.x1 - b.x0),
+    height / ((b.z1 - b.z0) * b.stretch),
+  );
   const left = (width - (b.x1 - b.x0) * scale) / 2;
   const top = (height - (b.z1 - b.z0) * b.stretch * scale) / 2;
   const px = (x: number): number => left + (x - b.x0) * scale;
@@ -132,7 +139,8 @@ function draw(): void {
     if (i === 0) ctx.moveTo(sx(i), sz(i));
     else ctx.lineTo(sx(i), sz(i));
   }
-  for (let k = bed.length - 1; k >= 0; k--) ctx.lineTo(px(point(s, k)[0]), pz(point(s, k)[1]));
+  for (let k = bed.length - 1; k >= 0; k--)
+    ctx.lineTo(px(point(s, k)[0]), pz(point(s, k)[1]));
   ctx.closePath();
   ctx.fillStyle = water;
   ctx.fill();
@@ -193,7 +201,9 @@ function draw(): void {
   ctx.lineWidth = 3;
   ctx.lineCap = "round";
   for (let i = 0; i + 1 < surface.x.length; i++) {
-    const ratio = ((surface.speed[i] as number) + (surface.speed[i + 1] as number)) / (2 * c);
+    const ratio =
+      ((surface.speed[i] as number) + (surface.speed[i + 1] as number)) /
+      (2 * c);
     fastest = Math.max(fastest, ratio);
     ctx.strokeStyle = speedColour(ratio);
     ctx.beginPath();
@@ -212,8 +222,14 @@ function draw(): void {
     ctx.fillText(label, px(x) + 7, pz(z) - 7);
   };
   const { curl, landing } = s.header;
-  if (curl && time >= curl.time) mark(curl.x, 0, `face stood vertical above here, ${curl.time.toFixed(2)} s`);
-  if (landing && time >= landing.time) mark(landing.x, landing.z, `lip lands, ${landing.time.toFixed(2)} s`);
+  if (curl && time >= curl.time)
+    mark(
+      curl.x,
+      0,
+      `face stood vertical above here, ${curl.time.toFixed(2)} s`,
+    );
+  if (landing && time >= landing.time)
+    mark(landing.x, landing.z, `lip lands, ${landing.time.toFixed(2)} s`);
 
   now.textContent =
     `${time.toFixed(2)} s · fastest water ${(fastest * c).toFixed(1)} m/s, ` +
@@ -226,36 +242,97 @@ function draw(): void {
 function showFacts(s: Slice): void {
   const { depth, height } = wave(s);
   const w = s.header.wave;
-  const handoff = typeof w.handoff === "object" && w.handoff !== null ? (w.handoff as Record<string, unknown>) : null;
+  const handoff =
+    typeof w.handoff === "object" && w.handoff !== null
+      ? (w.handoff as Record<string, unknown>)
+      : null;
   const rows: [string, string][] = [];
   if (w.case === "line" && handoff) {
     // One wave of a run's swell on a real line.
     rows.push(["Seabed", String(handoff.line ?? s.header.name)]);
-    if (typeof handoff.swell_height === "number" && typeof handoff.swell_period === "number") {
-      rows.push(["Swell", `${handoff.swell_height} m, ${handoff.swell_period} s at the wave-maker`]);
+    if (
+      typeof handoff.swell_height === "number" &&
+      typeof handoff.swell_period === "number"
+    ) {
+      rows.push([
+        "Swell",
+        `${handoff.swell_height} m, ${handoff.swell_period} s at the wave-maker`,
+      ]);
+    }
+  } else if (
+    w.case === "pool" &&
+    typeof w.section === "object" &&
+    w.section !== null
+  ) {
+    // A section of a pool run, along its wave's own path.
+    const section = w.section as Record<string, unknown>;
+    rows.push(["Pool", String(w.pool ?? s.header.name)]);
+    rows.push([
+      "Wave",
+      `${height.toFixed(1)} m on ${depth.toFixed(1)} m of water`,
+    ]);
+    if (
+      typeof section.y === "number" &&
+      typeof section.heading_deg === "number"
+    ) {
+      rows.push([
+        "Section",
+        `through the break on the row ${section.y} m across, along the wave's path (heading ${section.heading_deg.toFixed(1)}° there)`,
+      ]);
     }
   } else {
     rows.push(["Seabed", String(w.case ?? s.header.name)]);
-    rows.push(["Wave", `${height.toFixed(1)} m on ${depth.toFixed(1)} m of water`]);
+    rows.push([
+      "Wave",
+      `${height.toFixed(1)} m on ${depth.toFixed(1)} m of water`,
+    ]);
   }
-  if (handoff && typeof handoff.time === "number" && typeof handoff.depth === "number") {
-    const who = typeof handoff.from === "string" && handoff.from !== "the line alone" ? "The 2D run" : "Main model";
-    rows.push([who, `carried it until ${handoff.time.toFixed(2)} s, its crest over ${handoff.depth} m of water`]);
+  if (
+    handoff &&
+    typeof handoff.time === "number" &&
+    typeof handoff.depth === "number"
+  ) {
+    const who =
+      w.case === "pool"
+        ? "The pool run"
+        : typeof handoff.from === "string" && handoff.from !== "the line alone"
+          ? "The 2D run"
+          : "Main model";
+    rows.push([
+      who,
+      `carried it until ${handoff.time.toFixed(2)} s, its crest over ${handoff.depth} m of water`,
+    ]);
   }
   const { curl, landing } = s.header;
   if (curl) {
-    rows.push(["Face vertical", `${curl.time.toFixed(2)} s, in ${curl.depth.toFixed(2)} m of water, crest ${curl.crest.toFixed(2)} m up`]);
+    rows.push([
+      "Face vertical",
+      `${curl.time.toFixed(2)} s, in ${curl.depth.toFixed(2)} m of water, crest ${curl.crest.toFixed(2)} m up`,
+    ]);
   } else {
     rows.push(["Face vertical", "never: it did not plunge"]);
   }
   if (landing) {
-    rows.push(["Lip lands", `${landing.time.toFixed(2)} s, ${landing.throw.toFixed(2)} m further on`]);
+    rows.push([
+      "Lip lands",
+      `${landing.time.toFixed(2)} s, ${landing.throw.toFixed(2)} m further on`,
+    ]);
     rows.push([
       "Tube",
       `${landing.tube_height.toFixed(2)} m tall, ${landing.tube_width.toFixed(2)} m wide, ${landing.tube_area.toFixed(2)} m² of air`,
     ]);
-    const { tube_length: length, tube_breadth: breadth, tube_tilt: tilt, vortex_ratio: ratio } = landing;
-    if (length !== undefined && breadth !== undefined && tilt !== undefined && ratio !== undefined) {
+    const {
+      tube_length: length,
+      tube_breadth: breadth,
+      tube_tilt: tilt,
+      vortex_ratio: ratio,
+    } = landing;
+    if (
+      length !== undefined &&
+      breadth !== undefined &&
+      tilt !== undefined &&
+      ratio !== undefined
+    ) {
       rows.push([
         "Vortex ratio",
         `${ratio.toFixed(2)}: as an ellipse ${length.toFixed(2)} × ${breadth.toFixed(2)} m, leaning ${tilt.toFixed(0)}°`,
@@ -317,7 +394,9 @@ async function open(name: string): Promise<void> {
   message.textContent = `Loading ${name}…`;
   message.hidden = false;
   try {
-    slice = await loadSlice(`${RUNS}/${name.split("/").map(encodeURIComponent).join("/")}`);
+    slice = await loadSlice(
+      `${RUNS}/${name.split("/").map(encodeURIComponent).join("/")}`,
+    );
   } catch (e) {
     message.textContent = String(e instanceof Error ? e.message : e);
     return;
@@ -358,7 +437,8 @@ window.addEventListener("resize", redraw);
 void (async () => {
   const names = await listSlices();
   if (!names.length) {
-    message.textContent = "No slices yet: run `wavesim slice reef` (or gentle, steep) and reload.";
+    message.textContent =
+      "No slices yet: run `wavesim slice reef` (or gentle, steep) and reload.";
     return;
   }
   choose.replaceChildren(
@@ -370,6 +450,7 @@ void (async () => {
     }),
   );
   const wanted = new URL(window.location.href).searchParams.get("slice");
-  choose.value = wanted && names.includes(wanted) ? wanted : (names[0] as string);
+  choose.value =
+    wanted && names.includes(wanted) ? wanted : (names[0] as string);
   await open(choose.value);
 })();

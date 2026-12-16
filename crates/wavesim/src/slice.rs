@@ -130,6 +130,37 @@ pub(crate) fn depth_at(profile: &[(f64, f64)], x: f64) -> f64 {
     a.1 + (b.1 - a.1) * ((x - a.0) / (b.0 - a.0)).clamp(0.0, 1.0)
 }
 
+/// The points of `p` that keep it within `tolerance` of the original (Ramer-Douglas-Peucker),
+/// first and last kept: a metre-by-metre line of lidar, or a pool's floor along a wave's path, comes
+/// down to the points that shape it.
+pub(crate) fn simplify(p: &[(f64, f64)], tolerance: f64) -> Vec<(f64, f64)> {
+    let mut keep = vec![false; p.len()];
+    keep[0] = true;
+    keep[p.len() - 1] = true;
+    let mut spans = vec![(0, p.len() - 1)];
+    while let Some((a, b)) = spans.pop() {
+        let (pa, pb) = (p[a], p[b]);
+        let off = |q: (f64, f64)| {
+            let t = (q.0 - pa.0) / (pb.0 - pa.0);
+            (q.1 - (pa.1 + t * (pb.1 - pa.1))).abs()
+        };
+        if let Some((k, d)) = (a + 1..b)
+            .map(|k| (k, off(p[k])))
+            .max_by(|x, y| x.1.total_cmp(&y.1))
+            && d > tolerance
+        {
+            keep[k] = true;
+            spans.push((a, k));
+            spans.push((k, b));
+        }
+    }
+    p.iter()
+        .zip(keep)
+        .filter(|(_, k)| *k)
+        .map(|(q, _)| *q)
+        .collect()
+}
+
 /// Seconds for a wave `height` high to travel from `from` at the long wave speed
 /// `sqrt(g (d + height))` to where the water is half as deep as the wave is high, about where
 /// these waves break, or to the end of `profile`.

@@ -55,8 +55,8 @@ Design rules:
 | [docs/dispersion.md](docs/dispersion.md) | The dispersive model, the breaking switch, what was tried and dropped, the verification numbers and the limits |
 | [docs/ocean/bathymetry.md](docs/ocean/bathymetry.md) | Notes on real-world bed data: NOAA CUDEM for Hawaii, its provenance and caveats, and what was found for Portugal |
 | [docs/ocean/pipeline.md](docs/ocean/pipeline.md) | What the 2D run and the slices find on Pipeline: lines across and along the reef, swells heavy and mellow, plane beaches, direction, and the check against the real place |
-| [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, and the steps to Basilisk and 3D |
-| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a, 7, 8 and 9 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
+| [docs/pool/results.md](docs/pool/results.md) | Wave pools: a made-up floor of straight ramps (`wavesim slice pool --ramp 10:1.2 ...`), its tube against the Surf Ranch's measured overturn area and a pool's published vortex ratio, the steps to Basilisk and 3D, and basin A's tube along its break |
+| [docs/pool/plan.md](docs/pool/plan.md) | A plan, steps 1 to 5, 7a and 7 to 12 built: from a coastal solver to wave pools and surf parks, in 14 PR-sized steps. Segmented, programmable source wave-makers, peel angle and speed, ride length, energy per wave and reset time defined in code, a pool of our own, Whalin's shoal and SWASH/FUNWAVE-TVD as benchmarks, and a hosted viewer export |
 | [docs/v1-breaking-wave.md](docs/v1-breaking-wave.md) | One breaking wave in waveslice, OpenFOAM and Basilisk, scored against Surf Ranch lidar: the short write-up, with figures |
 | [docs/3d-box.md](docs/3d-box.md) | A scope, parked after V1 and a first 3D strip: a 3D Basilisk box around the break, to see whether the peel makes a bigger tube. A made-up 20° peel says no: its tube is 9% smaller than straight |
 | [docs/ocean/spot-sheets.md](docs/ocean/spot-sheets.md) | A plan, not built: per-spot sheets of how the wave changes with the swell's angle and the tide, shown on gogo's spot pages |
@@ -302,6 +302,29 @@ A pool is a small file: the basin, the depth, the wave, the row of modules that 
 
 **In the browser.** The viewer shows a pool with the line where the wave breaks on the water, coloured by how fast it peels and thick where it can be ridden, a ring where each surfer takes off, a ball where the wave is breaking for them at that moment, and the numbers beside it. A run of half a symmetric pool is shown whole. `wavesim export` writes a copy a tenth of the size in `out/export/<name>`, on cells twice as wide, for a web page (under "View a run").
 
+**The tube, from a section.** A depth-averaged run breaks a wave as a bore, so it says where and how fast the wave breaks but not the shape of its lip. A slice along the wave's own path does:
+
+```bash
+cargo run --release -p wavesim -- slice --pool out/pool/basin-a --section 30
+```
+
+That cuts through the break point on the row 30 m across the pool. The path is traced back from it against the slope of the front's arrival times, which the run keeps: straight down the pool from the modules, then turning over the reef towards its depth lines as Snell's law says, and on from the break point across the shelf. The pool runs again from the start, exactly as before, until the crest is two depths short of the reef's foot on that path. Its surface and its velocity along the path start the slice, over the pool's own floor along the path. Handed over at the foot itself, the slice would start from a bump the depth-averaged model puts on the crest where a 1 in 6 floor turns up. Running the pool again costs about half a minute for basin A on 4 threads; the slice after it is one efficiency core, as for any slice. `--handoff-depth` hands over on the reef instead, and the hand-off is refused if the crest there is not the first run's, or if the surface ahead of it stands higher. A straightened path leaves out what the crest does sideways between the hand-off and the break, and the peel: [docs/pool/plan.md](docs/pool/plan.md), step 10. Square on to a straight reef, the section is the made-up floor of [docs/pool/results.md](docs/pool/results.md) under the pool's own wave.
+
+**A design, by optimiser.** A design file names a pool, which of its numbers may change, between what limits, and the wave wanted: a peel speed held along so many metres of the break, a height where it breaks, and how much the wave's energy counts. `wavesim pool design` runs one version after another, as `wavesim pool` does, and moves the numbers by Nelder and Mead's simplex method towards the wave wanted ([the format](docs/data-format.md)):
+
+```bash
+cargo run --release -p wavesim -- pool design pools/basin-a-beginner.json --check   # where it starts, how long it could take
+gh workflow run design.yml -f design=pools/basin-a-beginner.json --ref <branch>      # run it on GitHub
+```
+
+It starts where the formula for a long straight reef puts the reef's angle, or the modules' delay: so the runs go on what that formula does not know, the point, the ends and the height. Every version tried, and how it scored, goes to `out/design/<name>/design.json`, and the best to `best.json`, a pool file of its own. A design is tens of runs, an hour or two for basin A, so it is refused on the laptop unless `--max-minutes` allows it all, and the workflow runs it on GitHub's machines. Basin A's two designs, a beginner wave of 7 to 8 m/s and an advanced one of 9 to 10 m/s from the firing alone, both missed: over every delay tried the peel stayed between 8.3 and 8.8 m/s. On that reef the reef sets the peel, and the firing only trims it ([docs/pool/plan.md](docs/pool/plan.md), step 11).
+
+**Against other models.** `wavesim pool measure <run>` reads a run's frames for where each row breaks, how fast the break runs and how high the wave is there, and `--steep-deg` sets the front's slope that counts as breaking (30° by default, as in a pool run). The benchmark sends basin A's wave down wavesim, SWASH and FUNWAVE-TVD on GitHub's machines and measures all three this way, at 15°:
+
+```bash
+gh workflow run ci.yml -f bench=true --ref <branch>   # about 15 minutes; the table is in the run's summary
+```
+
 `pools/basin-a.json` is a pool of our own: a straight wave meets a V-shaped reef and peels both ways from its point. The model, what it can and cannot say about a pool, and what comes next are in [docs/pool/plan.md](docs/pool/plan.md).
 
 ## Numerics
@@ -363,9 +386,12 @@ Choose the order with `Solver::with_order`; the default is `Order::Second`. Add 
 | A wave's energy and arrival | The exact solitary wave's energy within 0.5%, kept within 0.5% over 20 s (measured 0.01%); a linear wave has `ρ g H² / 8` per square metre; arrival times give a solitary wave's speed within 1% ([docs/pool/plan.md](docs/pool/plan.md), step 3) |
 | Where a pool's wave breaks and how it peels | On seven pool floors, two of them predicted before they were sliced, the break is 1.0 to 2.8 m and 0.3 to 0.6 s before the slice's (bound 3.5 m and 0.7 s, never late); on a made-up reef turned 20 to 55° the peel speed is `c / sin θ` within 1%, and a ride ends on the row where the wave closes out ([docs/pool/plan.md](docs/pool/plan.md), step 4) |
 | A pool wave's peel | On the strips of two 3D Basilisk runs, walls included, the break line is within 2° and its speed within 10% (measured 1.5° and 6%); over the middle of a long reef turned 20° or 55° they are within 1.5° and 5% of the exact answer (at 55°, pool size: 0.2° and 1%) ([docs/pool/plan.md](docs/pool/plan.md), step 5) |
+| A section along a pool wave's path | Square on to a straight reef the path is the row within 0.1° and the floor the made-up 1 in 6 floor to the centimetre, the water under the crest as fast as a solitary wave's within 5% (measured 0.3%), and its slice breaks as the made-up floor's: within 0.14 m and 0.07 s, crest +2.8%, lip −2.1%, tube −6.6% (bounds 2 m, 0.2 s, 5%, 15%, 20%); on a 48 m strip with its reef turned 20° the path turns to −6.30° against Snell's −6.60° (bound 2°) ([docs/pool/plan.md](docs/pool/plan.md), step 10) |
+| A pool design by optimiser | Nelder–Mead finds Rosenbrock's minimum within 1e-6 in 250 evaluations (bound 500); on a stand-in that peels at `c / sin θ` it finds the reef's angle for 9 m/s within 0.01° in 22 runs, and of the waves high enough it keeps the lowest within 1%; on the pool run itself it ends where the run peels at 9.03 m/s, at 49.1°, where `c / sin θ` says 52.5°: the model peels about 6% slower than the formula (a slow test, bound 2% on the peel; the first bound, 2° on the formula's angle, failed for that reason) ([docs/pool/plan.md](docs/pool/plan.md), step 11) |
 | Big swell in deep water | A 2.5 m, 14 s swell in 8 m keeps at least 90% of its energy over 400 m (measured 95%); shallow water keeps 14% |
 | Shoaling and breaking on a 1:30 beach | Shoaling from 6 to 3.5 m of x1.15 matches Green's law (x1.14); the tallest wave has `H/h` 0.81 at 2.8 m depth (textbook 0.55 to 1.2; Goda about 0.9); the surf zone stays depth-limited, its height falling steadily with the depth (`H/h` up to 1.01 in 1 to 2.5 m, where saturated surf zones sit at 0.5 to 0.65: too tall, see the surf-zone row below) |
 | Breaking against a laboratory beach | Ting & Kirby's (1994) spilling (0.125 m, 2 s) and plunging (0.128 m, 5 s) breakers on a 1:35 slope, made by a relaxation zone pulling towards a cnoidal wave tuned to the measured incident height: the wave is tallest within 0.5 m of where the laboratory saw it break, a bound set before the first run (measured 0.26 m late and 0.31 m early on 5 cm cells, depth at breaking within 1 cm; within 0.4 m on 10 and 2.5 cm cells too, when the incident wave was still tuned on the envelope). Where the switch first reads breaking moves with the cell size and is reported, not tested |
+| A pool wave in two other models | Basin A in SWASH and FUNWAVE-TVD on the same grid and floor, all three measured at a front of 15°: the median peel speed within 10% of both (measured +0.6% and +1.0%) and the height at the break within 10% (−9.2% and −4.1%); every row's break point within 2 m fails, at 1.5 m (median) and 2.5 m (worst) from SWASH and 3.0 and 3.5 m from FUNWAVE-TVD, wavesim between the two, because the models steepen a shoaling front at different rates. On GitHub (`bench.yml`); see [docs/pool/plan.md](docs/pool/plan.md), step 12 |
 | Focusing by a shaped floor, against a laboratory tank | Whalin's (1971) waves over a floor of half-circular depth lines. At 2 s the first harmonic's peak is within 10% of the measured one (measured 3% high); at 3 s it is 16% high, outside that bound, as another solver of the same equations has it, and is held to 20% of the tank and 5% of that solver (measured 3%); see [docs/pool/plan.md](docs/pool/plan.md), step 8 |
 | Surf zone against a laboratory beach | Ting & Kirby's spilling breaker, measured height across the surf zone: inner surf zone (0.17 to 0.05 m deep) within 15% of the laboratory's by the median, no station off by more than 30%, bounds set before the first run. By default the model is 1.66 times as tall (`H/d` near 1.0 against 0.6); following breaking fronts (`Breaking::viscosity`, off by default because it breaks the plunging breaker 0.86 m early) gives 1.04, worst station 11%, and the test runs with it. See [docs/dispersion.md](docs/dispersion.md) |
 | Cnoidal waves | Height, zero mean and period exact; wavelength within 2% of the reported 3.85 m (3.785 m); the long-wave limit for a small wave |
@@ -454,8 +480,9 @@ wavesim/
 │   ├── direction.py            # which way a run's waves travel where they break, and their peel
 │   ├── spot_sheet.py           # a spot's runs boiled down to its sheet: breaking zone, takeoffs, map
 │   ├── module_row.py           # the picture of a row of wave-maker modules
+│   ├── bench_pool.py           # basin A in SWASH and FUNWAVE-TVD: their inputs, their output as runs, the comparison
 │   ├── sheet_preview.html      # the sheet's preview map (Leaflet on satellite imagery)
-│   └── tests/test_{fetch_spot,merge_bed,fetch_line,direction,spot_sheet}.py
+│   └── tests/test_{fetch_spot,merge_bed,fetch_line,direction,spot_sheet,bench_pool}.py
 └── crates/
     ├── wavecore/               # pure numerics; its only dependency, rayon, is optional
     │   ├── src/
@@ -502,11 +529,13 @@ wavesim/
     │   │   └── pool/           # a wave pool
     │   │       ├── spec.rs     # a pool's file, its floor and modules, and the design checks
     │   │       ├── run.rs      # `wavesim pool`
+    │   │       ├── design.rs   # `wavesim pool design`: Nelder-Mead over a pool's numbers
     │   │       ├── export.rs   # `wavesim export`: a small copy of a run
     │   │       ├── floor.rs    # floors of straight ramps, for a slice
+    │   │       ├── handoff.rs  # a section along the wave's path, for a slice
     │   │       └── metrics.rs  # where the wave breaks, how it peels, the ride
     │   ├── examples/{module_row,surf_lines}.rs
-    │   └── tests/{ocean,pool,fronts}.rs, layout.rs  # layout: ocean and pool never use each other
+    │   └── tests/{ocean,pool,design,fronts}.rs, layout.rs  # layout: ocean and pool never use each other
     └── waveslice/              # side-on slice, potential flow; no dependencies
         ├── src/{lib,bem,linalg}.rs
         ├── src/{tank,solitary}.rs  # the surface moving in time between walls; a starting wave

@@ -84,6 +84,14 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 - `riders`: how many rides are at least `min_ride_m` long.
 - `energy_j` (the water's energy in one wave), `reset_s` (from the break until less than 2% of that is left and the water moves at under 0.1 m/s) and `waves_per_hour`; each `null` if the run did not measure it.
 
+**Measured from frames.** `wavesim pool measure <run> [--pool <file>] [--steep-deg <angle>] [--out <file>]` finds the same `break_line`, `rides` and `riders` from the frames of any run that has `eta`: wavesim's own, or another model's turned into a wavesim run (`tools/bench_pool.py convert`, whose `run.json` has `source.model`, `"funwave"` or `"swash"`, and `fields` `["eta"]` alone). It writes `measured.json` in the run's folder unless `--out` says otherwise: `settings`, `break_line`, `rides` and `riders` as above, `energy_j`, `reset_s` and `waves_per_hour` as `null`, and `steep_deg`, the front's slope that counted as breaking (30 unless `--steep-deg` said otherwise). The pool is the one in the run's `waves.pool_spec`, or `--pool`.
+
+**The benchmark's files** (`tools/bench_pool.py`, step 12 of [the pool plan](pool/plan.md)). Beside each model's run and its `measured.json`:
+
+- `crest.json`: `crest_m`, the incoming crest's height averaged across the pool where it passes `at_x_m` on the flat floor; `passes_start_s`, when it passes `start_m` (wavesim's run only; FUNWAVE-TVD's times are shifted by it).
+- `rows.npz`: `times` (s), `x_m`, and for the rows `y` = 20, 35 and 50 m, `eta_<y>` (m, one row per frame) and `bed_<y>` (m, below still water negative).
+- `bench.json`, from `compare`: the arm's `rows` (their `y_m`) that break in all three; per model (`wavesim`, `funwave`, `swash`) `crest_m`, the medians `peel_ms`, `height_m` and `depth_m`, and `later_s` (when each row breaks against wavesim's, the median); `steep_deg`; the `bounds` (`break_m`, and `peel` and `height` as fractions); and `within`, whether both models met them.
+
 **Pool files.** What `wavesim pool` reads, e.g. [`pools/basin-a.json`](../pools/basin-a.json). Lengths are in metres; `x` runs from the modules (0) to the beach and `y` across the pool. A field it does not know is an error, so a misspelt one is not silently ignored.
 
 | Field | What it is |
@@ -100,6 +108,23 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 | `beach.width_m`, `beach.strength` | a strip along the far end that absorbs the wave, and how fast it does at the wall (1/s). Left out, the far end is a wall |
 | `ride.min_height_m`, `ride.max_speed_ms`, `ride.min_length_m` | what counts as a ride (defaults 0.6, 10 and 30) |
 | `max_duration_s`, `frame_interval_s` | the run stops when the pool is calm, and no later than this; how often it writes a frame |
+
+**Design files.** What `wavesim pool design` reads, e.g. [`pools/basin-a-beginner.json`](../pools/basin-a-beginner.json): which numbers of a pool may change, and the wave wanted. A field it does not know is an error.
+
+| Field | What it is |
+|---|---|
+| `format`, `version` | `"wavesim-pool-design"`, 1 |
+| `name`, `description` | the name is also the default output directory, `out/design/<name>`, and ends the best pool's name |
+| `pool` | the pool file it starts from, from the design file's own folder |
+| `vary` | 1 to 6 of `{what, from, to, start}`: `what` is one of `reef_angle_deg`, `reef_x_m` (the reef's point, down the pool), `ramp_run` and `shelf_m` (the last ramp's `[run, depth]`), `wave_height_m` and `module_delay_s`; `start` is optional |
+| `aim.peel_speed_ms` | `[slowest, fastest]` wanted, m/s |
+| `aim.length_m`, `aim.height_m` | how far along the break that peel must hold unbroken, and the lowest crest wanted where it breaks (each default 0, no aim) |
+| `aim.energy_weight` | how much the wave's energy counts, as a share of the first version's (default 0.1) |
+| `max_runs`, `frame_interval_s` | the most pool runs it may make, and how often each writes a frame (default 5 s) |
+
+Where `start` is left out a number starts from the pool's own value, except for the reef's angle, or the modules' delay if the angle is not varied: those start where a long straight reef would peel at the middle of the speeds wanted, at `c / sin θ`.
+
+A design writes `design.json` (`format` `"wavesim-pool-design-log"`) after every run: the `design`, the `pool`'s name, what it `varies`, `tried`, one entry per version with its `values` (in the order of `vary`), its `outcome` (`"ran"`, `"outside the limits"` or `"refused: "` and the pool's own reason), its `score` (`total`, then `peel`, `height`, `length` and `energy`, the parts it is the sum of, and `stretch_m`, `median_peel_ms`, `mean_height_m`, `energy_kwh`), its `wall_seconds` and its `run` directory; and `best`, the index of the best that ran. `best.json` is that version as a pool file.
 
 **Exported runs (version 2).** `wavesim export <run>` writes a pool run again, small enough for a web page. It averages the surface and the bed over blocks of cells (2 x 2 unless `--coarsen` says otherwise), which keeps the water's volume, takes the largest `breaking` of each block, and stops at `--until` seconds if that is given. Its files are `run.json`, `bed.bin` and `frames.bin`. `version` is 2, `dtype` is `"packed"`, and `encoding` says how the bed and each field are stored, by name:
 
@@ -156,6 +181,8 @@ out/slice-reef/
 ```
 
 `slice.json` carries `bed`, the seabed from the left wall to the right one as `[x, z]` points in metres (`z` up from still water, so the bed is negative); `nodes`, the number of surface nodes in every frame, from the left wall to the right one; `fields`, always `["x", "z", "speed"]`; `frame_count` and `times` (seconds, one per frame); and `wave`, the settings: `case`, `depth` (offshore), `height` (the solitary wave's crest above still water), `crest` (where it started), `g`, `finest` (the closest node spacing), `profile` (the seabed as `[x, depth]` points, from where the slice begins) and `handoff`, `null` or, when the main model carried the wave first, the crest's `depth` at the hand-off, its `time` and `crest` position, where the slice begins (`start`), the main model's `cell` size and its `approach_steps`. After a hand-off `times` starts at the hand-off, not at 0.
+
+A section of a pool run (`wavesim slice --pool`) has `case` `"pool"`, `wave` `"pool"`, `pool` (the pool's name), `depth` and `height` (where the wave is made), and `section`: the `run` it was cut from, the row `y`, the run's `break_point` there (as in its `pool` block), and along the slice, in metres, where the break point is (`break_at`) and the reef's foot (`foot_at`); `heading_deg` and `heading_start_deg`, the wave's heading at the break point and where the slice begins (degrees from `+x` towards `+y`); and `path`, the path's `[x, y]` points in the pool every `path_every_m` metres from where the slice begins. Its `handoff` adds the hand-off `point` in the pool, the handed `crest_height` and the first run's there (`run_crest_height`), and `crest_over_depth`. Its `x` is the distance along the path.
 
 A frame is the node's `x` for every node, then every `z`, then every `speed` (the water's speed there, m/s): field `f` of frame `k` starts at value `(3k + f) · nodes`. The surface is a chain, not a function of `x`: where a lip folds over, `x` runs backwards. Frames come every few steps of the solver, and its steps shorten as a lip forms, so frames crowd where the wave breaks; `times` is not evenly spaced.
 

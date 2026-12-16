@@ -1,0 +1,201 @@
+# One pool wave, basin A's, in wavesim, FUNWAVE-TVD and SWASH, on the same grid and floor, measured
+# the same way (docs/pool/plan.md, step 12). On GitHub's machines only: both models are built from
+# source here, and nothing of theirs is kept in the repo.
+#
+# Started from CI (Actions > CI > Run workflow, "bench" ticked, or
+# `gh workflow run ci.yml -f bench=true --ref <branch>`), which works on any branch, or on its own
+# once it is on main. The comparison is in the run's summary and in the `bench` artifact.
+name: Pool benchmark
+
+env:
+  RUST: "1.98.1"
+  # How long each model runs, and how far apart its frames are: fine enough for a peel speed.
+  TOTAL_S: "35"
+  EVERY_S: "0.05"
+  SWASH: "12.01"
+  SWASH_SHA256: c8a2e149e4c1583f3f5a10fa6e9fa110e6db7d1eb41978420a4a387877ac397f
+  FUNWAVE: b4c322e7582035ee19df8e6409a3dfedaff1cb96
+  STEEP_DEG: 15
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  wavesim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p wavesim
+      - run: python -m pip install numpy
+      - name: Basin A, frames every 0.05 s
+        run: |
+          jq ".frame_interval_s = $EVERY_S | .max_duration_s = $TOTAL_S" pools/basin-a.json > basin-a-bench.json
+          target/release/wavesim pool basin-a-bench.json --max-minutes 80 --out out/bench/wavesim
+          # All three are measured at a front of 15 degrees: SWASH's breaking spreads a bore's front over
+          # several cells and never stands it at the 30 a pool run uses, where wavesim's is a cell or
+          # two wide. wavesim's own 30 is measured too, and reported beside.
+          target/release/wavesim pool measure out/bench/wavesim --steep-deg "$STEEP_DEG"
+          target/release/wavesim pool measure out/bench/wavesim --out out/bench/wavesim/measured-30.json
+          python tools/bench_pool.py crest out/bench/wavesim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavesim
+          path: |
+            out/bench/wavesim/run.json
+            out/bench/wavesim/bed.f32
+            out/bench/wavesim/measured.json
+            out/bench/wavesim/measured-30.json
+            out/bench/wavesim/crest.json
+            out/bench/wavesim/rows.npz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavesim-binary
+          path: target/release/wavesim
+
+  funwave:
+    needs: wavesim
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: wavesim
+          path: out/bench/wavesim
+      - uses: actions/download-artifact@v4
+        with:
+          name: wavesim-binary
+          path: bin
+      # Ubuntu's own packages only: the runner's Microsoft list has failed the update (403).
+      - run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          sudo apt-get update && sudo apt-get install -y gfortran openmpi-bin libopenmpi-dev
+      - run: python -m pip install numpy
+      - name: Build FUNWAVE-TVD
+        run: |
+          # The commit the benchmark was first run on, so a later change there cannot move its numbers.
+          git init -q funwave-src
+          git -C funwave-src fetch -q --depth 1 https://github.com/fengyanshi/FUNWAVE-TVD "$FUNWAVE"
+          git -C funwave-src checkout -q FETCH_HEAD
+          git -C funwave-src log -1 --format='FUNWAVE-TVD at %H, %cs'
+          # OpenMPI, FUNWAVE-TVD's own default. With Ubuntu's MPICH each of the four copies ran alone,
+          # though built and launched with MPICH's own tools.
+          mpif90.openmpi -show
+          make -C funwave-src COMPILER=gnu PRECISION=double MPI=openmpi PARALLEL=true DEF_FC=mpif90.openmpi
+          find funwave-src/funwave-work -maxdepth 1 -type f -executable -name 'funwave*' -ls
+      - name: Run it
+        run: |
+          python tools/bench_pool.py prepare out/bench/wavesim out/bench/in --total "$TOTAL_S" --every "$EVERY_S"
+          exe=$(find funwave-src/funwave-work -maxdepth 1 -type f -executable -name 'funwave*' | head -1)
+          echo "running $exe"
+          cd out/bench/in/funwave
+          mkdir -p output
+          # What it prints says when it wrote each frame.
+          mpirun.openmpi --oversubscribe -np 4 "$GITHUB_WORKSPACE/$exe" input.txt > output/funwave.log 2>&1 \
+            || { tail -60 output/funwave.log; exit 1; }
+          grep -v "PRINTING FILE\|DOES NOT EXIST" output/funwave.log | tail -40
+          # It ends a run it refuses with a message, not always an exit code.
+          if grep -q "STOP ::" output/funwave.log; then exit 1; fi
+      - name: Measure it
+        run: |
+          python tools/bench_pool.py convert funwave out/bench/in/funwave/output out/bench/wavesim out/bench/funwave --every "$EVERY_S"
+          chmod +x bin/wavesim
+          bin/wavesim pool measure out/bench/funwave --steep-deg "$STEEP_DEG"
+          python tools/bench_pool.py crest out/bench/funwave
+      - uses: actions/upload-artifact@v4
+        with:
+          name: funwave
+          path: |
+            out/bench/funwave/run.json
+            out/bench/funwave/measured.json
+            out/bench/funwave/crest.json
+            out/bench/funwave/rows.npz
+
+  swash:
+    needs: wavesim
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: wavesim
+          path: out/bench/wavesim
+      - uses: actions/download-artifact@v4
+        with:
+          name: wavesim-binary
+          path: bin
+      # Ubuntu's own packages only: the runner's Microsoft list has failed the update (403).
+      - run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          sudo apt-get update && sudo apt-get install -y gfortran
+      - run: python -m pip install numpy scipy
+      - name: Build SWASH
+        run: |
+          curl -fsSL -o swash.tar.gz "https://swash.sourceforge.io/download/zip/swash-$SWASH.tar.gz"
+          echo "$SWASH_SHA256  swash.tar.gz" | sha256sum -c
+          mkdir swash-src && tar xzf swash.tar.gz -C swash-src --strip-components=1
+          cd swash-src
+          make config
+          make ser
+          ls -l swash.exe
+      - name: Run it
+        run: |
+          python tools/bench_pool.py prepare out/bench/wavesim out/bench/in --total "$TOTAL_S" --every "$EVERY_S"
+          cd out/bench/in/swash
+          cp pool.sws INPUT
+          "$GITHUB_WORKSPACE/swash-src/swash.exe"
+          tail -40 PRINT || true
+          ls -l
+      - name: Measure it
+        run: |
+          python tools/bench_pool.py convert swash out/bench/in/swash out/bench/wavesim out/bench/swash
+          chmod +x bin/wavesim
+          bin/wavesim pool measure out/bench/swash --steep-deg "$STEEP_DEG"
+          python tools/bench_pool.py crest out/bench/swash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swash
+          path: |
+            out/bench/swash/run.json
+            out/bench/swash/measured.json
+            out/bench/swash/crest.json
+            out/bench/swash/rows.npz
+
+  compare:
+    needs: [wavesim, funwave, swash]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          path: out/bench
+          pattern: "{wavesim,funwave,swash}"
+      - run: python -m pip install numpy
+      - run: python tools/bench_pool.py compare out/bench/wavesim out/bench/funwave out/bench/swash --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          path: |
+            out/bench/bench.json
+            out/bench/*/measured.json
+            out/bench/*/crest.json

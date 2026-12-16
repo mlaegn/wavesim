@@ -4,7 +4,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use wavesim::ocean::line;
 use wavesim::pool::{
-    ExportOptions, PoolBed, PoolOptions, PoolSpec, estimate_pool, export, run_pool,
+    Design, ExportOptions, Knob, PoolBed, PoolOptions, PoolSpec, Section, SectionOptions, design,
+    estimate_pool, export, measure, run_pool, run_pool_spec,
 };
 use wavesim::slice::{Case, SliceOptions, Start, run_slice, solitary};
 use wavesim::{Bed, Error, HandoffLine, RunOptions, estimate_seconds, human, layout};
@@ -162,6 +163,18 @@ enum Command {
         /// six offshore depths)
         #[arg(long)]
         shelf: Option<f64>,
+        /// A finished pool run, e.g. out/pool/basin-a, to cut a section of along its wave's own
+        /// path, through the break point on the row --section: the pool runs again up to the
+        /// hand-off, two depths short of the reef's foot unless --handoff-depth says otherwise
+        #[arg(long)]
+        pool: Option<PathBuf>,
+        /// For --pool: the row of the break line to cut through, in metres across the pool
+        #[arg(long)]
+        section: Option<f64>,
+        /// For --pool: threads for running the pool again up to the hand-off, at most half the
+        /// machine's cores (the slice itself uses one)
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
         /// Output directory (default: out/slice-<case>, with -handoff-<depth> for a hand-off;
         /// for the pool the case is named from its ramps, so give --out when changing the depth
         /// or the wave on the same floor)
@@ -169,10 +182,14 @@ enum Command {
         out: Option<PathBuf>,
     },
     /// Send one wave down a wave pool: where it breaks, how fast it peels, the rides it gives, and
-    /// how long the water takes to calm down.
+    /// how long the water takes to calm down. `wavesim pool design <file>` looks for a better pool.
+    #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
     Pool {
+        #[command(subcommand)]
+        design: Option<PoolCommand>,
         /// The pool's file, e.g. pools/basin-a.json
-        spec: PathBuf,
+        #[arg(required = true)]
+        spec: Option<PathBuf>,
         /// Only check the design, and say what to expect and how long a run could take
         #[arg(long)]
         check: bool,
@@ -231,6 +248,48 @@ enum Command {
     },
 }
 
+#[derive(Subcommand)]
+enum PoolCommand {
+    /// Look for a better pool: Nelder-Mead over a few of its numbers, every version run as `wavesim
+    /// pool` runs it and scored against the wave wanted. Writes every try and the best pool
+    Design {
+        /// The design's file, e.g. pools/basin-a-design.json
+        file: PathBuf,
+        /// Only check it, and say where it starts and how long it could take
+        #[arg(long)]
+        check: bool,
+        /// Threads for the solver, at most half the machine's cores (0 = that limit)
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// The most wall-clock minutes all its runs may take together (0 = no limit). A design is
+        /// many runs: one too long for this is refused before it starts, and is better run on GitHub
+        #[arg(long, default_value_t = 12.0)]
+        max_minutes: f64,
+        /// Scheduling priority; `background` (the default) keeps the runs on macOS's efficiency
+        /// cores
+        #[arg(long, value_enum, default_value_t = Priority::Background)]
+        priority: Priority,
+        /// Output directory (default: out/design/<the design's name>)
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Measure a run's break line from its frames, as a pool run measures it at every step: for
+    /// another model's run of the same pool, written out as a wavesim run (nothing is simulated)
+    Measure {
+        /// The run directory
+        run: PathBuf,
+        /// The pool's file, if the run's header does not keep it
+        #[arg(long)]
+        pool: Option<PathBuf>,
+        /// Where to write the measures, as a run's `pool` block (default: <run>/measured.json)
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// The front slope that counts as breaking, in degrees; a pool run's own is 30
+        #[arg(long, default_value_t = 30.0)]
+        steep_deg: f64,
+    },
+}
+
 fn main() -> ExitCode {
     match real_main() {
         Ok(()) => ExitCode::SUCCESS,
@@ -282,8 +341,41 @@ fn real_main() -> Result<(), Error> {
             handoff_file,
             ramp,
             shelf,
+            pool,
+            section,
+            threads,
             out,
         } => {
+            match (&pool, section) {
+                (Some(run), Some(y)) => {
+                    if line.is_some() || !ramp.is_empty() || shelf.is_some() || height.is_some() {
+                        return Err(Error::Setup(
+                            "--pool takes its floor and its wave from the pool run: leave out \
+                             --line, --ramp, --shelf and --height"
+                                .into(),
+                        ));
+                    }
+                    let section = Section { y, handoff_depth };
+                    return pool_section(
+                        run,
+                        section,
+                        finest,
+                        frame_every,
+                        max_minutes,
+                        priority,
+                        threads,
+                        out,
+                    );
+                }
+                (None, None) => {}
+                _ => {
+                    return Err(Error::Setup(
+                        "--pool and --section go together: a pool run, and the row of its break \
+                         line to cut through"
+                            .into(),
+                    ));
+                }
+            }
             if case != SliceCase::Pool && (!ramp.is_empty() || shelf.is_some()) {
                 return Err(Error::Setup(
                     "--ramp and --shelf shape the pool: give the pool case with them".into(),
@@ -346,6 +438,28 @@ fn real_main() -> Result<(), Error> {
             slice(start, &opts)
         }
         Command::Pool {
+            design:
+                Some(PoolCommand::Design {
+                    file,
+                    check,
+                    threads,
+                    max_minutes,
+                    priority,
+                    out,
+                }),
+            ..
+        } => pool_design(&file, check, threads, max_minutes, priority, out),
+        Command::Pool {
+            design:
+                Some(PoolCommand::Measure {
+                    run,
+                    pool,
+                    out,
+                    steep_deg,
+                }),
+            ..
+        } => pool_measure(&run, pool.as_deref(), out, steep_deg),
+        Command::Pool {
             spec,
             check,
             cell,
@@ -353,7 +467,9 @@ fn real_main() -> Result<(), Error> {
             max_minutes,
             priority,
             out,
+            ..
         } => {
+            let spec = spec.expect("clap asks for a pool's file");
             let mut spec = PoolSpec::read(&spec)?;
             if let Some(cell) = cell {
                 spec.cell_m = cell;
@@ -603,6 +719,64 @@ fn moved(status: std::io::Result<std::process::ExitStatus>) -> Result<(), String
     }
 }
 
+/// A section of a finished pool run, along its wave's own path, broken by the slice solver.
+#[allow(clippy::too_many_arguments)]
+fn pool_section(
+    run: &std::path::Path,
+    section: Section,
+    finest: Option<f64>,
+    frame_every: usize,
+    max_minutes: f64,
+    priority: Priority,
+    threads: usize,
+    out: Option<PathBuf>,
+) -> Result<(), Error> {
+    let background = lower_priority(priority);
+    let threads = use_threads(threads);
+    let limit = (max_minutes > 0.0).then_some(max_minutes * 60.0);
+    let header = waveio::RunHeader::read(run)?;
+    let depth = header.waves["pool_spec"]["depth_m"].as_f64().unwrap_or(4.0);
+    let finest = finest.unwrap_or(0.05 * depth);
+    let opts = SectionOptions {
+        threads,
+        background,
+        max_wall_seconds: limit,
+    };
+    println!(
+        "the pool in {}, again up to the hand-off on its wave's path through y = {} m",
+        run.display(),
+        section.y
+    );
+    let (start, cut) = wavesim::pool::section(run, section, finest, &opts)?;
+    let p = cut.break_point;
+    println!(
+        "its break point there: ({:.1}, {:.1}) m, in {:.2} m of water at {:.2} s, the wave heading \
+         {:.1} degrees from the modules' direction ({:.1} where the slice begins)",
+        p.x_m, p.y_m, p.depth_m, p.t_s, cut.heading_deg, cut.heading_start_deg
+    );
+    println!(
+        "handed over at ({:.1}, {:.1}) m in {:.2} m of water at {:.2} s, crest {:.2} m (the run's \
+         {:.2} m), after {} of running the pool again; the break point is {:.1} m along the slice",
+        cut.handoff_xy.0,
+        cut.handoff_xy.1,
+        cut.handoff_depth,
+        cut.time,
+        cut.crest,
+        cut.run_crest,
+        human(cut.wall_seconds),
+        cut.break_at
+    );
+    let opts = SliceOptions {
+        finest,
+        frame_every: frame_every.max(1),
+        out: out.unwrap_or_else(|| {
+            PathBuf::from("out").join(format!("slice-{}-y{}", cut.spec.name, section.y))
+        }),
+        max_wall_seconds: limit,
+    };
+    slice(start, &opts)
+}
+
 fn slice(start: Start, opts: &SliceOptions) -> Result<(), Error> {
     let s = run_slice(start, opts)?;
     println!(
@@ -678,6 +852,179 @@ fn describe(spec: &PoolSpec, opts: &PoolOptions) {
             ""
         }
     );
+}
+
+fn pool_design(
+    file: &std::path::Path,
+    check: bool,
+    threads: usize,
+    max_minutes: f64,
+    priority: Priority,
+    out: Option<PathBuf>,
+) -> Result<(), Error> {
+    let (d, spec) = Design::read(file)?;
+    let background = if check {
+        cfg!(target_os = "macos") && priority == Priority::Background
+    } else {
+        lower_priority(priority)
+    };
+    let opts = PoolOptions {
+        out: out.unwrap_or_else(|| PathBuf::from("out/design").join(&d.name)),
+        threads: use_threads(threads),
+        background,
+        max_wall_seconds: (max_minutes > 0.0).then_some(max_minutes * 60.0),
+    };
+    let start = d.start(&spec);
+    let names: Vec<String> = d.vary.iter().map(|v| knob(v.what).to_string()).collect();
+    let at = |values: &[f64]| -> String {
+        names
+            .iter()
+            .zip(values)
+            .map(|(n, v)| format!("{n} {v:.3}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let (lo, hi) = d.aim.peel_speed_ms;
+    println!(
+        "design {} of {}: a peel of {lo} to {hi} m/s along {} m of the break, the wave at least \
+         {} m high where it breaks, its energy weighted {}",
+        d.name, spec.name, d.aim.length_m, d.aim.height_m, d.aim.energy_weight
+    );
+    println!("it starts from {}", at(&start));
+    let first = d.pool_at(&spec, &start);
+    let mut each = first.clone();
+    each.frame_interval_s = d.frame_interval_s;
+    let estimate = estimate_pool(&each, &opts);
+    println!(
+        "up to {} runs of at most about {} each on {} thread(s){}: {} in all (a rough guess)",
+        d.max_runs,
+        human(estimate),
+        opts.threads,
+        if opts.background {
+            " on the efficiency cores"
+        } else {
+            ""
+        },
+        human(estimate * d.max_runs as f64)
+    );
+    if check {
+        return first.check();
+    }
+    let run = |spec: &PoolSpec, o: &PoolOptions| run_pool(spec, o, |_, _| {}).map(|s| s.report);
+    let found = design(&d, &spec, &opts, run, |t| {
+        let detail = match &t.score {
+            Some(s) => format!(
+                "score {:.4}: peel {:.3}, height {:.3}, length {:.3}, energy {:.3}; median peel \
+                 {}, {:.0} m that meets the aim, in {}",
+                s.total,
+                s.peel,
+                s.height,
+                s.length,
+                s.energy,
+                s.median_peel_ms
+                    .map_or("none".into(), |v| format!("{v:.1} m/s")),
+                s.stretch_m,
+                human(t.wall_seconds)
+            ),
+            None => t.outcome.clone(),
+        };
+        println!("  {:2}  {}  {detail}", t.n, at(&t.values));
+    })?;
+    println!(
+        "{} runs in {}; {}",
+        found.runs,
+        human(found.wall_seconds),
+        match &found.stopped {
+            None => "the simplex closed in on its best".to_string(),
+            Some(why) => format!("stopped: {why}"),
+        }
+    );
+    match (found.best, &found.best_pool) {
+        (Some(b), Some(path)) => {
+            let t = &found.tried[b];
+            println!("best: {}, score {:.4}", at(&t.values), t.total);
+            println!(
+                "wrote {} and {}; run the best with `wavesim pool {}`, and cut its tube with \
+                 `wavesim slice --pool`",
+                opts.out.join("design.json").display(),
+                path.display(),
+                path.display()
+            );
+        }
+        _ => println!("no version of the pool could be run"),
+    }
+    Ok(())
+}
+
+fn pool_measure(
+    run: &std::path::Path,
+    pool: Option<&std::path::Path>,
+    out: Option<PathBuf>,
+    steep_deg: f64,
+) -> Result<(), Error> {
+    if !(steep_deg > 0.0 && steep_deg < 90.0) {
+        return Err(Error::Setup(format!(
+            "--steep-deg {steep_deg}: a slope between 0 and 90 degrees"
+        )));
+    }
+    let spec = match pool {
+        Some(file) => PoolSpec::read(file)?,
+        None => run_pool_spec(&waveio::RunHeader::read(run)?).ok_or_else(|| {
+            Error::Setup(format!(
+                "{}: its header keeps no pool; name the pool's file with --pool",
+                run.display()
+            ))
+        })?,
+    };
+    let report = measure(run, &spec, steep_deg.to_radians().tan())?;
+    let points: Vec<_> = report.metrics.break_line.iter().flatten().collect();
+    let mut speeds: Vec<f64> = points
+        .iter()
+        .filter_map(|p| p.peel_speed_ms.map(f64::abs))
+        .collect();
+    speeds.sort_by(f64::total_cmp);
+    println!(
+        "{}: at a front of {steep_deg} degrees it breaks on {} of {} rows{}",
+        run.display(),
+        points.len(),
+        report.metrics.break_line.len(),
+        speeds
+            .get(speeds.len() / 2)
+            .map_or(String::new(), |v| format!(
+                ", peeling at {v:.2} m/s (median)"
+            ))
+    );
+    for ride in &report.metrics.rides {
+        println!(
+            "  a ride of {:.0} m in {:.1} s on a wave {:.2} m high",
+            ride.length_m, ride.duration_s, ride.height_m
+        );
+    }
+    let out = out.unwrap_or_else(|| run.join("measured.json"));
+    let json = |source| waveio::Error::Json {
+        path: out.clone(),
+        source,
+    };
+    // The report, and the slope it was measured at.
+    let mut kept = serde_json::to_value(&report).map_err(json)?;
+    kept["steep_deg"] = serde_json::json!(steep_deg);
+    let text = serde_json::to_string_pretty(&kept).map_err(json)?;
+    std::fs::write(&out, text + "\n")
+        .map_err(|e| Error::Setup(format!("{}: {e}", out.display())))?;
+    println!("wrote {}", out.display());
+    Ok(())
+}
+
+/// How a number a design varies is written in its file.
+fn knob(k: Knob) -> &'static str {
+    match k {
+        Knob::ReefAngleDeg => "reef_angle_deg",
+        Knob::ReefXM => "reef_x_m",
+        Knob::RampRun => "ramp_run",
+        Knob::ShelfM => "shelf_m",
+        Knob::WaveHeightM => "wave_height_m",
+        Knob::ModuleDelayS => "module_delay_s",
+    }
 }
 
 fn pool(spec: &PoolSpec, opts: &PoolOptions) -> Result<(), Error> {

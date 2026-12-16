@@ -7,7 +7,7 @@ use waveslice::Tank;
 
 use super::handoff::{Saved, swell};
 use crate::Error;
-use crate::slice::{G, Start};
+use crate::slice::{G, Start, simplify};
 
 /// The period of a swell brought in along a line alone when none is given, s.
 pub const LINE_PERIOD: f64 = 14.0;
@@ -256,36 +256,6 @@ pub fn start(
         height,
         settings,
     })
-}
-
-/// The points of `p` that keep it within `tolerance` of the original (Ramer-Douglas-Peucker),
-/// first and last kept: a metre-by-metre line of lidar comes down to the points that shape it.
-fn simplify(p: &[(f64, f64)], tolerance: f64) -> Vec<(f64, f64)> {
-    let mut keep = vec![false; p.len()];
-    keep[0] = true;
-    keep[p.len() - 1] = true;
-    let mut spans = vec![(0, p.len() - 1)];
-    while let Some((a, b)) = spans.pop() {
-        let (pa, pb) = (p[a], p[b]);
-        let off = |q: (f64, f64)| {
-            let t = (q.0 - pa.0) / (pb.0 - pa.0);
-            (q.1 - (pa.1 + t * (pb.1 - pa.1))).abs()
-        };
-        if let Some((k, d)) = (a + 1..b)
-            .map(|k| (k, off(p[k])))
-            .max_by(|x, y| x.1.total_cmp(&y.1))
-            && d > tolerance
-        {
-            keep[k] = true;
-            spans.push((a, k));
-            spans.push((k, b));
-        }
-    }
-    p.iter()
-        .zip(keep)
-        .filter(|(_, k)| *k)
-        .map(|(q, _)| *q)
-        .collect()
 }
 
 #[cfg(test)]
