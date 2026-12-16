@@ -1002,8 +1002,9 @@ does.
   shelf the two cancel; on a deeper one the height wins. The step's aim, two waves from the firing
   alone, is not met on either. What would let the angle steer: a taper of the modules' strokes across
   the row, so that a turned wave keeps one height along the reef (in the plan for this step from the
-  start, not yet in the pool format); or a ramp gentle enough for the wave to break on it, about 1 in 15,
-  which needs a longer basin than 170 m with this reef. Changing the reef's angle changes the peel by
+  start, not yet in the pool format); or a ramp gentle enough for the wave to break on it. How gentle is
+  not measured, and any gentler ramp needs a longer basin than 170 m with this reef: at 1 in 10, from 4 m
+  to 0.5 m, the ramp alone reaches 61 m further down the pool than the reef's foot. Changing the reef's angle changes the peel by
   the formula, which the slow test above already showed the optimiser can find.
 
 *The plan, as it was written*
