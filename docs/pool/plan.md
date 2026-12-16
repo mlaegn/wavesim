@@ -1211,7 +1211,8 @@ the bound.
 
 ### Phase 6: write-up
 
-**Step 14. A preprint and a public page.**
+**Step 14. A preprint and a public page.** *Put off (2026-12-16) until there is more to show: first
+the wave has to look like one.*
 
 - **What changes.** A preprint (EarthArXiv): surf-quality metrics from a depth-averaged model
   and a boundary-element slice, checked against Surf Ranch lidar (V1), Whalin's shoal and the
@@ -1257,6 +1258,9 @@ Points along the way where there is something to show:
 - After step 11: an optimiser that tunes a pool by running it; on basin A it showed that the reef, not
   the firing, sets the peel (the two waves wanted need the reef's angle to change too).
 - After step 12: basin A in two published models, with the peel speed within 1% of both.
+- After step 12, in the viewer: the slices' tube laid in 3D along basin A's break line, peeling as the
+  pool run does, with a camera low on the water ahead of it. Between the three slices the shape is
+  blended, not computed.
 
 ## Honest limits of the whole approach
 
