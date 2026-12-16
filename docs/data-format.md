@@ -102,7 +102,7 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 | `depth_m` | still water where the wave is made |
 | `mirrored` | `true` if this is half of a symmetric pool whose centre line is `y = 0` (default `false`) |
 | `wave.height_m` | the crest above still water where it is made; at most 0.28 of the total depth there |
-| `modules.count`, `modules.delay_s` | equal modules along the whole of `x = 0`, each pushing `delay_s` after its neighbour (default 0, all together) |
+| `modules.count`, `modules.delay_s`, `modules.taper` | equal modules along the whole of `x = 0`, each pushing `delay_s` after its neighbour (default 0, all together); `taper` (default 0, all alike) makes the strongest push `1 + |taper|` times as hard as the weakest, in equal steps, stronger going up in `y` if it is positive and going down if negative. The weakest makes `wave.height_m` |
 | `reef.point_m`, `reef.angle_deg` | the reef's foot: from the point `[x, y]` it falls back both ways at this angle to the modules |
 | `reef.ramps` | its slopes from the foot up, each `[run, depth]`: how far it runs per metre it rises, measured straight up the slope, and the depth it rises to. The last depth is the shelf's |
 | `beach.width_m`, `beach.strength` | a strip along the far end that absorbs the wave, and how fast it does at the wall (1/s). Left out, the far end is a wall |
@@ -116,7 +116,7 @@ Runs with `wave_height` also record in `waves`: `break_line`, one entry per row,
 | `format`, `version` | `"wavesim-pool-design"`, 1 |
 | `name`, `description` | the name is also the default output directory, `out/design/<name>`, and ends the best pool's name |
 | `pool` | the pool file it starts from, from the design file's own folder |
-| `vary` | 1 to 6 of `{what, from, to, start}`: `what` is one of `reef_angle_deg`, `reef_x_m` (the reef's point, down the pool), `ramp_run` and `shelf_m` (the last ramp's `[run, depth]`), `wave_height_m` and `module_delay_s`; `start` is optional |
+| `vary` | 1 to 7 of `{what, from, to, start}`: `what` is one of `reef_angle_deg`, `reef_x_m` (the reef's point, down the pool), `ramp_run` and `shelf_m` (the last ramp's `[run, depth]`), `wave_height_m`, `module_delay_s` and `module_taper`; `start` is optional |
 | `aim.peel_speed_ms` | `[slowest, fastest]` wanted, m/s |
 | `aim.length_m`, `aim.height_m` | how far along the break that peel must hold unbroken, and the lowest crest wanted where it breaks (each default 0, no aim) |
 | `aim.energy_weight` | how much the wave's energy counts, as a share of the first version's (default 0.1) |

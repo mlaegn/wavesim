@@ -478,6 +478,7 @@ fn strip(name: &str, angle: f64, length: f64, width: f64) -> PoolSpec {
         modules: Modules {
             count: 4,
             delay_s: 0.0,
+            taper: 0.0,
         },
         reef: PoolReef {
             point_m: (30.0, 0.0),

@@ -82,6 +82,34 @@ pub struct Modules {
     /// down the pool, more turns it towards `+y`.
     #[serde(default)]
     pub delay_s: f64,
+    /// How much harder the strongest module pushes than the weakest, as a share: 0 makes every
+    /// module the same. Positive makes them stronger going up in `y`, negative going down, in
+    /// equal steps. The weakest makes the wave's height; the strongest pushes `1 + |taper|` times
+    /// as much, the same push scaled, so its wave is a little narrower than a solitary wave that
+    /// high and sheds a small tail.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub taper: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+impl Modules {
+    /// How much harder than the weakest module the `m`-th of the row pushes, from 0.
+    pub fn strength(&self, m: usize) -> f64 {
+        if self.count < 2 {
+            return 1.0;
+        }
+        let up = m as f64 / (self.count - 1) as f64;
+        let share = if self.taper >= 0.0 { up } else { 1.0 - up };
+        1.0 + self.taper.abs() * share
+    }
+
+    /// Their mean strength against the weakest's.
+    pub fn mean_strength(&self) -> f64 {
+        1.0 + 0.5 * self.taper.abs() * (self.count >= 2) as u8 as f64
+    }
 }
 
 /// A reef whose foot is a straight line, or two that meet in a point.
@@ -205,11 +233,11 @@ impl PoolSpec {
     }
 
     fn check_maker(&self) -> Result<(), Error> {
-        let (h, depth) = (self.wave.height_m, self.depth_m);
+        let (h, depth) = (self.tallest(), self.depth_m);
         let share = h / (h + depth);
         if share > MAX_CREST_SHARE {
             return Err(setup(format!(
-                "a wave {h} m high made in {depth} m of water: its crest is {share:.2} of the depth \
+                "a wave {h:.2} m high made in {depth} m of water: its crest is {share:.2} of the depth \
                  beneath it, and past {MAX_CREST_SHARE} it is close to breaking where it is made; \
                  make it lower or the water deeper"
             )));
@@ -222,9 +250,15 @@ impl PoolSpec {
                 h / MIN_CELLS_HIGH
             )));
         }
-        let Modules { count, delay_s } = self.modules;
-        if count == 0 || !delay_s.is_finite() {
-            return Err(setup("a pool needs modules, and a delay between them"));
+        let Modules {
+            count,
+            delay_s,
+            taper,
+        } = self.modules;
+        if count == 0 || !delay_s.is_finite() || !taper.is_finite() {
+            return Err(setup(
+                "a pool needs modules, a delay between them and a finite taper",
+            ));
         }
         let module = self.width_m / count as f64;
         let Some(angle) = self.wave_angle() else {
@@ -350,9 +384,15 @@ impl PoolSpec {
         (sine.abs() < 1.0).then(|| sine.asin())
     }
 
-    /// The shortest wave that matters in what the modules send, m.
+    /// The tallest wave a module makes, m: the wave's height, or more under a taper.
+    pub fn tallest(&self) -> f64 {
+        let n = self.modules.count.max(1);
+        self.wave.height_m * self.modules.strength(0).max(self.modules.strength(n - 1))
+    }
+
+    /// The shortest wave that matters in what the modules send, m: the tallest's.
     fn shortest_wave(&self) -> f64 {
-        let (h, d) = (self.wave.height_m, self.depth_m);
+        let (h, d) = (self.tallest(), self.depth_m);
         // A solitary wave's spectrum is `s / sinh s`, with `s = pi k / 2 kappa`.
         let mut s: f64 = 1.0;
         while s / s.sinh() > SPECTRUM_SHARE {
@@ -384,24 +424,33 @@ impl PoolSpec {
 
     /// The row of modules.
     pub(super) fn sources(&self) -> Vec<FluxSource> {
-        let Modules { count, delay_s } = self.modules;
+        let Modules { count, delay_s, .. } = self.modules;
         let one = FluxSource::at_wall(0.0, self.push());
-        if delay_s == 0.0 {
-            vec![one]
-        } else {
-            one.row(0.0, self.width_m, count, delay_s)
+        if self.one_paddle() {
+            return vec![one];
         }
+        let mut row = one.row(0.0, self.width_m, count, delay_s);
+        for (m, module) in row.iter_mut().enumerate() {
+            module.history = module.history.clone().scaled(self.modules.strength(m));
+        }
+        row
+    }
+
+    /// Whether the modules push as one long paddle: all at once and all alike.
+    pub(super) fn one_paddle(&self) -> bool {
+        self.modules.delay_s == 0.0 && self.modules.taper == 0.0
     }
 
     /// The water all of them push in, m^3. The first fraction of a per cent of it belongs before the
     /// run starts (see [`FluxSource`]'s correction for the depth) and never enters the pool.
     pub fn pushed_volume(&self) -> f64 {
-        self.push().volume() * self.width_m
+        self.push().volume() * self.width_m * self.modules.mean_strength()
     }
 
-    /// How far a piston as deep as the water would have to move to push that in, m.
+    /// How far a piston as deep as the water would have to move to push that in, m: the mean of
+    /// the modules' under a taper.
     pub fn stroke(&self) -> f64 {
-        self.push().volume() / self.depth_m
+        self.push().volume() / self.depth_m * self.modules.mean_strength()
     }
 
     pub(super) fn sponge(&self) -> Option<Sponge> {
@@ -450,6 +499,7 @@ mod tests {
             modules: Modules {
                 count: 12,
                 delay_s: 0.0,
+                taper: 0.0,
             },
             reef: Reef {
                 point_m: (25.0, 0.0),
@@ -514,6 +564,46 @@ mod tests {
     }
 
     #[test]
+    fn a_taper_makes_each_module_push_a_step_harder_than_the_one_before() {
+        let mut p = pool();
+        let volume = p.pushed_volume();
+        assert_eq!(p.sources().len(), 1);
+        p.modules.taper = 0.22;
+        let pushed: Vec<f64> = p.sources().iter().map(|m| m.history.volume()).collect();
+        assert_eq!(pushed.len(), 12);
+        for (m, v) in pushed.iter().enumerate() {
+            assert!(
+                (v / pushed[0] - (1.0 + 0.02 * m as f64)).abs() < 1e-12,
+                "{m}: {v}"
+            );
+        }
+        // The weakest makes the wave's height, and the rest push in more water.
+        assert!((p.tallest() - 1.2 * 1.22).abs() < 1e-12);
+        assert!((p.pushed_volume() / volume - 1.11).abs() < 1e-12);
+        // Negative: strongest first, and the same water.
+        p.modules.taper = -0.22;
+        let back: Vec<f64> = p.sources().iter().map(|m| m.history.volume()).collect();
+        assert!(
+            back.iter()
+                .rev()
+                .zip(&pushed)
+                .all(|(a, b)| (a - b).abs() < 1e-12)
+        );
+        assert!((p.pushed_volume() / volume - 1.11).abs() < 1e-12);
+        // Fired in turn as well, each keeps its strength against the others (a turned wave is a
+        // little lower, so all push a little less).
+        p.modules.delay_s = 0.1;
+        let both: Vec<f64> = p.sources().iter().map(|m| m.history.volume()).collect();
+        let share = |v: &[f64]| v.iter().map(|x| x / v[11]).collect::<Vec<_>>();
+        let (a, b) = (share(&both), share(&back));
+        assert!(
+            a.iter().zip(&b).all(|(a, b)| (a - b).abs() < 1e-12),
+            "{a:?} {b:?}"
+        );
+        assert!(p.sources()[11].history.start > p.sources()[0].history.start);
+    }
+
+    #[test]
     fn a_pool_that_breaks_a_rule_is_refused_with_the_reason() {
         assert!(pool().check().is_ok());
         let refused = |change: &dyn Fn(&mut PoolSpec), why: &str| {
@@ -534,11 +624,21 @@ mod tests {
         refused(&|p| p.reef.point_m.0 = 5.0, "flat floor in front of them");
         refused(&|p| p.reef.angle_deg = 85.0, "up to 80");
         refused(&|p| p.modules.delay_s = 1.0, "slower than the wave");
+        // Its tallest wave, not its lowest, must be clear of breaking where it is made.
+        refused(
+            &|p| p.modules.taper = 0.4,
+            "close to breaking where it is made",
+        );
+        refused(&|p| p.modules.taper = f64::NAN, "finite taper");
         // 12 modules of 5 m can turn the wave; 4 of 15 m make a second one.
         let turned = |count: usize| {
             move |p: &mut PoolSpec| {
                 let delay_s = 60.0 / count as f64 * 0.5 / p.speed();
-                p.modules = Modules { count, delay_s };
+                p.modules = Modules {
+                    count,
+                    delay_s,
+                    taper: 0.0,
+                };
             }
         };
         refused(&turned(4), "second wave");
