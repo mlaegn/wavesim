@@ -47,6 +47,8 @@ pub enum Knob {
     WaveHeightM,
     /// How long after its neighbour each module pushes, s.
     ModuleDelayS,
+    /// How much harder the strongest module pushes than the weakest, as a share.
+    ModuleTaper,
 }
 
 impl Knob {
@@ -64,6 +66,7 @@ impl Knob {
             Self::ShelfM => last.1,
             Self::WaveHeightM => spec.wave.height_m,
             Self::ModuleDelayS => spec.modules.delay_s,
+            Self::ModuleTaper => spec.modules.taper,
         }
     }
 
@@ -76,6 +79,7 @@ impl Knob {
             (Self::ShelfM, Some(r)) => r.1 = v,
             (Self::WaveHeightM, _) => spec.wave.height_m = v,
             (Self::ModuleDelayS, _) => spec.modules.delay_s = v,
+            (Self::ModuleTaper, _) => spec.modules.taper = v,
             (Self::RampRun | Self::ShelfM, None) => {}
         }
     }
@@ -156,9 +160,9 @@ impl Design {
     }
 
     pub fn check(&self, spec: &PoolSpec) -> Result<(), Error> {
-        if self.vary.is_empty() || self.vary.len() > 6 {
+        if self.vary.is_empty() || self.vary.len() > 7 {
             return Err(setup(format!(
-                "a design varies 1 to 6 of the pool's numbers, not {}",
+                "a design varies 1 to 7 of the pool's numbers, not {}",
                 self.vary.len()
             )));
         }

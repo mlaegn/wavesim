@@ -73,7 +73,7 @@ pub(super) fn pool_solver(spec: &PoolSpec) -> (waveio::Bed, Solver) {
 fn tank(spec: &PoolSpec) -> (Grid, f64) {
     let room = spec.speed() * (spec.last_push() - spec.peak()) + 10.0 * spec.depth_m;
     let (ny, share) = match spec.cells(spec.width_m) {
-        all if spec.modules.delay_s == 0.0 => (4, all as f64 / 4.0),
+        all if spec.one_paddle() => (4, all as f64 / 4.0),
         all => (all, 1.0),
     };
     let dx = spec.cell_m;

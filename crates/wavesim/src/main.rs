@@ -1024,6 +1024,7 @@ fn knob(k: Knob) -> &'static str {
         Knob::ShelfM => "shelf_m",
         Knob::WaveHeightM => "wave_height_m",
         Knob::ModuleDelayS => "module_delay_s",
+        Knob::ModuleTaper => "module_taper",
     }
 }
 
