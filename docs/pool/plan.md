@@ -980,13 +980,31 @@ does.
      much as the turn had gained at the foot (1.0 s with +0.25 s) or more (0.4 s with −0.15 s). A turn
      towards the centre line makes the far end low and late, and so slows the peel it was meant to speed
      up; a turn away from it does the opposite.
-- **What it means.** On basin A the reef sets the peel, and the firing only trims it. The step's aim, two
-  different waves from the firing alone, is not met on this reef. Two things would let the firing steer:
-  a taper of the modules' strokes across the row, so that a turned wave keeps one height along the reef
-  (in the plan for this step from the start, not yet in the pool format); and a reef that breaks the wave
-  on its ramp rather than over a shallow shelf, where the break depends less on the height. Changing the
-  reef's angle changes the peel by the formula, which the slow test above already showed the optimiser
-  can find.
+- **A deeper shelf** (2026-12-16, the same three delays with basin A's shelf at 1.2 m instead of 0.5 m,
+  and its beach 30 m wide, as the pool's own check asks for that depth; about 5 to 7 minutes a run). The
+  hope was a wave that breaks on the ramp, where the break would depend less on its height. It did not:
+  at 1 in 6 the ramp is too steep, and the wave still breaks over the shelf, now about 13 m onto it
+  instead of 2. There the height matters more, 5 to 11 s later from the foot to the break for each metre
+  lower, and the firing now moves the peel a lot, but backwards:
+
+  | Delay | Peel by the formula | Median peel, shelf 0.5 m | Median peel, shelf 1.2 m | Rows that break, shelf 1.2 m |
+  |---|---|---|---|---|
+  | −0.15 s | 10.6 m/s | 8.1 m/s | 6.9 m/s | 73 of 120 |
+  | 0 | 8.7 m/s | 8.5 m/s | 7.9 m/s | 102 of 120 |
+  | +0.25 s | 7.4 m/s | 8.7 m/s | 10.1 m/s | 120 of 120 |
+
+  Neither turned wave is one to ride. With −0.15 s the low far end of the arm does not break at all
+  before the beach (the last rows of that arm reach the beach's edge, so they are not to be trusted
+  anyway); with +0.25 s the middle of the arm breaks almost at once (20 m/s over y 15 to 30), in two
+  rides of 27 and 21 m.
+- **What it means.** On a reef that breaks the wave over a shelf, the wave's height along the reef, not
+  its angle, sets the peel: the firing steers through the height, and against the formula. On basin A's
+  shelf the two cancel; on a deeper one the height wins. The step's aim, two waves from the firing
+  alone, is not met on either. What would let the angle steer: a taper of the modules' strokes across
+  the row, so that a turned wave keeps one height along the reef (in the plan for this step from the
+  start, not yet in the pool format); or a ramp gentle enough for the wave to break on it, about 1 in 15,
+  which needs a longer basin than 170 m with this reef. Changing the reef's angle changes the peel by
+  the formula, which the slow test above already showed the optimiser can find.
 
 *The plan, as it was written*
 
