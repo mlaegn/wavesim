@@ -1,0 +1,17 @@
+{
+  "format": "wavesim-pool",
+  "version": 1,
+  "name": "basin-a-big",
+  "description": "Basin A's V-shaped reef under a wave big enough to stand in the tube: 2.2 m, made in 6 m of water, over a shelf 0.92 m deep, as deep against the wave as basin A's 0.5 m is against its 1.2 m. The pool is 40 m longer and its beach 10 m wider, as the bigger wave needs. This is one half.",
+  "length_m": 210,
+  "width_m": 60,
+  "cell_m": 0.5,
+  "depth_m": 6,
+  "mirrored": true,
+  "wave": { "height_m": 2.2 },
+  "modules": { "count": 12 },
+  "reef": { "point_m": [25, 0], "angle_deg": 55, "ramps": [[6, 0.92]] },
+  "beach": { "width_m": 30, "strength": 1.5 },
+  "max_duration_s": 120,
+  "frame_interval_s": 0.2
+}

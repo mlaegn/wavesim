@@ -1262,7 +1262,10 @@ Points along the way where there is something to show:
   pool run does, with the face ahead from the slices and drawn whitewater behind, and a camera low on
   the water ahead of it. Between the three slices the shape is blended, not computed. Basin A's wave
   is small for a barrel, though: a 1.2 m wave on a 0.5 m shelf gives a tube 0.74 m tall, too low for
-  a surfer to stand in. A taller wave on a deeper reef is the next thing to try.
+  a surfer to stand in. A taller wave on a deeper reef (`pools/basin-a-big.json`, 2026-12-17: 2.2 m
+  made in 6 m of water over a 0.92 m shelf) gives a tube 1.33 m tall and 2.2 m wide, tall enough for a
+  crouched surfer, but peels at 10.5 to 10.7 m/s, past the 10 m/s counted as ridable. The design check
+  puts it at 10 m/s with the reef turned 64° on a pool about 250 m long; not run yet.
 
 ## Honest limits of the whole approach
 
