@@ -1266,6 +1266,8 @@ Points along the way where there is something to show:
   made in 6 m of water over a 0.92 m shelf) gives a tube 1.33 m tall and 2.2 m wide, tall enough for a
   crouched surfer, but peels at 10.5 to 10.7 m/s, past the 10 m/s counted as ridable. The design check
   puts it at 10 m/s with the reef turned 64° on a pool about 250 m long; not run yet.
+  Rendering polished the same day: white only on the lip's thrown edge, the lip's tip joined row to
+  row, a smooth edge where the band meets the pool run, ripples, and a camera kept out of the water.
 
 ## Honest limits of the whole approach
 
