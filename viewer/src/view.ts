@@ -153,19 +153,44 @@ void main() {
 `;
 
 const TUBE_VERTEX = /* glsl */ `
+uniform float uExag;
+uniform float uClock;
 attribute float speed;
 attribute float cover;
+attribute float foam;
+attribute float bed;
+attribute float edge;
+varying float vEdge;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vSpeed;
 varying float vCover;
+varying float vFoam;
+varying float vDepth;
+varying float vZ;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y) - 0.5;
+}
 
 void main() {
-  vWorld = position;
+  vec3 p = position;
+  // Whitewater boils: a lumpy surface that churns as the run plays. Drawn, not computed.
+  float boil = noise(p.xz * 1.7 + vec2(0.0, 2.3 * uClock)) + 0.5 * noise(p.xz * 4.1 - vec2(1.9 * uClock, 0.0));
+  p.y += foam * (0.06 + 0.22 * max(boil, -0.2)) * uExag;
+  vWorld = p;
   vNormal = normal;
   vSpeed = speed;
   vCover = cover;
-  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  vFoam = foam;
+  vEdge = edge;
+  vZ = position.y / uExag;
+  vDepth = vZ - bed;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }
 `;
 
@@ -176,11 +201,26 @@ uniform vec3 uDeep;
 uniform vec3 uFoam;
 uniform vec3 uSky;
 uniform float uFoamOn;
+uniform float uLevel;
+uniform float uRange;
+uniform float uTint;
 
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vSpeed;
 varying float vCover;
+varying float vFoam;
+varying float vDepth;
+varying float vZ;
+varying float vEdge;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
 
 void main() {
   vec3 v = normalize(cameraPosition - vWorld);
@@ -188,20 +228,32 @@ void main() {
   if (!gl_FrontFacing) n = -n;
   float ndv = clamp(dot(n, v), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-  vec3 base = mix(uShallow, uDeep, 0.35);
+  // The water's own colouring, as the pool run's surface has it, so the two meet without a seam.
+  vec3 base = mix(uShallow, uDeep, smoothstep(0.0, 7.0, vDepth));
   float diffuse = clamp(dot(n, uSunDir), 0.0, 1.0);
   // Under the lip the sky is shut out: the inside of the tube is darker and greener.
   vec3 col = base * (0.5 + 0.6 * diffuse) * (1.0 - 0.45 * vCover);
   col = mix(col, vec3(0.1, 0.42, 0.38), 0.35 * vCover);
-  // Light through the thin water of the face and the lip, seen against the sun.
-  float through = pow(clamp(dot(-v, uSunDir), 0.0, 1.0), 2.0) * (1.0 - ndv);
+  // Light through the thin water of the face and the lip, seen against the sun: only where the
+  // surface stands up, so flat water matches the pool run's around it.
+  float upright = smoothstep(0.15, 0.6, 1.0 - abs(n.y));
+  float through = pow(clamp(dot(-v, uSunDir), 0.0, 1.0), 2.0) * (1.0 - ndv) * upright;
   col = mix(col, vec3(0.55, 0.9, 0.82), 0.45 * through);
   vec3 h = normalize(uSunDir + v);
   col = mix(col, uSky, fresnel * 0.4 * (1.0 - vCover)) + vec3(pow(clamp(dot(n, h), 0.0, 1.0), 300.0)) * 0.25;
-  // White where the water outruns the wave, which is where the lip is thrown and lands.
-  float foam = uFoamOn * smoothstep(0.8, 1.1, vSpeed);
-  col = mix(col, uFoam, foam);
-  gl_FragColor = vec4(col, 0.96);
+  float rise = clamp((vZ - uLevel) / uRange, -1.0, 1.0);
+  col *= 1.0 + uTint * rise;
+  col = mix(col, uSky, 0.18 * max(rise, 0.0));
+  // White where the water outruns the wave, which is where the lip is thrown and lands, and in
+  // the whitewater after it, broken into patches; shaded a little so its lumps show.
+  float lip = smoothstep(0.8, 1.1, vSpeed);
+  float patches = smoothstep(0.25, 0.65, noise(vWorld.xz * 2.3) * 0.6 + noise(vWorld.xz * 6.1) * 0.4 + 0.35 * vFoam);
+  float white = uFoamOn * max(lip, vFoam * mix(0.55, 1.0, patches));
+  col = mix(col, uFoam * (0.82 + 0.25 * diffuse), white);
+  // As see-through as the pool run's water, and faded out at the row's ends, where that lies
+  // under it.
+  float alpha = max(mix(0.6, 0.93, smoothstep(0.0, 4.0, vDepth)), white * 0.95);
+  gl_FragColor = vec4(col, alpha * vEdge);
   #include <colorspace_fragment>
 }
 `;
@@ -297,6 +349,27 @@ function gridGeometry(run: Run, bedHeights: boolean): THREE.BufferGeometry {
   return g;
 }
 
+/** `passes` rounds of a [1, 2, 1] / 4 filter along x and then y, in place. */
+function smoothCells(data: Float32Array, nx: number, ny: number, passes: number): void {
+  const row = new Float32Array(Math.max(nx, ny));
+  for (let pass = 0; pass < passes; pass++) {
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) row[i] = data[j * nx + i] as number;
+      for (let i = 0; i < nx; i++) {
+        const [a, b] = [row[Math.max(i - 1, 0)] as number, row[Math.min(i + 1, nx - 1)] as number];
+        data[j * nx + i] = 0.25 * a + 0.5 * (row[i] as number) + 0.25 * b;
+      }
+    }
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++) row[j] = data[j * nx + i] as number;
+      for (let j = 0; j < ny; j++) {
+        const [a, b] = [row[Math.max(j - 1, 0)] as number, row[Math.min(j + 1, ny - 1)] as number];
+        data[j * nx + i] = 0.25 * a + 0.5 * (row[j] as number) + 0.25 * b;
+      }
+    }
+  }
+}
+
 function floatTexture(data: Float32Array, nx: number, ny: number): THREE.DataTexture {
   const t = new THREE.DataTexture(data, nx, ny, THREE.RedFormat, THREE.FloatType);
   t.minFilter = THREE.NearestFilter;
@@ -317,6 +390,8 @@ export class RunView {
   private readonly etaTexture: THREE.DataTexture;
   private readonly bedTexture: THREE.DataTexture;
   private readonly breakData: Float32Array;
+  /** The breaking indicator as drawn: a pool's softened, see `setTime`. */
+  private readonly foamData: Float32Array;
   private readonly breakTexture: THREE.DataTexture;
   private readonly mapData: Float32Array;
   private readonly mapTexture: THREE.DataTexture;
@@ -388,7 +463,8 @@ export class RunView {
     this.etaTexture = floatTexture(this.etaData, nx, ny);
     this.bedTexture = floatTexture(run.bed, nx, ny);
     this.breakData = new Float32Array(nx * ny);
-    this.breakTexture = floatTexture(this.breakData, nx, ny);
+    this.foamData = new Float32Array(nx * ny);
+    this.breakTexture = floatTexture(this.foamData, nx, ny);
     this.mapData = new Float32Array(nx * ny);
     this.mapTexture = floatTexture(this.mapData, nx, ny);
     const waves = run.header.waves;
@@ -566,6 +642,9 @@ export class RunView {
     geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(rows * points * 3), 3));
     geometry.setAttribute("speed", new THREE.BufferAttribute(new Float32Array(rows * points), 1));
     geometry.setAttribute("cover", new THREE.BufferAttribute(new Float32Array(rows * points), 1));
+    geometry.setAttribute("foam", new THREE.BufferAttribute(new Float32Array(rows * points), 1));
+    geometry.setAttribute("bed", new THREE.BufferAttribute(new Float32Array(rows * points), 1));
+    geometry.setAttribute("edge", new THREE.BufferAttribute(new Float32Array(rows * points), 1));
     geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(6 * rows * (points - 1)), 1));
     const material = new THREE.ShaderMaterial({
       vertexShader: TUBE_VERTEX,
@@ -577,12 +656,24 @@ export class RunView {
         uFoam: this.uniform("uFoam"),
         uSky: this.uniform("uSky"),
         uFoamOn: this.uniform("uFoamOn"),
+        uLevel: this.uniform("uLevel"),
+        uRange: this.uniform("uRange"),
+        uTint: this.uniform("uTint"),
+        uExag: this.uniform("uExag"),
+        uClock: { value: 0 },
       },
       side: THREE.DoubleSide,
       transparent: true,
+      // Where it lies on the pool run's surface, at its ends, it is drawn over it.
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -4,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
+    // After the pool run's water: where the two lie together it is blended over it, rather than
+    // shutting it out of the depth buffer and leaving the bed to show through.
+    mesh.renderOrder = 5;
     this.scene.add(mesh);
     const mask = new Float32Array(nx * ny);
     const maskTexture = floatTexture(mask, nx, ny);
@@ -644,6 +735,24 @@ export class RunView {
     const speed = geometry.getAttribute("speed") as THREE.BufferAttribute;
     const coverAttribute = geometry.getAttribute("cover") as THREE.BufferAttribute;
     const cov = coverAttribute.array as Float32Array;
+    const foamAttribute = geometry.getAttribute("foam") as THREE.BufferAttribute;
+    const bedAttribute = geometry.getAttribute("bed") as THREE.BufferAttribute;
+    const white = foamAttribute.array as Float32Array;
+    const floor = bedAttribute.array as Float32Array;
+    const edgeAttribute = geometry.getAttribute("edge") as THREE.BufferAttribute;
+    const ends = edgeAttribute.array as Float32Array;
+    (mesh.material as THREE.ShaderMaterial).uniforms.uClock!.value = this.time;
+    // The pool run's surface and bed at a point, straight between the cells' centres.
+    const sample = (field: Float32Array, x: number, y: number): number => {
+      const fx = Math.min(Math.max(x / dx - 0.5, 0), nx - 1.001);
+      const fy = Math.min(Math.max(y / dy - 0.5, 0), ny - 1.001);
+      const [i, j] = [Math.floor(fx), Math.floor(fy)];
+      const [u, w] = [fx - i, fy - j];
+      const at = (a: number, b: number): number => field[(j + b) * nx + i + a] as number;
+      return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - w) + (at(0, 1) * (1 - u) + at(1, 1) * u) * w;
+    };
+    const eta = this.etaData;
+    const bedField = this.run.bed;
     const index = geometry.getIndex() as THREE.BufferAttribute;
     const pos = position.array as Float32Array;
     const spd = speed.array as Float32Array;
@@ -663,6 +772,8 @@ export class RunView {
     let v = 0;
     let q = 0;
     let previous: { row: number; y: number } | null = null;
+    const laid: { cells: number[]; before: boolean; after: boolean }[] = [];
+    let placedRow: { x: number; y: number; ux: number; uy: number; first: number; last: number } | null = null;
     for (const { side, order } of sides) {
       previous = null;
       for (const n of order) {
@@ -674,23 +785,62 @@ export class RunView {
         }
         const y = side === 0 ? row.y : (source.mirrorWidth as number) + side * row.y;
         const [ux, uy] = side === 0 ? row.dir : [row.dir[0], side * row.dir[1]];
-        const { xi, z, speed: s } = row.profile;
+        const { xi, z, speed: s, keep, foam } = row.profile;
         cov.set(coverOf(row.profile), v * points);
+        white.set(foam, v * points);
+        let [first, last] = [Infinity, -Infinity];
         for (let k = 0; k < points; k++) {
           const at = 3 * (v * points + k);
-          pos[at] = row.x + (xi[k] as number) * ux;
-          pos[at + 1] = (z[k] as number) * exag;
-          pos[at + 2] = -(y + (xi[k] as number) * uy);
+          const d = xi[k] as number;
+          const [px, py] = [row.x + d * ux, y + d * uy];
+          // Towards the pool run's surface where the row lets go of the slice's shape.
+          const there = sample(eta, px, py);
+          pos[at] = px;
+          pos[at + 1] = (there + (keep[k] as number) * ((z[k] as number) - there)) * exag;
+          pos[at + 2] = -py;
           spd[v * points + k] = s[k] as number;
+          floor[v * points + k] = sample(bedField, px, py);
+          first = Math.min(first, d);
+          last = Math.max(last, d);
         }
-        // Hide the pool run's surface under it, from a metre inside its seaward end.
-        for (let d = WINDOW.from + 1; d <= WINDOW.to; d += 0.5 * dx) {
-          const i = Math.floor((row.x + d * ux) / dx);
-          const j = Math.floor((y + d * uy) / dy);
-          if (i >= 0 && i < nx && j >= 0 && j < ny) mask[j * nx + i] = 1;
+        for (let k = 0; k < points; k++) {
+          const d = xi[k] as number;
+          ends[v * points + k] = Math.min(Math.max(Math.min(d - first, last - d), 0), 1);
         }
+        // The pool run's cells under it, but at each end, where the two lie together and the row
+        // fades out over it.
+        const cells: number[] = [];
+        const cover = (ox: number, oy: number, vx: number, vy: number, a: number, b: number): void => {
+          for (let d = a; d <= b; d += 0.25 * Math.min(dx, dy)) {
+            const i = Math.floor((ox + d * vx) / dx);
+            const j = Math.floor((oy + d * vy) / dy);
+            if (i >= 0 && i < nx && j >= 0 && j < ny) cells.push(j * nx + i);
+          }
+        };
+        cover(row.x, y, ux, uy, first + 1.5, last - 1.5);
         // Join it to the row before, if that is its neighbour.
-        if (previous && Math.abs(previous.y - p.y) <= 2 * dy) {
+        const joined = previous !== null && Math.abs(previous.y - p.y) <= 2 * dy;
+        const here = { x: row.x, y, ux, uy, first, last };
+        // And the cells half way to it, which a row's own line can pass between.
+        if (joined && placedRow) {
+          const m = placedRow;
+          cover(
+            0.5 * (m.x + here.x),
+            0.5 * (m.y + here.y),
+            0.5 * (m.ux + here.ux),
+            0.5 * (m.uy + here.uy),
+            Math.max(m.first, here.first) + 1.5,
+            Math.min(m.last, here.last) - 1.5,
+          );
+        }
+        placedRow = here;
+        const placed = { cells, before: false, after: false };
+        if (joined) {
+          placed.before = true;
+          (laid[laid.length - 1] as typeof placed).after = true;
+        }
+        laid.push(placed);
+        if (previous && joined) {
           const a = previous.row * points;
           const b = v * points;
           for (let k = 0; k + 1 < points; k++) {
@@ -702,10 +852,16 @@ export class RunView {
         v++;
       }
     }
+    // Hide the pool run's surface only between rows that have neighbours on both sides: a cell
+    // under the first or last row reaches past it, and would leave a hole.
+    for (const r of laid) if (r.before && r.after) for (const c of r.cells) mask[c] = 1;
     geometry.setDrawRange(0, q);
     position.needsUpdate = true;
     speed.needsUpdate = true;
     coverAttribute.needsUpdate = true;
+    foamAttribute.needsUpdate = true;
+    bedAttribute.needsUpdate = true;
+    edgeAttribute.needsUpdate = true;
     index.needsUpdate = true;
     geometry.computeVertexNormals();
     tube.maskTexture.needsUpdate = true;
@@ -723,12 +879,16 @@ export class RunView {
   setTime(t: number): void {
     this.dirty = true;
     this.time = t;
-    this.updateTube();
     this.run.sampleInto(t, this.etaData);
     this.etaTexture.needsUpdate = true;
+    this.updateTube();
     if (this.run.hasField("breaking")) {
       if (this.pool) this.run.sampleBreakingInto(t, this.breakData);
       else this.run.sampleFieldInto("breaking", t, this.breakData);
+      this.foamData.set(this.breakData);
+      // A pool's break line runs across the grid at an angle, so its foam steps cell by cell;
+      // softened over a few cells it reads as one band.
+      if (this.pool) smoothCells(this.foamData, this.run.header.nx, this.run.header.ny, 2);
       this.breakTexture.needsUpdate = true;
     }
     for (const s of this.surfers) {

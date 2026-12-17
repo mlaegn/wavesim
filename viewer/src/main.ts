@@ -252,7 +252,8 @@ async function addTube(loaded: Run, shown: RunView): Promise<void> {
   const ys = sections.map((s) => Math.round(s.breakY)).sort((a, b) => a - b);
   tubeNote.textContent =
     `Tube: from ${sections.length} side view${sections.length > 1 ? "s" : ""} of the break (${ys.join(", ")} m from the centre line), ` +
-    "each placed along the break line at the moment the pool run breaks there; between them the shape is blended, not computed.";
+    "each placed along the break line at the moment the pool run breaks there; between them the shape is blended, not computed. " +
+    "The whitewater after the lip lands is drawn, not computed.";
 }
 
 function setRun(loaded: Run, label: string): void {
