@@ -1278,6 +1278,10 @@ Points along the way where there is something to show:
   reflection had made the shape hard to read from most angles. After the CFD renders of surf
   (Alex Beloug's): the surface alone on black, glowing with height, the tube's inside dark, and a
   grid laid on it that follows each profile round the tube.
+  Coloured by the water's speed (the slices' in the tube, estimated from height and depth
+  elsewhere), with a glow on the brightest parts and drawn spray off the lip. What the viewer cannot
+  give is a computed lip, spray and tube in 3D: for that, a 3D two-phase run of a stretch of the
+  reef, too heavy for the laptop, on a rented machine. To talk over with Max.
 
 ## Honest limits of the whole approach
 

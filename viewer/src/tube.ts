@@ -529,3 +529,54 @@ export function shotPlaces(
     shoulder: { target: [centre.x, 0.67 * tube, centre.y], camera: at(9 * k, 2.5 * k, eye), lens: 70 },
   };
 }
+
+/** A point of the band that throws spray: where it is (`height` in metres, unstretched), the way its wave runs, and how white it is, 0 to 1. */
+export interface Emitter {
+  x: number;
+  y: number;
+  height: number;
+  ux: number;
+  uy: number;
+  white: number;
+}
+
+/** How long a drop flies, s. */
+export const SPRAY_LIFE = 0.8;
+
+/** A repeatable random number in [0, 1) for a whole number. */
+function rand(n: number): number {
+  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * Spray off the lip and the whitewater, drawn, not computed: three drops from each emitter, thrown
+ * forward with the wave at a quarter to three fifths of `speed`, up at 1.2 to 3.2 m/s and a little
+ * to the side, falling under gravity for `SPRAY_LIFE` seconds, then thrown again. Each drop's
+ * moment in that cycle comes from where its emitter is (to the half metre) and the time, so the
+ * spray is the same each time the run is shown at a moment, and moves smoothly as it plays.
+ * Positions are `[x, height, y]` in metres; `glow` fades from the emitter's whiteness to 0.
+ */
+export function sprayAt(emitters: Emitter[], time: number, speed: number, max: number): { at: Float32Array; glow: Float32Array; count: number } {
+  const drops = Math.min(emitters.length * 3, max);
+  const at = new Float32Array(3 * drops);
+  const glow = new Float32Array(drops);
+  let n = 0;
+  for (const e of emitters) {
+    const cell = Math.round(e.x * 2) * 7919 + Math.round(e.y * 2) * 104729;
+    for (let j = 0; j < 3 && n < drops; j++) {
+      const seed = cell * 3 + j;
+      const age = ((((time / SPRAY_LIFE + rand(seed)) % 1) + 1) % 1) * SPRAY_LIFE;
+      const forward = speed * (0.25 + 0.35 * rand(seed + 1));
+      const up = 1.2 + 2 * rand(seed + 2);
+      const aside = rand(seed + 3) - 0.5;
+      at[3 * n] = e.x + (forward * e.ux - aside * e.uy) * age;
+      at[3 * n + 1] = e.height + up * age - 4.905 * age * age;
+      at[3 * n + 2] = e.y + (forward * e.uy + aside * e.ux) * age;
+      const left = 1 - age / SPRAY_LIFE;
+      glow[n] = e.white * left * left;
+      n++;
+    }
+  }
+  return { at, glow, count: n };
+}

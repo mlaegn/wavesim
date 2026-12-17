@@ -1,16 +1,23 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { peelShare, riderAt, type Pool, type PoolBreak } from "./pool";
 import { breakingStrength, type Run } from "./run";
-import { shadeOf, shotPlaces, SHOTS, smoothLine, tubeAt, WINDOW, type Section, type Shot, type ShotPlace } from "./tube";
+import { shadeOf, shotPlaces, SHOTS, smoothLine, sprayAt, tubeAt, WINDOW, type Emitter, type Section, type Shot, type ShotPlace } from "./tube";
 
 export type Preset = "oblique" | "top" | "beach" | Shot;
 export { SHOTS, type Shot };
 
 export const NORMAL_LENS = 42;
+
+/** The most spray drops drawn at once. */
+const SPRAY_MAX = 30000;
 
 
 /** A pool's tube from its slices (see `tube.ts`): the sections, the half's break line they are
@@ -107,39 +114,46 @@ varying vec2 vXY;
 
 
 // The studio look, after the way CFD renders of surf show a wave: the surface alone on black,
-// glowing, from a deep navy in the troughs to cyan on the crest, brighter where it turns away from
-// the eye so its outline shows, and a grid laid on it: lines across the wave, in the planes the
-// wave runs in, which follow each profile round the tube, and lines along it, at fixed heights on
-// the face and at fixed distances on the gentle slopes. Away from the camera it fades into the
-// dark, so the wave stands alone.
+// coloured by how fast the water moves, as a share of the offshore wave speed: still water a dark
+// navy, the moving water in the wave blue, then cyan, and the fastest, in the lip, near white. It
+// is brighter where it turns away from the eye, so its outline shows, and a grid is laid on the
+// wave: lines across it, in the planes it runs in, which follow each profile round the tube, and
+// lines along it, at fixed heights on the face and at fixed distances on the gentle slopes. Away
+// from the camera it fades into the dark, so the wave stands alone.
 uniform float uStudio;
 uniform vec3 uKey;
 uniform vec2 uHeading; // the way the wave runs, a unit vector in the pool
 uniform float uGrid;   // the grid's spacing, m
 uniform float uFade;   // from the camera, m: past this the surface is dark
+uniform float uFull;   // the share of the wave speed that gets the brightest colour
+uniform float uWaveSpeed; // the long-wave speed offshore, m/s
+vec3 speedColour(float share) {
+  float t = clamp(share / uFull, 0.0, 1.0);
+  // In linear light; the colour bar on the page shows the same stops as the screen does.
+  vec3 c0 = vec3(0.002, 0.012, 0.032);
+  vec3 c1 = vec3(0.008, 0.07, 0.19);
+  vec3 c2 = vec3(0.03, 0.38, 0.66);
+  vec3 c3 = vec3(0.62, 0.9, 1.0);
+  return t < 0.35 ? mix(c0, c1, t / 0.35) : t < 0.7 ? mix(c1, c2, (t - 0.35) / 0.35) : mix(c2, c3, (t - 0.7) / 0.3);
+}
 float gridLine(float f) {
   float w = fwidth(f);
   float line = 1.0 - smoothstep(0.0, 1.2, abs(fract(f + 0.5) - 0.5) / max(w, 1e-4));
   return line * (1.0 - smoothstep(0.2, 0.45, w));
 }
-vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float exag) {
-  // Still water a clear navy, so the pool shows before the wave comes; the wave lights up as it
-  // rises. In linear light, so these read brighter on screen.
+vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float share) {
+  // How much of a wave this is, by its height: the grid and the rim light only the wave.
   float t = smoothstep(0.05, 2.2, height / range);
-  vec3 deep = vec3(0.006, 0.035, 0.085);
-  vec3 mid = vec3(0.012, 0.1, 0.22);
-  vec3 crest = vec3(0.06, 0.42, 0.68);
-  vec3 albedo = t < 0.4 ? mix(deep, mid, t / 0.4) : mix(mid, crest, (t - 0.4) / 0.6);
   float key = max(dot(n, uKey), 0.0);
   float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
-  vec3 col = albedo * (0.35 + 0.8 * key) + vec3(0.05, 0.4, 0.65) * rim * t;
+  vec3 col = speedColour(share) * (0.45 + 0.75 * key) + vec3(0.04, 0.35, 0.6) * rim * t;
   // Positions in the pool: across the wave (the planes it runs in) and along its heading.
   vec2 xy = vec2(world.x, -world.z);
   float across = dot(xy, vec2(-uHeading.y, uHeading.x));
   float along = dot(xy, uHeading);
   float gentle = smoothstep(0.6, 0.85, n.y);
   float lines = max(gridLine(across / uGrid), mix(gridLine(height / uGrid), gridLine(along / uGrid), gentle));
-  col += vec3(0.1, 0.55, 0.85) * lines * (0.07 + 0.65 * t);
+  col += vec3(0.1, 0.55, 0.85) * lines * (0.035 + 0.6 * t);
   return col * (1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - world)));
 }
 
@@ -172,12 +186,15 @@ void main() {
   vec3 n = normalize(vec3(-uExag * vSlope.x, 1.0, uExag * vSlope.y));
   vec3 v = normalize(cameraPosition - vWorld);
   if (uStudio > 0.5) {
-    vec3 c = studioShade(n, v, vHeight, uRange, vWorld, uExag);
+    // The water's speed, estimated from the surface's height and the depth as shallow-water
+    // theory gives it for a wave running one way, u = eta sqrt(g/h), as a share of the wave speed.
+    float shareC = abs(vHeight) * sqrt(9.81 / max(vDepth, 0.3)) / uWaveSpeed;
+    vec3 c = studioShade(n, v, vHeight, uRange, vWorld, shareC);
     float steepC = length(vSlope);
     float frontC = uHasBreak > 0.5 ? smoothstep(0.55, 0.95, vBreak) : smoothstep(0.05, 0.13, steepC);
     float foamC = uFoamOn * max(frontC, 0.55 * smoothstep(0.35, 0.0, vDepth));
     float nearC = 1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - vWorld));
-    c = mix(c, vec3(0.7, 0.92, 1.0) * (0.6 + 0.4 * max(dot(n, uKey), 0.0)) * nearC, foamC);
+    c = mix(c, vec3(0.45, 0.62, 0.7) * (0.6 + 0.4 * max(dot(n, uKey), 0.0)) * nearC, foamC);
     if (uMapOn > 0.5) {
       float m = smoothstep(0.0, 0.2, vMap);
       vec3 heat = mix(vec3(1.0, 0.85, 0.2), vec3(0.9, 0.12, 0.1), smoothstep(uMapRamp.x, uMapRamp.y, vMap));
@@ -309,39 +326,46 @@ varying float vEdge;
 
 
 // The studio look, after the way CFD renders of surf show a wave: the surface alone on black,
-// glowing, from a deep navy in the troughs to cyan on the crest, brighter where it turns away from
-// the eye so its outline shows, and a grid laid on it: lines across the wave, in the planes the
-// wave runs in, which follow each profile round the tube, and lines along it, at fixed heights on
-// the face and at fixed distances on the gentle slopes. Away from the camera it fades into the
-// dark, so the wave stands alone.
+// coloured by how fast the water moves, as a share of the offshore wave speed: still water a dark
+// navy, the moving water in the wave blue, then cyan, and the fastest, in the lip, near white. It
+// is brighter where it turns away from the eye, so its outline shows, and a grid is laid on the
+// wave: lines across it, in the planes it runs in, which follow each profile round the tube, and
+// lines along it, at fixed heights on the face and at fixed distances on the gentle slopes. Away
+// from the camera it fades into the dark, so the wave stands alone.
 uniform float uStudio;
 uniform vec3 uKey;
 uniform vec2 uHeading; // the way the wave runs, a unit vector in the pool
 uniform float uGrid;   // the grid's spacing, m
 uniform float uFade;   // from the camera, m: past this the surface is dark
+uniform float uFull;   // the share of the wave speed that gets the brightest colour
+uniform float uWaveSpeed; // the long-wave speed offshore, m/s
+vec3 speedColour(float share) {
+  float t = clamp(share / uFull, 0.0, 1.0);
+  // In linear light; the colour bar on the page shows the same stops as the screen does.
+  vec3 c0 = vec3(0.002, 0.012, 0.032);
+  vec3 c1 = vec3(0.008, 0.07, 0.19);
+  vec3 c2 = vec3(0.03, 0.38, 0.66);
+  vec3 c3 = vec3(0.62, 0.9, 1.0);
+  return t < 0.35 ? mix(c0, c1, t / 0.35) : t < 0.7 ? mix(c1, c2, (t - 0.35) / 0.35) : mix(c2, c3, (t - 0.7) / 0.3);
+}
 float gridLine(float f) {
   float w = fwidth(f);
   float line = 1.0 - smoothstep(0.0, 1.2, abs(fract(f + 0.5) - 0.5) / max(w, 1e-4));
   return line * (1.0 - smoothstep(0.2, 0.45, w));
 }
-vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float exag) {
-  // Still water a clear navy, so the pool shows before the wave comes; the wave lights up as it
-  // rises. In linear light, so these read brighter on screen.
+vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float share) {
+  // How much of a wave this is, by its height: the grid and the rim light only the wave.
   float t = smoothstep(0.05, 2.2, height / range);
-  vec3 deep = vec3(0.006, 0.035, 0.085);
-  vec3 mid = vec3(0.012, 0.1, 0.22);
-  vec3 crest = vec3(0.06, 0.42, 0.68);
-  vec3 albedo = t < 0.4 ? mix(deep, mid, t / 0.4) : mix(mid, crest, (t - 0.4) / 0.6);
   float key = max(dot(n, uKey), 0.0);
   float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
-  vec3 col = albedo * (0.35 + 0.8 * key) + vec3(0.05, 0.4, 0.65) * rim * t;
+  vec3 col = speedColour(share) * (0.45 + 0.75 * key) + vec3(0.04, 0.35, 0.6) * rim * t;
   // Positions in the pool: across the wave (the planes it runs in) and along its heading.
   vec2 xy = vec2(world.x, -world.z);
   float across = dot(xy, vec2(-uHeading.y, uHeading.x));
   float along = dot(xy, uHeading);
   float gentle = smoothstep(0.6, 0.85, n.y);
   float lines = max(gridLine(across / uGrid), mix(gridLine(height / uGrid), gridLine(along / uGrid), gentle));
-  col += vec3(0.1, 0.55, 0.85) * lines * (0.07 + 0.65 * t);
+  col += vec3(0.1, 0.55, 0.85) * lines * (0.035 + 0.6 * t);
   return col * (1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - world)));
 }
 
@@ -376,12 +400,12 @@ void main() {
   if (!gl_FrontFacing) n = -n;
   if (uStudio > 0.5) {
     // Inside the tube, where the lip shuts out the light, darker.
-    vec3 c = studioShade(n, v, vZ - uLevel, uRange, vWorld, 1.0) * (1.0 - 0.92 * smoothstep(0.0, 0.6, vCover));
+    vec3 c = studioShade(n, v, vZ - uLevel, uRange, vWorld, vSpeed) * (1.0 - 0.92 * smoothstep(0.0, 0.6, vCover));
     float streaksC = noise(vec2(vWorld.x * 0.9, vWorld.z * 3.2)) * 0.55 + noise(vWorld.xz * 6.1) * 0.45;
     // Only real foam: a faint trace of it would lie as a pale haze along the band.
     float whiteC = uFoamOn * smoothstep(0.15, 0.6, vFoam) * mix(0.6, 1.0, smoothstep(0.4, 0.7, streaksC));
     float nearC = 1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - vWorld));
-    c = mix(c, vec3(0.7, 0.92, 1.0) * (0.6 + 0.4 * max(dot(n, uKey), 0.0)) * nearC, whiteC);
+    c = mix(c, vec3(0.45, 0.62, 0.7) * (0.6 + 0.4 * max(dot(n, uKey), 0.0)) * nearC, whiteC);
     gl_FragColor = vec4(c, vEdge);
     #include <colorspace_fragment>
     return;
@@ -565,6 +589,9 @@ function floatTexture(data: Float32Array, nx: number, ny: number): THREE.DataTex
 
 export class RunView {
   private readonly renderer: THREE.WebGLRenderer;
+  /** The studio look draws through this: the scene, then a glow round its brightest parts. */
+  private readonly composer: EffectComposer;
+  private readonly bloom: UnrealBloomPass;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(NORMAL_LENS, 1, 1, 30000);
   private readonly controls: OrbitControls;
@@ -591,6 +618,21 @@ export class RunView {
   private readonly lengthY: number;
   /** The tube from the pool's slices, if it has any; its geometry is rebuilt at every time. */
   private tube: { source: TubeSource; mesh: THREE.Mesh; mask: Uint8Array; maskTexture: THREE.DataTexture } | null = null;
+  /** The pool's edge, drawn in the studio look. */
+  private outline: THREE.LineLoop | null = null;
+  /** Spray off the tube's lip and whitewater, drawn, not computed. */
+  private readonly spray = new THREE.Points(
+    new THREE.BufferGeometry()
+      .setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * SPRAY_MAX), 3))
+      .setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * SPRAY_MAX), 3)),
+    new THREE.PointsMaterial({
+      size: 0.09,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
   private time = 0;
   /** Something changed since the last draw. Drawing only then keeps a paused view idle. */
   private dirty = true;
@@ -606,6 +648,16 @@ export class RunView {
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Drawn into a target with 4 samples a pixel, so edges stay smooth as without it.
+    this.composer = new EffectComposer(
+      this.renderer,
+      new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }),
+    );
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // Only what is near white glows: the lip, the fastest water, the foam.
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.15, 0.85);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.localClippingEnabled = true;
 
@@ -678,6 +730,9 @@ export class RunView {
       uHeading: { value: new THREE.Vector2(1, 0) },
       uGrid: { value: 0.5 },
       uFade: { value: 1000 },
+      // The lip is thrown faster than the wave runs: only it gets the brightest colour.
+      uFull: { value: 1.3 },
+      uWaveSpeed: { value: 7 },
       // From the shore side and above, a little from the side: it lights the face, which a wave
       // turns towards the shore, and leaves the back and the inside of the tube in shade.
       uKey: { value: new THREE.Vector3(0.55, 0.7, 0.45).normalize() },
@@ -766,6 +821,23 @@ export class RunView {
     });
     // The grid a fifth of the wave's height apart.
     this.uniform("uGrid").value = 0.4 * (this.uniform("uRange").value as number);
+    // In the studio look the pool's edge is drawn faintly at the still water level, so its shape
+    // shows on the black before the wave comes and from afar.
+    {
+      const { x0, x1, y0, y1 } = run.viewBox;
+      const level = this.uniform("uLevel").value as number;
+      const corners = [x0, level, -y0, x1, level, -y0, x1, level, -y1, x0, level, -y1];
+      this.outline = new THREE.LineLoop(
+        new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(corners, 3)),
+        new THREE.LineBasicMaterial({ color: 0x2f6f9a, transparent: true, opacity: 0.8 }),
+      );
+      this.scene.add(this.outline);
+    }
+    // The long-wave speed where the pool is deepest, which the water's speed is a share of.
+    let lowest = Infinity;
+    for (const b of run.bed) lowest = Math.min(lowest, b);
+    const level = this.uniform("uLevel").value as number;
+    this.uniform("uWaveSpeed").value = Math.sqrt(9.81 * Math.max(level - lowest, 0.5));
     this.setStudio(true);
     this.setPreset("oblique");
     this.setTime(run.start);
@@ -827,6 +899,7 @@ export class RunView {
    */
   setTube(source: TubeSource | null): void {
     this.dirty = true;
+    this.spray.visible = false;
     if (this.tube) {
       this.scene.remove(this.tube.mesh);
       this.tube.mesh.geometry.dispose();
@@ -858,6 +931,7 @@ export class RunView {
         uHeading: this.uniform("uHeading"),
         uGrid: this.uniform("uGrid"),
         uFade: this.uniform("uFade"),
+        uFull: this.uniform("uFull"),
         uShallow: this.uniform("uShallow"),
         uDeep: this.uniform("uDeep"),
         uFoam: this.uniform("uFoam"),
@@ -886,9 +960,16 @@ export class RunView {
     const maskTexture = coverTexture(mask, nx, ny);
     this.uniform("uTube").value = maskTexture;
     this.uniform("uTubeOn").value = 1;
+    this.spray.frustumCulled = false;
+    this.spray.renderOrder = 6;
+    if (!this.spray.parent) this.scene.add(this.spray);
+    this.spray.visible = (this.uniform("uFoamOn").value as number) > 0.5;
     // The studio grid's lines across the wave lie in the planes the middle slice's wave runs in.
     const middle = [...source.sections].sort((a, b) => a.breakY - b.breakY)[Math.floor(source.sections.length / 2)] as Section;
     (this.uniform("uHeading").value as THREE.Vector2).set(middle.dir[0], middle.dir[1]);
+    // The slices' speeds are shares of their own offshore wave speed: the pool run's are taken on
+    // the same scale, so the two agree where they meet.
+    this.uniform("uWaveSpeed").value = middle.speed;
     this.tube = { source: { ...source, line: smoothLine(source.line) }, mesh, mask, maskTexture };
     this.updateTube();
   }
@@ -995,6 +1076,11 @@ export class RunView {
       return t * t * (3 - 2 * t);
     };
     let placedRow: { x: number; y: number; ux: number; uy: number; first: number; last: number } | null = null;
+    // Where spray is thrown from: the white points high on the wave, the lip's thrown edge and the
+    // whitewater's crest.
+    const emitters: Emitter[] = [];
+    const level = this.uniform("uLevel").value as number;
+    const high = level + 0.5 * (this.uniform("uRange").value as number);
     for (const { side, order } of sides) {
       previous = null;
       for (const n of order) {
@@ -1020,6 +1106,9 @@ export class RunView {
           pos[at + 1] = (there + (keep[k] as number) * ((z[k] as number) - there)) * exag;
           pos[at + 2] = -py;
           spd[v * points + k] = s[k] as number;
+          const w = foam[k] as number;
+          const h = (pos[at + 1] as number) / exag;
+          if (w > 0.55 && h > high && (keep[k] as number) > 0.5) emitters.push({ x: px, y: py, height: h, ux, uy, white: w });
           floor[v * points + k] = sample(bedField, px, py);
           first = Math.min(first, d);
           last = Math.max(last, d);
@@ -1102,6 +1191,24 @@ export class RunView {
     index.needsUpdate = true;
     geometry.computeVertexNormals();
     tube.maskTexture.needsUpdate = true;
+
+    // The spray, thrown at the speed of the wave the slices made.
+    const drops = sprayAt(emitters, this.time, this.uniform("uWaveSpeed").value as number, SPRAY_MAX);
+    const sprayGeometry = this.spray.geometry;
+    const where = sprayGeometry.getAttribute("position") as THREE.BufferAttribute;
+    const tint = sprayGeometry.getAttribute("color") as THREE.BufferAttribute;
+    const w = where.array as Float32Array;
+    const c = tint.array as Float32Array;
+    for (let n = 0; n < drops.count; n++) {
+      w[3 * n] = drops.at[3 * n] as number;
+      w[3 * n + 1] = (drops.at[3 * n + 1] as number) * exag;
+      w[3 * n + 2] = -(drops.at[3 * n + 2] as number);
+      const g = 0.8 * (drops.glow[n] as number);
+      c.set([0.55 * g, 0.85 * g, g], 3 * n);
+    }
+    sprayGeometry.setDrawRange(0, drops.count);
+    where.needsUpdate = true;
+    tint.needsUpdate = true;
   }
 
   /** Show the tube or the pool run's own surface there. */
@@ -1109,6 +1216,7 @@ export class RunView {
     if (!this.tube) return;
     this.dirty = true;
     this.tube.mesh.visible = on;
+    this.spray.visible = on && (this.uniform("uFoamOn").value as number) > 0.5;
     this.uniform("uTubeOn").value = on ? 1 : 0;
   }
 
@@ -1186,6 +1294,7 @@ export class RunView {
   setExaggeration(factor: number): void {
     this.dirty = true;
     this.terrain.scale.y = factor;
+    if (this.outline) this.outline.scale.y = factor;
     // A metre above still water, so the line shows over the troughs.
     this.breakLine.position.y = factor;
     this.poolMarks.position.y = factor;
@@ -1197,6 +1306,7 @@ export class RunView {
   setFoam(on: boolean): void {
     this.dirty = true;
     this.uniform("uFoamOn").value = on ? 1 : 0;
+    this.spray.visible = on && this.tube !== null && this.tube.mesh.visible;
   }
 
   /**
@@ -1207,7 +1317,8 @@ export class RunView {
     this.dirty = true;
     this.uniform("uStudio").value = on ? 1 : 0;
     this.terrain.visible = !on;
-    this.renderer.setClearColor(0x020509, on ? 1 : 0);
+    if (this.outline) this.outline.visible = on;
+    this.renderer.setClearColor(0x000000, on ? 1 : 0);
   }
 
   /** Mark the wave-maker line and the absorbing zones, which are numerical, not sea. */
@@ -1270,6 +1381,11 @@ export class RunView {
     this.dirty = true;
     this.camera.fov = degrees;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** The water speed, m/s, that the studio look's brightest colour stands for. */
+  get fullSpeed(): number {
+    return (this.uniform("uFull").value as number) * (this.uniform("uWaveSpeed").value as number);
   }
 
   get lens(): number {
@@ -1378,6 +1494,8 @@ export class RunView {
     const h = this.canvas.clientHeight;
     if (w === 0 || h === 0) return;
     this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -1428,7 +1546,8 @@ export class RunView {
       this.camera.far = far;
       this.camera.updateProjectionMatrix();
     }
-    this.renderer.render(this.scene, this.camera);
+    if ((this.uniform("uStudio").value as number) > 0.5) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
     this.dirty = false;
   }
 
@@ -1460,6 +1579,9 @@ export class RunView {
       mark.geometry.dispose();
       (mark.material as THREE.Material).dispose();
     }
+    this.spray.geometry.dispose();
+    (this.spray.material as THREE.Material).dispose();
+    this.composer.dispose();
     this.renderer.dispose();
   }
 }

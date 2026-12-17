@@ -35,6 +35,8 @@ const tubeLabel = el("tube-label");
 const shots = el("shots");
 const lens = el<HTMLSelectElement>("lens");
 const look = el<HTMLSelectElement>("look");
+const speedLegend = el("speed-legend");
+const speedFull = el("speed-full");
 /** The height stretch chosen before a shot set it to 1, while a shot is shown. */
 let stretchBefore: string | null = null;
 const infoToggle = el<HTMLButtonElement>("info-toggle");
@@ -258,6 +260,7 @@ async function addTube(loaded: Run, shown: RunView): Promise<void> {
     mirrorWidth: half.mirrored ? loaded.header.ny * loaded.header.dy : null,
   });
   shown.setTubeShown(tube.checked);
+  showLook();
   tubeLabel.hidden = false;
   shots.hidden = false;
   tubeNote.hidden = false;
@@ -277,7 +280,7 @@ function setRun(loaded: Run, label: string): void {
   scrub.max = String(run.duration);
   scrub.value = String(run.start);
   view.setExaggeration(Number(exag.value));
-  view.setStudio(look.value === "studio");
+  showLook();
   stretchBefore = null;
   view.setPreset("oblique");
   view.setFoam(foam.checked);
@@ -418,7 +421,15 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]"
   });
 }
 lens.addEventListener("change", () => view?.setLens(Number(lens.value)));
-look.addEventListener("change", () => view?.setStudio(look.value === "studio"));
+look.addEventListener("change", showLook);
+
+/** Apply the look chosen, and show the studio look's colour bar with it. */
+function showLook(): void {
+  const studio = look.value === "studio";
+  view?.setStudio(studio);
+  speedLegend.hidden = !studio || !view;
+  if (view) speedFull.textContent = `${view.fullSpeed.toFixed(1)} m/s`;
+}
 infoToggle.addEventListener("click", () => showInfo(info.hidden !== false));
 
 // W A S D move the camera along the water, Q E down and up, for as long as they are held.
