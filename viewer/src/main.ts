@@ -34,6 +34,9 @@ const tube = el<HTMLInputElement>("tube");
 const tubeLabel = el("tube-label");
 const shots = el("shots");
 const lens = el<HTMLSelectElement>("lens");
+const look = el<HTMLSelectElement>("look");
+/** The height stretch chosen before a shot set it to 1, while a shot is shown. */
+let stretchBefore: string | null = null;
 const infoToggle = el<HTMLButtonElement>("info-toggle");
 const tubeNote = el("tube-note");
 const zones = el<HTMLInputElement>("zones");
@@ -274,6 +277,8 @@ function setRun(loaded: Run, label: string): void {
   scrub.max = String(run.duration);
   scrub.value = String(run.start);
   view.setExaggeration(Number(exag.value));
+  view.setClear(look.value === "clear");
+  stretchBefore = null;
   view.setPreset("oblique");
   view.setFoam(foam.checked);
   view.setZones(zones.checked);
@@ -381,7 +386,9 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]"
     const preset = b.dataset.view as Preset;
     const shot = (SHOTS as string[]).includes(preset) ? view.tubeShots : null;
     if (shot) {
-      // The tube is drawn true to size: stretched, it would stand twice as tall as it is wide.
+      // The tube is drawn true to size: stretched, it would stand twice as tall as it is wide. The
+      // stretch chosen before is put back on leaving the shots.
+      if (stretchBefore === null) stretchBefore = exag.value;
       exag.value = "1";
       exagOut.textContent = "1";
       view.setExaggeration(1);
@@ -395,6 +402,12 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]"
       side.checked = false;
       profilePanel.hidden = true;
     } else {
+      if (stretchBefore !== null) {
+        exag.value = stretchBefore;
+        exagOut.textContent = stretchBefore;
+        view.setExaggeration(Number(stretchBefore));
+        stretchBefore = null;
+      }
       view.setLens(NORMAL_LENS);
       if (speedSelect.value === "0.25") speedSelect.value = "2";
       showInfo(true);
@@ -405,6 +418,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]"
   });
 }
 lens.addEventListener("change", () => view?.setLens(Number(lens.value)));
+look.addEventListener("change", () => view?.setClear(look.value === "clear"));
 infoToggle.addEventListener("click", () => showInfo(info.hidden !== false));
 
 // W A S D move the camera along the water, Q E down and up, for as long as they are held.
