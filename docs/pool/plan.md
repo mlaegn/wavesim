@@ -1259,8 +1259,10 @@ Points along the way where there is something to show:
   the firing, sets the peel (the two waves wanted need the reef's angle to change too).
 - After step 12: basin A in two published models, with the peel speed within 1% of both.
 - After step 12, in the viewer: the slices' tube laid in 3D along basin A's break line, peeling as the
-  pool run does, with a camera low on the water ahead of it. Between the three slices the shape is
-  blended, not computed.
+  pool run does, with the face ahead from the slices and drawn whitewater behind, and a camera low on
+  the water ahead of it. Between the three slices the shape is blended, not computed. Basin A's wave
+  is small for a barrel, though: a 1.2 m wave on a 0.5 m shelf gives a tube 0.74 m tall, too low for
+  a surfer to stand in. A taller wave on a deeper reef is the next thing to try.
 
 ## Honest limits of the whole approach
 
