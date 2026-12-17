@@ -706,9 +706,11 @@ export class RunView {
   }
 
   /**
-   * A shot of the tube: when the middle slice's lip is half way to landing, and a camera on the
-   * shoulder ahead of the break, low and a little in front of the wave, looking back into the tube.
-   * Positions are in the pool as shown, `[x, height, y]` in metres before any stretching.
+   * Where the Tube button puts the camera, once: when the middle slice's lip is half way to
+   * landing, standing on the shoulder 10 m ahead along the break line and a little in front of the
+   * wave, at a surfer's eye height, looking back into the tube. The camera is free from there, as
+   * for any preset; it does not follow the wave. Positions are in the pool as shown,
+   * `[x, height, y]` in metres before any stretching.
    */
   get tubeShot(): { time: number; target: [number, number, number]; camera: [number, number, number] } | null {
     const source = this.tube?.source;
@@ -729,14 +731,14 @@ export class RunView {
     const past = (curl ? curl.x - s.breakAt : 0) + 0.6;
     const height = 0.67 * (s.slice.header.landing?.tube_height ?? 0.8);
     const [cx, cy] = [focus.x + past * ux, focus.y + past * uy];
-    // Low on the water, along the break line ahead of it and a little in front, looking back in.
+    // Along the break line ahead of it and a step in front, looking back in.
     const [tx, ty] = [ahead.x - focus.x, ahead.y - focus.y];
     const along = Math.hypot(tx, ty) || 1;
     const [ax, ay] = [tx / along, ty / along];
     return {
       time: focus.t + (0.5 * (lip + lands) - s.breakT),
       target: [cx, height, y(cy)],
-      camera: [cx + 7 * ax + 2.5 * ux, 0.7, y(cy + 7 * ay + 2.5 * uy)],
+      camera: [cx + 10 * ax + ux, 1.5, y(cy + 10 * ay + uy)],
     };
   }
 
@@ -1049,6 +1051,16 @@ export class RunView {
   render(): void {
     const moved = this.controls.update();
     if (!moved && !this.dirty) return;
+    // The clipping planes follow how far the camera is from what it looks at, so it can come
+    // within a metre of a wave without cutting into it, and still see a whole coast from afar.
+    const distance = this.camera.position.distanceTo(this.controls.target);
+    const near = Math.min(Math.max(distance * 0.005, 0.05), 1);
+    const far = Math.min(Math.max(distance * 300, 2000), 30000);
+    if (near !== this.camera.near || far !== this.camera.far) {
+      this.camera.near = near;
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
     this.renderer.render(this.scene, this.camera);
     this.dirty = false;
   }
