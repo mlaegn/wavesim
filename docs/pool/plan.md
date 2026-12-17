@@ -1211,7 +1211,8 @@ the bound.
 
 ### Phase 6: write-up
 
-**Step 14. A preprint and a public page.**
+**Step 14. A preprint and a public page.** *Put off (2026-12-16) until there is more to show: first
+the wave has to look like one.*
 
 - **What changes.** A preprint (EarthArXiv): surf-quality metrics from a depth-averaged model
   and a boundary-element slice, checked against Surf Ranch lidar (V1), Whalin's shoal and the
@@ -1257,6 +1258,17 @@ Points along the way where there is something to show:
 - After step 11: an optimiser that tunes a pool by running it; on basin A it showed that the reef, not
   the firing, sets the peel (the two waves wanted need the reef's angle to change too).
 - After step 12: basin A in two published models, with the peel speed within 1% of both.
+- After step 12, in the viewer: the slices' tube laid in 3D along basin A's break line, peeling as the
+  pool run does, with the face ahead from the slices and drawn whitewater behind, and a camera low on
+  the water ahead of it. Between the three slices the shape is blended, not computed. Basin A's wave
+  is small for a barrel, though: a 1.2 m wave on a 0.5 m shelf gives a tube 0.74 m tall, too low for
+  a surfer to stand in. A taller wave on a deeper reef (`pools/basin-a-big.json`, 2026-12-17: 2.2 m
+  made in 6 m of water over a 0.92 m shelf) gives a tube 1.33 m tall and 2.2 m wide, tall enough for a
+  crouched surfer, but on basin A's 55° reef peels at 10.5 to 10.7 m/s, past the 10 m/s counted as
+  ridable. With the reef turned to 66° on a pool 270 m long it peels at 8.5 to 9.3 m/s, a ride of 132 m
+  each way, with the same tube, 1.3 m tall and 2.5 to 2.7 m wide.
+  Rendering polished the same day: white only on the lip's thrown edge, the lip's tip joined row to
+  row, a smooth edge where the band meets the pool run, ripples, and a camera kept out of the water.
 
 ## Honest limits of the whole approach
 
