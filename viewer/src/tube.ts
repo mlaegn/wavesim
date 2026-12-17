@@ -95,7 +95,7 @@ export interface Profile {
   speed: Float32Array;
   /** How much of this shape to keep, 0 to 1: 0 is the pool run's surface at the same place. */
   keep: Float32Array;
-  /** Whitewater, 0 to 1. */
+  /** White water, 0 to 1: the lip's thrown edge, and the whitewater after it lands. */
   foam: Float32Array;
 }
 
@@ -163,8 +163,13 @@ function surfaceAt(section: Section, tau: number, window: Window): Profile | nul
   for (let i = 1; i < n; i++) if (lerp(z0, z1, i) > lerp(z0, z1, top)) top = i;
   const centre = Math.min(lerp(x0, x1, top), section.breakAt);
   // The run of nodes from the first in the window to the last: the chain goes from wall to wall, so
-  // a lip that turns back on itself stays whole between them.
-  const [lo, hi] = [centre + window.from, centre + window.to];
+  // a lip that turns back on itself stays whole between them. Its ends are taken between nodes,
+  // where the surface crosses the window's ends, so they move smoothly as the window does.
+  // Shoreward, at least to two metres past where the lip lands: a big wave throws it further than
+  // the window's own reach from its break.
+  const landing = slice.header.landing?.x;
+  const reach = landing === undefined ? -Infinity : landing + 2;
+  const [lo, hi] = [centre + window.from, Math.max(centre + window.to, reach)];
   let first = -1;
   let lastIn = -1;
   for (let i = 0; i < n; i++) {
@@ -175,18 +180,54 @@ function surfaceAt(section: Section, tau: number, window: Window): Profile | nul
     }
   }
   if (first < 0 || lastIn - first < 2) return null;
-  const count = lastIn - first + 1;
-  const xs = new Float64Array(count);
-  const zs = new Float64Array(count);
-  const ss = new Float64Array(count);
-  const along = new Float64Array(count);
-  for (let i = 0; i < count; i++) {
-    xs[i] = lerp(x0, x1, first + i) - section.breakAt;
-    zs[i] = lerp(z0, z1, first + i);
-    ss[i] = lerp(s0, s1, first + i) / section.speed;
-    if (i > 0) along[i] = (along[i - 1] as number) + Math.hypot((xs[i] as number) - (xs[i - 1] as number), (zs[i] as number) - (zs[i - 1] as number));
+  const cross = (i: number, j: number, at: number): number => {
+    const [a, b] = [lerp(x0, x1, i), lerp(x0, x1, j)];
+    return b !== a ? Math.min(Math.max((at - a) / (b - a), 0), 1) : 0;
+  };
+  const start = first > 0 ? first - 1 + cross(first - 1, first, lo) : first;
+  const end = lastIn + 1 < n ? lastIn + cross(lastIn, lastIn + 1, hi) : lastIn;
+  // Points spaced as the slice's own nodes are, dense where the surface bends. Once the crest has
+  // turned over, in two runs that meet at the same point of every row, the lip's tip: rows a moment
+  // apart, laid side by side, then join tip to tip, rather than one row's tip to a point part way up
+  // the next one's lip. Eased in as the lip grows, so rows either side of where it first turns over
+  // join smoothly too.
+  const points = window.points;
+  let crest = 0;
+  for (let i = 0; i < n; i++) crest = Math.max(crest, lerp(z0, z1, i));
+  let tip = -1;
+  let thrown = 0;
+  for (let i = Math.max(top, 1); i + 1 < n && i < end && tip < 0; i++) {
+    if (lerp(x0, x1, i + 1) >= lerp(x0, x1, i)) continue;
+    let back = lerp(x0, x1, i);
+    for (let j = i + 1; j < n && lerp(x0, x1, j) <= back + 1e-6; j++) back = lerp(x0, x1, j);
+    tip = i;
+    thrown = lerp(x0, x1, i) - back;
   }
-  const profile = resample(xs, zs, ss, along, window.points);
+  const pin = Math.round(window.points * 0.5);
+  const pinned = tip > start + 1 && tip < end - 1 ? smoothstep(0, 0.2 * Math.max(crest, 0.1), thrown) : 0;
+  const param = (p: number): number => {
+    const even = start + ((end - start) * p) / (points - 1);
+    if (pinned === 0) return even;
+    const two = p <= pin ? start + ((tip - start) * p) / pin : tip + ((end - tip) * (p - pin)) / (points - 1 - pin);
+    return even + (two - even) * pinned;
+  };
+  const profile: Profile = {
+    xi: new Float32Array(points),
+    z: new Float32Array(points),
+    speed: new Float32Array(points),
+    keep: new Float32Array(points).fill(1),
+    foam: new Float32Array(points),
+  };
+  for (let p = 0; p < points; p++) {
+    const u = param(p);
+    const i = Math.min(Math.floor(u), n - 2);
+    const f = u - i;
+    const at = (a: Float32Array, b: Float32Array): number => lerp(a, b, i) + (lerp(a, b, i + 1) - lerp(a, b, i)) * f;
+    profile.xi[p] = at(x0, x1) - section.breakAt;
+    profile.z[p] = at(z0, z1);
+    profile.speed[p] = at(s0, s1) / section.speed;
+  }
+  lipEdge(profile);
   // Into the pool run's surface at the ends, by distance from the window's ends.
   const [a, b] = [lo - section.breakAt, hi - section.breakAt];
   for (let i = 0; i < window.points; i++) {
@@ -194,6 +235,48 @@ function surfaceAt(section: Section, tau: number, window: Window): Profile | nul
     profile.keep[i] = smoothstep(a, a + window.edge, x) * smoothstep(b, b - window.edge, x);
   }
   return profile;
+}
+
+/**
+ * White on the lip's thrown edge: once the crest has turned over, the surface runs shoreward over
+ * the top and back under itself, and where it turns back is the lip's edge, thin and torn into
+ * spray. White within 0.15 of the crest's height of it along the surface, either way, and nowhere
+ * else: the curling water behind it is green, however fast it moves. It grows as the lip is thrown,
+ * full once its edge stands 0.2 of the crest's height out from the water under it. Drawn, not computed.
+ */
+export function lipEdge(profile: Profile): void {
+  const { xi, z, foam } = profile;
+  const n = xi.length;
+  let crest = 0;
+  for (let i = 0; i < n; i++) crest = Math.max(crest, z[i] as number);
+  if (crest <= 0) return;
+  // The first point past which the surface runs back seaward, and keeps going for a few
+  // centimetres: a ripple does not count.
+  let tip = -1;
+  let thrown = 0;
+  for (let i = 1; i + 1 < n && tip < 0; i++) {
+    if ((xi[i] as number) < (xi[i - 1] as number) || (xi[i + 1] as number) >= (xi[i] as number)) continue;
+    let back = xi[i] as number;
+    for (let j = i + 1; j < n && (xi[j] as number) <= back + 1e-6; j++) back = xi[j] as number;
+    if ((xi[i] as number) - back > 0.03 * crest) {
+      tip = i;
+      thrown = (xi[i] as number) - back;
+    }
+  }
+  if (tip < 0) return;
+  // As white as the lip is thrown: none where it has only just turned over.
+  const grown = smoothstep(0.03 * crest, 0.2 * crest, thrown);
+  const reach = 0.15 * crest;
+  const along = (i: number, j: number): number => {
+    let d = 0;
+    const [a, b] = i < j ? [i, j] : [j, i];
+    for (let k = a; k < b; k++) d += Math.hypot((xi[k + 1] as number) - (xi[k] as number), (z[k + 1] as number) - (z[k] as number));
+    return d;
+  };
+  for (let i = 0; i < n; i++) {
+    const d = along(i, tip);
+    if (d < reach) foam[i] = Math.max(foam[i] as number, grown * (1 - smoothstep(0, reach, d)));
+  }
 }
 
 /**
@@ -247,30 +330,6 @@ function depthAt(slice: Slice, x: number): number {
     if (x >= x0 && x <= x1) return -(x1 > x0 ? z0 + ((z1 - z0) * (x - x0)) / (x1 - x0) : z0);
   }
   return -((x < (bed[0] as [number, number])[0] ? bed[0] : bed[bed.length - 1]) as [number, number])[1];
-}
-
-function resample(xs: Float64Array, zs: Float64Array, ss: Float64Array, along: Float64Array, points: number): Profile {
-  const total = along[along.length - 1] as number;
-  const out: Profile = {
-    xi: new Float32Array(points),
-    z: new Float32Array(points),
-    speed: new Float32Array(points),
-    keep: new Float32Array(points).fill(1),
-    foam: new Float32Array(points),
-  };
-  let j = 0;
-  for (let p = 0; p < points; p++) {
-    const s = (total * p) / (points - 1);
-    while (j < along.length - 2 && (along[j + 1] as number) < s) j++;
-    const a = along[j] as number;
-    const b = along[j + 1] as number;
-    const u = b > a ? Math.min(Math.max((s - a) / (b - a), 0), 1) : 0;
-    const mix = (v: Float64Array): number => (v[j] as number) + ((v[j + 1] as number) - (v[j] as number)) * u;
-    out.xi[p] = mix(xs);
-    out.z[p] = mix(zs);
-    out.speed[p] = mix(ss);
-  }
-  return out;
 }
 
 /** Point by point, `a` and `b` mixed: `w` of `b`. */
@@ -331,6 +390,32 @@ export function smoothLine(line: PoolBreak[], reach = 2.5, jump = 1.5): PoolBrea
  */
 export function coverOf(profile: Profile, full = 0.4): Float32Array {
   return overOf(profile).map((over) => Math.min(1, over / full));
+}
+
+/**
+ * How shaded each point is inside the tube, 0 to 1: `coverOf`, averaged along the surface over 0.3 of
+ * the crest's height either way. The edge of the shade then comes in gradually from the tube's mouth,
+ * and rows a moment apart, whose lips have been thrown a little differently, shade alike rather than
+ * leaving a row of teeth along it.
+ */
+export function shadeOf(profile: Profile): Float32Array {
+  const { xi, z } = profile;
+  const n = xi.length;
+  const cover = coverOf(profile);
+  let crest = 0;
+  for (let i = 0; i < n; i++) crest = Math.max(crest, z[i] as number);
+  const reach = 0.3 * Math.max(crest, 0.1);
+  const along = new Float64Array(n);
+  for (let i = 1; i < n; i++) along[i] = (along[i - 1] as number) + Math.hypot((xi[i] as number) - (xi[i - 1] as number), (z[i] as number) - (z[i - 1] as number));
+  const out = new Float32Array(n);
+  let [lo, hi, sum] = [0, -1, 0];
+  for (let i = 0; i < n; i++) {
+    const at = along[i] as number;
+    while (hi + 1 < n && (along[hi + 1] as number) <= at + reach) sum += cover[++hi] as number;
+    while ((along[lo] as number) < at - reach) sum -= cover[lo++] as number;
+    out[i] = sum / (hi - lo + 1);
+  }
+  return out;
 }
 
 /** The height of the profile above each of its points, where it comes back over it, m; else 0. */

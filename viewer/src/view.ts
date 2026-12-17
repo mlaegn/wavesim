@@ -5,7 +5,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { peelShare, riderAt, type Pool, type PoolBreak } from "./pool";
 import { breakingStrength, type Run } from "./run";
-import { coverOf, smoothLine, tubeAt, WINDOW, type Section } from "./tube";
+import { shadeOf, smoothLine, tubeAt, WINDOW, type Section } from "./tube";
 
 export type Preset = "oblique" | "top" | "beach" | "tube";
 
@@ -89,7 +89,7 @@ uniform float uMapOn;
 uniform vec2 uMapRamp; // map values from yellow (x) to red (y)
 uniform float uCropOn;
 uniform vec4 uBox;     // the sea: x0, x1, y0, y1 in metres
-uniform highp sampler2D uTube; // 1 where the tube from the slices is drawn instead
+uniform highp sampler2D uTube; // how much the tube from the slices covers each cell, 0 to 1
 uniform vec2 uCell;    // the cells' size, m
 uniform float uTubeOn;
 
@@ -101,14 +101,35 @@ varying float vMap;
 varying vec2 vSlope;
 varying vec2 vXY;
 
+// Small ripples on the surface, drawn, not computed: the slope of a little value noise at two
+// scales, which catches the sun and the sky. Faded out with distance, where it would only shimmer.
+float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rHash(i), rHash(i + vec2(1.0, 0.0)), u.x), mix(rHash(i + vec2(0.0, 1.0)), rHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float rHeight(vec2 p) { return rNoise(p * 0.7) + 0.5 * rNoise(p * 2.3 + 7.1); }
+vec3 ripple(vec3 n, vec2 p, float strength) {
+  const float e = 0.05;
+  float h = rHeight(p);
+  vec2 g = vec2(rHeight(p + vec2(e, 0.0)) - h, rHeight(p + vec2(0.0, e)) - h) / e;
+  return normalize(n + strength * vec3(-g.x, 0.0, -g.y));
+}
+
 void main() {
   if (vDepth < 0.01) discard;
-  if (uTubeOn > 0.5 && texelFetch(uTube, ivec2(floor(vXY / uCell)), 0).r > 0.5) discard;
+  // How much the tube covers this point, smoothly between cells: under its middle the pool run's
+  // surface is hidden, and where the tube fades out at its edges this fades in to match.
+  float hidden = uTubeOn > 0.5 ? texture(uTube, vXY / (uCell * vec2(textureSize(uTube, 0)))).r : 0.0;
+  if (hidden > 0.995) discard;
   if (uCropOn > 0.5 && (vXY.x < uBox.x || vXY.y < uBox.z || vXY.y > uBox.w)) discard;
 
   // Surface normal from the physical slope, with the vertical exaggeration applied.
   vec3 n = normalize(vec3(-uExag * vSlope.x, 1.0, uExag * vSlope.y));
   vec3 v = normalize(cameraPosition - vWorld);
+  n = ripple(n, vWorld.xz, 0.2 * smoothstep(120.0, 15.0, length(cameraPosition - vWorld)));
   float ndv = clamp(dot(n, v), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 
@@ -144,6 +165,8 @@ void main() {
   float alpha = mix(0.6, 0.93, smoothstep(0.0, 4.0, vDepth));
   alpha = max(alpha, foam * 0.95);
   alpha *= smoothstep(0.01, 0.15, vDepth);
+  // With the tube drawn over it at alpha * hidden, the two together are as opaque as this alone.
+  alpha *= (1.0 - hidden) / max(1.0 - alpha * hidden, 1e-3);
   if (uMapOn > 0.5) {
     // A map over the whole run, 0 to 1: yellow for low, red for high.
     float m = smoothstep(0.0, 0.2, vMap);
@@ -219,6 +242,23 @@ varying float vDepth;
 varying float vZ;
 varying float vEdge;
 
+// Small ripples on the surface, drawn, not computed: the slope of a little value noise at two
+// scales, which catches the sun and the sky. Faded out with distance, where it would only shimmer.
+float rHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rHash(i), rHash(i + vec2(1.0, 0.0)), u.x), mix(rHash(i + vec2(0.0, 1.0)), rHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float rHeight(vec2 p) { return rNoise(p * 0.7) + 0.5 * rNoise(p * 2.3 + 7.1); }
+vec3 ripple(vec3 n, vec2 p, float strength) {
+  const float e = 0.05;
+  float h = rHeight(p);
+  vec2 g = vec2(rHeight(p + vec2(e, 0.0)) - h, rHeight(p + vec2(0.0, e)) - h) / e;
+  return normalize(n + strength * vec3(-g.x, 0.0, -g.y));
+}
+
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p);
@@ -231,26 +271,30 @@ void main() {
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 n = normalize(vNormal);
   if (!gl_FrontFacing) n = -n;
+  // Ripples run over the face as over flat water; up the face, along its height too.
+  n = ripple(n, vWorld.xz + vec2(0.6, -0.6) * vWorld.y, 0.2 * smoothstep(120.0, 15.0, length(cameraPosition - vWorld)));
   float ndv = clamp(dot(n, v), 0.0, 1.0);
   float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
   // The water's own colouring, as the pool run's surface has it, so the two meet without a seam.
   vec3 base = mix(uShallow, uDeep, smoothstep(0.0, 7.0, vDepth));
   float diffuse = clamp(dot(n, uSunDir), 0.0, 1.0);
   // Under the lip the sky is shut out: the inside of the tube is darker and greener.
-  vec3 col = base * (0.5 + 0.6 * diffuse) * (1.0 - 0.45 * vCover);
-  col = mix(col, vec3(0.1, 0.42, 0.38), 0.35 * vCover);
+  vec3 col = base * (0.5 + 0.6 * diffuse) * (1.0 - 0.6 * vCover);
+  col = mix(col, vec3(0.04, 0.3, 0.3), 0.4 * vCover);
   // The face: where the water stands up, the eye looks through metres of it rather than down
   // through the shallows to the floor, so it is a wall of deep green, darkest at its foot and
   // lighter towards the crest, where it thins. Flat water is left as the pool run's.
   float wall = smoothstep(0.02, 0.22, 1.0 - abs(n.y));
   float up = smoothstep(-0.2 * uRange, 1.8 * uRange, vZ - uLevel);
-  vec3 face = mix(vec3(0.02, 0.2, 0.22), vec3(0.1, 0.45, 0.42), up) * (0.8 + 0.4 * diffuse);
+  vec3 face = mix(vec3(0.02, 0.2, 0.22), vec3(0.14, 0.56, 0.52), up) * (0.8 + 0.4 * diffuse);
   col = mix(col, face, 0.85 * wall * (1.0 - vCover));
   // Light through the thin water near the top of the face and in the lip, seen against the sun.
   float upright = smoothstep(0.15, 0.6, 1.0 - abs(n.y));
   float high = smoothstep(0.4 * uRange, 1.6 * uRange, vZ - uLevel);
   float through = pow(clamp(dot(-v, uSunDir), 0.0, 1.0), 2.0) * (1.0 - ndv) * upright * high;
   col = mix(col, vec3(0.3, 0.78, 0.7), 0.4 * through);
+  // And the lip glows a little from any side: it is thin enough there for daylight to come through.
+  col = mix(col, vec3(0.2, 0.66, 0.6), 0.3 * upright * high * (1.0 - vCover));
   vec3 h = normalize(uSunDir + v);
   col = mix(col, uSky, fresnel * 0.4 * (1.0 - vCover)) + vec3(pow(clamp(dot(n, h), 0.0, 1.0), 300.0)) * 0.25;
   // As on the pool run's surface: from above crests lighter, from low down deeper green.
@@ -259,13 +303,11 @@ void main() {
   col *= 1.0 + uTint * rise * above;
   col = mix(col, uSky, 0.18 * max(rise, 0.0) * above);
   col = mix(col, THICK, 0.85 * max(rise, 0.0) * (1.0 - above) * (1.0 - vCover));
-  // White where the water outruns the wave, which is where the lip is thrown and lands, and in
-  // the whitewater after it, broken into patches; shaded a little so its lumps show.
-  float lip = smoothstep(0.8, 1.1, vSpeed);
-  // Foam in streaks and patches with water between them, more of it where the foam is thick.
+  // White on the lip's thrown edge and in the whitewater after it lands, in streaks and patches
+  // with water between them, more of it where the foam is thick; shaded a little so its lumps show.
   float streaks = noise(vec2(vWorld.x * 0.9, vWorld.z * 3.2)) * 0.55 + noise(vWorld.xz * 6.1) * 0.45;
   float patches = smoothstep(0.55 - 0.45 * vFoam, 0.8 - 0.3 * vFoam, streaks);
-  float white = uFoamOn * max(lip, vFoam * mix(0.15, 1.0, patches));
+  float white = uFoamOn * vFoam * mix(0.15, 1.0, patches);
   col = mix(col, uFoam * (0.82 + 0.25 * diffuse), white);
   // As see-through as the pool run's water, and faded out at the row's ends, where that lies
   // under it.
@@ -387,6 +429,16 @@ function smoothCells(data: Float32Array, nx: number, ny: number, passes: number)
   }
 }
 
+/** Coverage, 0 to 1 in bytes, read smoothly between cells. */
+function coverTexture(data: Uint8Array, nx: number, ny: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, nx, ny, THREE.RedFormat, THREE.UnsignedByteType);
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
 function floatTexture(data: Float32Array, nx: number, ny: number): THREE.DataTexture {
   const t = new THREE.DataTexture(data, nx, ny, THREE.RedFormat, THREE.FloatType);
   t.minFilter = THREE.NearestFilter;
@@ -423,7 +475,7 @@ export class RunView {
   private readonly lengthX: number;
   private readonly lengthY: number;
   /** The tube from the pool's slices, if it has any; its geometry is rebuilt at every time. */
-  private tube: { source: TubeSource; mesh: THREE.Mesh; mask: Float32Array; maskTexture: THREE.DataTexture } | null = null;
+  private tube: { source: TubeSource; mesh: THREE.Mesh; mask: Uint8Array; maskTexture: THREE.DataTexture } | null = null;
   private time = 0;
   /** Something changed since the last draw. Drawing only then keeps a paused view idle. */
   private dirty = true;
@@ -523,7 +575,7 @@ export class RunView {
       },
       uMakerX: { value: makerX },
       uLine: { value: 1.5 * dx },
-      uTube: { value: floatTexture(new Float32Array(nx * ny), nx, ny) },
+      uTube: { value: coverTexture(new Uint8Array(nx * ny), nx, ny) },
       uCell: { value: new THREE.Vector2(dx, dy) },
       uTubeOn: { value: 0 },
     };
@@ -692,8 +744,8 @@ export class RunView {
     // shutting it out of the depth buffer and leaving the bed to show through.
     mesh.renderOrder = 5;
     this.scene.add(mesh);
-    const mask = new Float32Array(nx * ny);
-    const maskTexture = floatTexture(mask, nx, ny);
+    const mask = new Uint8Array(nx * ny);
+    const maskTexture = coverTexture(mask, nx, ny);
     this.uniform("uTube").value = maskTexture;
     this.uniform("uTubeOn").value = 1;
     this.tube = { source: { ...source, line: smoothLine(source.line) }, mesh, mask, maskTexture };
@@ -791,7 +843,17 @@ export class RunView {
     let v = 0;
     let q = 0;
     let previous: { row: number; y: number } | null = null;
-    const laid: { cells: number[]; before: boolean; after: boolean }[] = [];
+    // Each row laid: its vertices' first index, the run of joined rows it is in, and the cells under
+    // it with how fully it covers each before its place in the run is known.
+    type Laid = { v: number; run: number; cells: number[]; cover: number[]; mid: number[]; midCover: number[] };
+    const laid: Laid[] = [];
+    let run = -1;
+    // How fully a row covers the water at distance d along it: fading in over the window's own
+    // edge from each end, where its shape has eased into the pool run's surface.
+    const fade = (d: number, first: number, last: number): number => {
+      const t = Math.min(Math.max(Math.min(d - first, last - d) / WINDOW.edge, 0), 1);
+      return t * t * (3 - 2 * t);
+    };
     let placedRow: { x: number; y: number; ux: number; uy: number; first: number; last: number } | null = null;
     for (const { side, order } of sides) {
       previous = null;
@@ -805,7 +867,7 @@ export class RunView {
         const y = side === 0 ? row.y : (source.mirrorWidth as number) + side * row.y;
         const [ux, uy] = side === 0 ? row.dir : [row.dir[0], side * row.dir[1]];
         const { xi, z, speed: s, keep, foam } = row.profile;
-        cov.set(coverOf(row.profile), v * points);
+        cov.set(shadeOf(row.profile), v * points);
         white.set(foam, v * points);
         let [first, last] = [Infinity, -Infinity];
         for (let k = 0; k < points; k++) {
@@ -822,25 +884,24 @@ export class RunView {
           first = Math.min(first, d);
           last = Math.max(last, d);
         }
-        for (let k = 0; k < points; k++) {
-          const d = xi[k] as number;
-          ends[v * points + k] = Math.min(Math.max(Math.min(d - first, last - d), 0), 1);
-        }
-        // The pool run's cells under it, but at each end, where the two lie together and the row
-        // fades out over it.
-        const cells: number[] = [];
-        const cover = (ox: number, oy: number, vx: number, vy: number, a: number, b: number): void => {
+        for (let k = 0; k < points; k++) ends[v * points + k] = fade(xi[k] as number, first, last);
+        // The pool run's cells under it, each with how fully the row covers it there.
+        const cover = (ox: number, oy: number, vx: number, vy: number, a: number, b: number, into: number[], how: number[]): void => {
           for (let d = a; d <= b; d += 0.25 * Math.min(dx, dy)) {
             const i = Math.floor((ox + d * vx) / dx);
             const j = Math.floor((oy + d * vy) / dy);
-            if (i >= 0 && i < nx && j >= 0 && j < ny) cells.push(j * nx + i);
+            if (i >= 0 && i < nx && j >= 0 && j < ny) {
+              into.push(j * nx + i);
+              how.push(fade(d, a, b));
+            }
           }
         };
-        cover(row.x, y, ux, uy, first + 1.5, last - 1.5);
-        // Join it to the row before, if that is its neighbour.
         const joined = previous !== null && Math.abs(previous.y - p.y) <= 2 * dy;
+        if (!joined) run++;
         const here = { x: row.x, y, ux, uy, first, last };
-        // And the cells half way to it, which a row's own line can pass between.
+        const placed: Laid = { v, run, cells: [], cover: [], mid: [], midCover: [] };
+        cover(row.x, y, ux, uy, first, last, placed.cells, placed.cover);
+        // And the cells half way to the row before, which a row's own line can pass between.
         if (joined && placedRow) {
           const m = placedRow;
           cover(
@@ -848,16 +909,13 @@ export class RunView {
             0.5 * (m.y + here.y),
             0.5 * (m.ux + here.ux),
             0.5 * (m.uy + here.uy),
-            Math.max(m.first, here.first) + 1.5,
-            Math.min(m.last, here.last) - 1.5,
+            Math.max(m.first, here.first),
+            Math.min(m.last, here.last),
+            placed.mid,
+            placed.midCover,
           );
         }
         placedRow = here;
-        const placed = { cells, before: false, after: false };
-        if (joined) {
-          placed.before = true;
-          (laid[laid.length - 1] as typeof placed).after = true;
-        }
         laid.push(placed);
         if (previous && joined) {
           const a = previous.row * points;
@@ -871,9 +929,29 @@ export class RunView {
         v++;
       }
     }
-    // Hide the pool run's surface only between rows that have neighbours on both sides: a cell
-    // under the first or last row reaches past it, and would leave a hole.
-    for (const r of laid) if (r.before && r.after) for (const c of r.cells) mask[c] = 1;
+    // Across the band too the tube fades in from its outermost rows, over as far as along them, so
+    // its sides leave neither a hole nor a seam. Then each cell is hidden as much as the tube covers it.
+    const across = new Float32Array(laid.length);
+    for (let a = 0; a < laid.length; ) {
+      let b = a;
+      while (b + 1 < laid.length && (laid[b + 1] as Laid).run === (laid[a] as Laid).run) b++;
+      for (let k = a; k <= b; k++) {
+        const t = Math.min(Math.min(k - a, b - k) * dy / WINDOW.edge, 1);
+        across[k] = t * t * (3 - 2 * t);
+      }
+      a = b + 1;
+    }
+    laid.forEach((r, k) => {
+      const w = across[k] as number;
+      for (let i = 0; i < points; i++) ends[r.v * points + i] = (ends[r.v * points + i] as number) * w;
+      const put = (cells: number[], how: number[], weight: number): void => {
+        cells.forEach((c, i) => {
+          mask[c] = Math.max(mask[c] as number, Math.round(255 * (how[i] as number) * weight));
+        });
+      };
+      put(r.cells, r.cover, w);
+      put(r.mid, r.midCover, Math.min(w, k > 0 ? (across[k - 1] as number) : 0));
+    });
     geometry.setDrawRange(0, q);
     position.needsUpdate = true;
     speed.needsUpdate = true;
@@ -1051,6 +1129,12 @@ export class RunView {
   render(): void {
     const moved = this.controls.update();
     if (!moved && !this.dirty) return;
+    // Moved by hand, the camera stays out of the water: it is lifted to a little above the surface
+    // under it. Not as the run plays: the camera does not follow the wave, and a wave may roll over it.
+    if (moved) {
+      const floor = (this.surfaceUnder(this.camera.position.x, -this.camera.position.z) + 0.3) * (this.uniform("uExag").value as number);
+      if (this.camera.position.y < floor) this.camera.position.y = floor;
+    }
     // The clipping planes follow how far the camera is from what it looks at, so it can come
     // within a metre of a wave without cutting into it, and still see a whole coast from afar.
     const distance = this.camera.position.distanceTo(this.controls.target);
@@ -1063,6 +1147,15 @@ export class RunView {
     }
     this.renderer.render(this.scene, this.camera);
     this.dirty = false;
+  }
+
+  /** The pool run's surface at the shown time at `(x, y)`, m; -Infinity outside the run or where it is dry. */
+  private surfaceUnder(x: number, y: number): number {
+    const { nx, ny, dx, dy } = this.run.header;
+    const [i, j] = [Math.floor(x / dx), Math.floor(y / dy)];
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return -Infinity;
+    const eta = this.etaData[j * nx + i] as number;
+    return eta - (this.run.bed[j * nx + i] as number) > 0.02 ? eta : -Infinity;
   }
 
   dispose(): void {

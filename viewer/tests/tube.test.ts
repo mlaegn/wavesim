@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PoolBreak } from "../src/pool";
 import { sliceFromBuffers, type Slice } from "../src/slice";
-import { blend, coverOf, profileAt, sectionOf, smoothLine, tubeAt, type Profile, type Window } from "../src/tube";
+import { blend, coverOf, lipEdge, profileAt, sectionOf, shadeOf, smoothLine, tubeAt, type Profile, type Window } from "../src/tube";
 
 /** A profile of these points, all kept, no foam. */
 const profileOf = (xi: number[], z: number[], speed: number[] = xi.map(() => 0)): Profile => ({
@@ -85,12 +85,14 @@ describe("a slice placed in its pool", () => {
 });
 
 describe("a section's surface", () => {
-  it("is cut to the window around the break and measured from it, evenly along the surface", () => {
+  it("is cut to the window around the break, between nodes, and measured from it, spaced as the nodes are", () => {
     const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
     const p = profileAt(s, 5, small) as Profile;
-    // Nodes at 16, 20, 24, 28 are within 22 ± 8: from 16 - 22 = -6 to 28 - 22 = 6.
-    expect(p.xi[0]).toBeCloseTo(-6, 5);
-    expect(p.xi[8]).toBeCloseTo(6, 5);
+    // The window is 22 ± 8, cut where the surface crosses 14 and 30: -8 to 8 from the break. The
+    // nodes are 4 m apart, so the points are evenly spaced, 2 m apart.
+    expect(p.xi[0]).toBeCloseTo(-8, 5);
+    expect(p.xi[8]).toBeCloseTo(8, 5);
+    expect(p.xi[1]).toBeCloseTo(-6, 5);
     expect(p.xi[4]).toBeCloseTo(0, 5);
     // Half way between the frames: z 0.05, speed 1.5 of the wave's.
     expect(p.z[4]).toBeCloseTo(0.05, 6);
@@ -106,11 +108,13 @@ describe("a section's surface", () => {
   it("is eased into the pool run's surface at its ends and in its first half second", () => {
     const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
     const p = profileAt(s, 5, small) as Profile;
-    // The window is 14 to 30; its nodes run 16 to 28, 2 m in from each end, past the 1.5 m eased.
-    expect(p.keep[0]).toBe(1);
+    // The window is 14 to 30, and so are the points: none kept at its ends, all 2 m in, past the
+    // 1.5 m eased; with 4 m eased, half.
+    expect(p.keep[0]).toBe(0);
+    expect(p.keep[1]).toBe(1);
     expect(p.keep[4]).toBe(1);
     const wide = profileAt(s, 5, { ...small, edge: 4 }) as Profile;
-    expect(wide.keep[0]).toBeCloseTo(0.5, 6);
+    expect(wide.keep[1]).toBeCloseTo(0.5, 6);
     expect(wide.keep[4]).toBe(1);
     // A quarter of a second in, half way.
     expect((profileAt(s, 4.25, small) as Profile).keep[4]).toBeCloseTo(0.5, 6);
@@ -126,6 +130,36 @@ describe("a section's surface", () => {
     // Nodes 0, 4 and 8 are in it, measured from the break at 22.
     expect(p.xi[0]).toBeCloseTo(-22, 5);
     expect(p.xi[8]).toBeCloseTo(-14, 5);
+  });
+
+  it("reaches shoreward to two metres past where the lip lands, however far that is", () => {
+    const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
+    s.slice.header.landing = { time: 6, x: 35, z: 0, throw: 9, tube_area: 1, tube_width: 2, tube_height: 1 };
+    const p = profileAt(s, 5, small) as Profile;
+    // From 22 - 8 to 35 + 2: -8 to 15 from the break.
+    expect(p.xi[0]).toBeCloseTo(-8, 5);
+    expect(p.xi[8]).toBeCloseTo(15, 5);
+  });
+
+  it("puts a thrown lip's tip at the middle point of every row", () => {
+    // Twelve nodes: up the back to a crest at x = 22, out over the front to a tip at 24, back under
+    // it to 22.6, and down the face ahead. The same in both frames.
+    const xs = [0, 4, 8, 12, 16, 20, 22, 24, 23.2, 22.6, 26, 30];
+    const zs = [0, 0, 0, 0.1, 0.4, 0.9, 1.2, 1.0, 0.7, 0.5, 0, 0];
+    const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
+    const nodes = xs.length;
+    const frame = [...xs, ...zs, ...xs.map(() => 1)];
+    const slice = sliceFromBuffers({ ...s.slice.header, nodes, frame_count: 2 }, new Float32Array([...frame, ...frame]).buffer);
+    const lip = { ...s, slice };
+    const p = profileAt(lip, 5, small) as Profile;
+    // Thrown 1.4 m back under itself, far more than 0.2 of the crest: the tip is pinned, at point 5
+    // of 9, 2 m past the break.
+    expect(p.xi[5]).toBeCloseTo(2, 5);
+    expect(p.z[5]).toBeCloseTo(1.0, 5);
+    // And it is white there, and nowhere far from it.
+    expect(p.foam[5]).toBeCloseTo(1, 5);
+    expect(p.foam[0]).toBe(0);
+    expect(p.foam[8]).toBe(0);
   });
 
   it("blends point by point", () => {
@@ -172,6 +206,48 @@ describe("the water over the tube", () => {
     expect(cover[3]).toBeCloseTo(0.35 / 0.4, 5);
     // The top of the lip has nothing above it.
     expect(cover[7]).toBe(0);
+  });
+});
+
+describe("the lip's edge", () => {
+  // Up to a crest, out over the front to a tip at x = 3.5, and back under to 2.5.
+  const xs = [0, 1, 2, 3, 3.5, 3.2, 2.8, 2.5];
+  const zs = [0, 0.5, 1, 1.2, 1.0, 0.8, 0.7, 0.65];
+
+  it("is white at the tip, within 0.15 of the crest's height of it, and nowhere else", () => {
+    const p = profileOf(xs, zs);
+    lipEdge(p);
+    expect(p.foam[4]).toBe(1);
+    // 0.36 m along the surface from the tip, past 0.18.
+    expect(p.foam[5]).toBe(0);
+    expect(p.foam[2]).toBe(0);
+  });
+
+  it("is not white on a wave that has not turned over, and less white on a lip only just thrown", () => {
+    const open = profileOf([0, 1, 2, 3, 4], [0, 0.5, 1, 1.2, 0]);
+    lipEdge(open);
+    expect(Array.from(open.foam).every((f) => f === 0)).toBe(true);
+    // Back under itself by 0.1 m: between 0.03 and 0.2 of the 1.2 m crest.
+    const just = profileOf([0, 1, 2, 3, 3.5, 3.45, 3.4], [0, 0.5, 1, 1.2, 1.0, 0.8, 0.7]);
+    lipEdge(just);
+    expect(just.foam[4]).toBeGreaterThan(0);
+    expect(just.foam[4]).toBeLessThan(1);
+  });
+
+  it("shades the inside of the tube with a soft edge", () => {
+    const xsTube = [-2, -1, 0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.2, 1, 0.8, 0.6, 0.4, 0.2];
+    const zsTube = [0, 0, 0.1, 0.3, 0.5, 0.7, 0.9, 1, 1, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65];
+    const p = profileOf(xsTube, zsTube);
+    const hard = coverOf(p);
+    const soft = shadeOf(p);
+    // Averaged over 0.3 m either way: never past the hard shade's range, and in between where it steps.
+    for (let i = 0; i < soft.length; i++) {
+      expect(soft[i]).toBeGreaterThanOrEqual(0);
+      expect(soft[i]).toBeLessThanOrEqual(1);
+    }
+    expect(hard[1]).toBe(0);
+    expect(soft[2]).toBeGreaterThan(0);
+    expect(soft[2]).toBeLessThan(hard[3] as number);
   });
 });
 
