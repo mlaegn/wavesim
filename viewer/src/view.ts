@@ -1310,13 +1310,14 @@ export class RunView {
   }
 
   /**
-   * The studio look (the surface alone on black, glowing, with a grid on it) or the water look
-   * (see-through, the sky in it, the bed below).
+   * The studio look (the surface on black, glowing, with a grid on it, and any land dark) or the
+   * water look (see-through, the sky in it, the bed below).
    */
   setStudio(on: boolean): void {
     this.dirty = true;
     this.uniform("uStudio").value = on ? 1 : 0;
-    this.terrain.visible = !on;
+    // The bed stays, dark: under the opaque water it does not show, and on a coast the land does.
+    (this.terrain.material as THREE.MeshStandardMaterial).color.setHex(on ? 0x2b2b2b : 0xffffff);
     if (this.outline) this.outline.visible = on;
     this.renderer.setClearColor(0x000000, on ? 1 : 0);
   }

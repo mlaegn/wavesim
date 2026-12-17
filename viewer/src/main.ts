@@ -39,6 +39,8 @@ const speedLegend = el("speed-legend");
 const speedFull = el("speed-full");
 /** The height stretch chosen before a shot set it to 1, while a shot is shown. */
 let stretchBefore: string | null = null;
+/** Whether the look was chosen by hand; until then it follows the run. */
+let lookChosen = false;
 const infoToggle = el<HTMLButtonElement>("info-toggle");
 const tubeNote = el("tube-note");
 const zones = el<HTMLInputElement>("zones");
@@ -280,6 +282,8 @@ function setRun(loaded: Run, label: string): void {
   scrub.max = String(run.duration);
   scrub.value = String(run.start);
   view.setExaggeration(Number(exag.value));
+  // A pool opens in the studio look, a coast in the water look, unless a look was chosen by hand.
+  if (!lookChosen) look.value = view.pool ? "studio" : "water";
   showLook();
   stretchBefore = null;
   view.setPreset("oblique");
@@ -421,7 +425,10 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]"
   });
 }
 lens.addEventListener("change", () => view?.setLens(Number(lens.value)));
-look.addEventListener("change", showLook);
+look.addEventListener("change", () => {
+  lookChosen = true;
+  showLook();
+});
 
 /** Apply the look chosen, and show the studio look's colour bar with it. */
 function showLook(): void {
