@@ -123,10 +123,11 @@ float gridLine(float f) {
   return line * (1.0 - smoothstep(0.2, 0.45, w));
 }
 vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float exag) {
-  // Still water dark; the wave lights up as it rises. In linear light, so these read brighter.
+  // Still water a clear navy, so the pool shows before the wave comes; the wave lights up as it
+  // rises. In linear light, so these read brighter on screen.
   float t = smoothstep(0.05, 2.2, height / range);
-  vec3 deep = vec3(0.0, 0.004, 0.012);
-  vec3 mid = vec3(0.0, 0.05, 0.12);
+  vec3 deep = vec3(0.006, 0.035, 0.085);
+  vec3 mid = vec3(0.012, 0.1, 0.22);
   vec3 crest = vec3(0.06, 0.42, 0.68);
   vec3 albedo = t < 0.4 ? mix(deep, mid, t / 0.4) : mix(mid, crest, (t - 0.4) / 0.6);
   float key = max(dot(n, uKey), 0.0);
@@ -138,7 +139,7 @@ vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float ex
   float along = dot(xy, uHeading);
   float gentle = smoothstep(0.6, 0.85, n.y);
   float lines = max(gridLine(across / uGrid), mix(gridLine(height / uGrid), gridLine(along / uGrid), gentle));
-  col += vec3(0.1, 0.55, 0.85) * lines * (0.025 + 0.7 * t);
+  col += vec3(0.1, 0.55, 0.85) * lines * (0.07 + 0.65 * t);
   return col * (1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - world)));
 }
 
@@ -324,10 +325,11 @@ float gridLine(float f) {
   return line * (1.0 - smoothstep(0.2, 0.45, w));
 }
 vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float exag) {
-  // Still water dark; the wave lights up as it rises. In linear light, so these read brighter.
+  // Still water a clear navy, so the pool shows before the wave comes; the wave lights up as it
+  // rises. In linear light, so these read brighter on screen.
   float t = smoothstep(0.05, 2.2, height / range);
-  vec3 deep = vec3(0.0, 0.004, 0.012);
-  vec3 mid = vec3(0.0, 0.05, 0.12);
+  vec3 deep = vec3(0.006, 0.035, 0.085);
+  vec3 mid = vec3(0.012, 0.1, 0.22);
   vec3 crest = vec3(0.06, 0.42, 0.68);
   vec3 albedo = t < 0.4 ? mix(deep, mid, t / 0.4) : mix(mid, crest, (t - 0.4) / 0.6);
   float key = max(dot(n, uKey), 0.0);
@@ -339,7 +341,7 @@ vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float ex
   float along = dot(xy, uHeading);
   float gentle = smoothstep(0.6, 0.85, n.y);
   float lines = max(gridLine(across / uGrid), mix(gridLine(height / uGrid), gridLine(along / uGrid), gentle));
-  col += vec3(0.1, 0.55, 0.85) * lines * (0.025 + 0.7 * t);
+  col += vec3(0.1, 0.55, 0.85) * lines * (0.07 + 0.65 * t);
   return col * (1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - world)));
 }
 
