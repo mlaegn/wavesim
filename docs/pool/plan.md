@@ -1269,6 +1269,11 @@ Points along the way where there is something to show:
   each way, with the same tube, 1.3 m tall and 2.5 to 2.7 m wide.
   Rendering polished the same day: white only on the lip's thrown edge, the lip's tip joined row to
   row, a smooth edge where the band meets the pool run, ripples, and a camera kept out of the water.
+  The camera reworked after (2026-12-17): the one Tube shot stood on the face 10 m from the curl with
+  a normal lens, so the unbroken wall filled the picture and orbiting swung through the wave. Three
+  shots now (Channel, from beside the break with a long lens; Drone; Shoulder), placed by the wave's
+  size, at ¼ speed, with zoom towards the pointer, double-click to pick what to turn round, W A S D
+  to move, and a lens choice.
 
 ## Honest limits of the whole approach
 

@@ -481,3 +481,51 @@ export function tubeAt(sections: Section[], line: PoolBreak[], t: number, window
     return { x: p.x, y: p.y, dir: [dx / length, dy / length], profile };
   });
 }
+
+/** The views of a pool's tube from the slices, each placed relative to its break. */
+export type Shot = "channel" | "drone" | "shoulder";
+export const SHOTS: Shot[] = ["channel", "drone", "shoulder"];
+
+/** Where a shot puts the camera, once: `[x, height, y]` in metres, and the lens in degrees top to bottom. */
+export interface ShotPlace {
+  target: [number, number, number];
+  camera: [number, number, number];
+  lens: number;
+}
+
+/**
+ * Where each shot stands to look at a tube whose middle is at `centre`, the break line running
+ * `along` (towards where it has yet to break) and the wave heading `dir`, both unit vectors, for a
+ * wave of crest `crest` and a tube `tube` tall, m. Distances scale with the wave (`k` is its crest
+ * against 2.5 m), so a small wave and a big one fill the picture alike:
+ *
+ * - **channel**: as a surf photographer would take it, from the side of the break in front of the
+ *   wave, 8 crests ahead along the break line and 5.6 out from it, at eye height, with a long lens,
+ *   so the barrel shows with the whitewater behind it;
+ * - **drone**: 7 k m up, 14 k m ahead and 6 k m in front of the curl, looking down into it;
+ * - **shoulder**: on the water ahead of the curl, 9 k m along and 2.5 k m out, with a wide lens.
+ *
+ * Eye height is half the crest, within 0.8 to 1.5 m.
+ */
+export function shotPlaces(
+  centre: { x: number; y: number },
+  along: [number, number],
+  dir: [number, number],
+  crest: number,
+  tube: number,
+): Record<Shot, ShotPlace> {
+  const k = Math.max(crest / 2.5, 0.4);
+  const [ax, ay] = along;
+  const [ux, uy] = dir;
+  const at = (forward: number, out: number, height: number): [number, number, number] => [
+    centre.x + forward * ax + out * ux,
+    height,
+    centre.y + forward * ay + out * uy,
+  ];
+  const eye = Math.min(Math.max(0.55 * crest, 0.8), 1.5);
+  return {
+    channel: { target: [centre.x, 0.8 * tube, centre.y], camera: at(8 * crest, 5.6 * crest, eye), lens: 26 },
+    drone: { target: [centre.x, 0.3 * tube, centre.y], camera: at(14 * k, 6 * k, 7 * k), lens: 42 },
+    shoulder: { target: [centre.x, 0.67 * tube, centre.y], camera: at(9 * k, 2.5 * k, eye), lens: 70 },
+  };
+}

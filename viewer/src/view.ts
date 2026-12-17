@@ -5,9 +5,13 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { peelShare, riderAt, type Pool, type PoolBreak } from "./pool";
 import { breakingStrength, type Run } from "./run";
-import { shadeOf, smoothLine, tubeAt, WINDOW, type Section } from "./tube";
+import { shadeOf, shotPlaces, SHOTS, smoothLine, tubeAt, WINDOW, type Section, type Shot, type ShotPlace } from "./tube";
 
-export type Preset = "oblique" | "top" | "beach" | "tube";
+export type Preset = "oblique" | "top" | "beach" | Shot;
+export { SHOTS, type Shot };
+
+export const NORMAL_LENS = 42;
+
 
 /** A pool's tube from its slices (see `tube.ts`): the sections, the half's break line they are
  * laid along, and the half's width if the run shows a mirrored pool whole. */
@@ -451,7 +455,7 @@ function floatTexture(data: Float32Array, nx: number, ny: number): THREE.DataTex
 export class RunView {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(42, 1, 1, 30000);
+  private readonly camera = new THREE.PerspectiveCamera(NORMAL_LENS, 1, 1, 30000);
   private readonly controls: OrbitControls;
   private readonly terrain: THREE.Mesh;
   private readonly water: THREE.Mesh;
@@ -634,6 +638,14 @@ export class RunView {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.maxPolarAngle = Math.PI * 0.495;
+    // Zoom towards what the pointer is on, as a map does, and briskly: close in, scrolling towards a
+    // fixed point inside the wave moved the camera a few centimetres a notch.
+    this.controls.zoomToCursor = true;
+    this.controls.zoomSpeed = 1.6;
+    canvas.addEventListener("dblclick", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      this.focusAt(e.clientX - rect.left, e.clientY - rect.top);
+    });
     this.setPreset("oblique");
     this.setTime(run.start);
     this.setExaggeration(2);
@@ -758,13 +770,12 @@ export class RunView {
   }
 
   /**
-   * Where the Tube button puts the camera, once: when the middle slice's lip is half way to
-   * landing, standing on the shoulder 10 m ahead along the break line and a little in front of the
-   * wave, at a surfer's eye height, looking back into the tube. The camera is free from there, as
-   * for any preset; it does not follow the wave. Positions are in the pool as shown,
-   * `[x, height, y]` in metres before any stretching.
+   * Where the shots put the camera, once, and when: the moment the middle slice's lip is half way
+   * to landing, paused, looking at the tube's middle a little past where the face stood vertical
+   * (`shotPlaces` has where each stands). The camera is free from there, as for any preset; it does
+   * not follow the wave.
    */
-  get tubeShot(): { time: number; target: [number, number, number]; camera: [number, number, number] } | null {
+  get tubeShots(): { time: number; places: Record<Shot, ShotPlace> } | null {
     const source = this.tube?.source;
     if (!source) return null;
     const sorted = [...source.sections].sort((a, b) => a.breakY - b.breakY);
@@ -779,19 +790,19 @@ export class RunView {
     // The half shown above the centre line is the one the run holds.
     const y = (v: number) => (source.mirrorWidth === null ? v : source.mirrorWidth + v);
     const [ux, uy] = s.dir;
-    // The tube's middle: a little past where the face stands vertical, two thirds of its height up.
+    // The tube's middle: a little past where the face stands vertical.
     const past = (curl ? curl.x - s.breakAt : 0) + 0.6;
-    const height = 0.67 * (s.slice.header.landing?.tube_height ?? 0.8);
-    const [cx, cy] = [focus.x + past * ux, focus.y + past * uy];
-    // Along the break line ahead of it and a step in front, looking back in.
+    const tube = s.slice.header.landing?.tube_height ?? 0.8;
+    const crest = curl?.crest ?? 1.5 * tube;
+    // Along the break line, towards where it has yet to break.
     const [tx, ty] = [ahead.x - focus.x, ahead.y - focus.y];
     const along = Math.hypot(tx, ty) || 1;
-    const [ax, ay] = [tx / along, ty / along];
-    return {
-      time: focus.t + (0.5 * (lip + lands) - s.breakT),
-      target: [cx, height, y(cy)],
-      camera: [cx + 10 * ax + ux, 1.5, y(cy + 10 * ay + uy)],
-    };
+    const places = shotPlaces({ x: focus.x + past * ux, y: focus.y + past * uy }, [tx / along, ty / along], [ux, uy], crest, tube);
+    for (const place of Object.values(places)) {
+      place.target[2] = y(place.target[2]);
+      place.camera[2] = y(place.camera[2]);
+    }
+    return { time: focus.t + (0.5 * (lip + lands) - s.breakT), places };
   }
 
   /** Rebuild the tube for the time shown, and hide the pool run's surface under it. */
@@ -1068,9 +1079,11 @@ export class RunView {
   setPreset(preset: Preset): void {
     this.dirty = true;
     // Close in, the marks on the water would stand in front of the wave.
-    this.poolMarks.visible = preset !== "tube";
-    this.breakLine.visible = preset !== "tube";
-    this.transect.visible = preset !== "tube";
+    const shot = (SHOTS as string[]).includes(preset);
+    this.poolMarks.visible = !shot;
+    this.breakLine.visible = !shot;
+    this.transect.visible = !shot;
+    this.glide = null;
     const { x0, x1, y0, y1 } = this.run.viewBox;
     const shore = Math.min(this.run.shoreline, x1);
     const sea = Math.max(shore - x0, 60); // how far the sea reaches from the wave-maker to the shore
@@ -1096,11 +1109,12 @@ export class RunView {
         target.set(x0 + 0.3 * sea, 0, -(y0 + 0.62 * width));
         position.set(shore - 0.04 * sea, 5 * e, -(y0 + 0.18 * width));
         break;
-      case "tube": {
-        const shot = this.tubeShot;
-        if (!shot) return this.setPreset("oblique");
-        target.set(shot.target[0], shot.target[1] * e, -shot.target[2]);
-        position.set(shot.camera[0], shot.camera[1] * e, -shot.camera[2]);
+      default: {
+        const place = this.tubeShots?.places[preset];
+        if (!place) return this.setPreset("oblique");
+        target.set(place.target[0], place.target[1] * e, -place.target[2]);
+        position.set(place.camera[0], place.camera[1] * e, -place.camera[2]);
+        this.setLens(place.lens);
         break;
       }
     }
@@ -1110,6 +1124,111 @@ export class RunView {
     this.controls.target.copy(target);
     this.controls.update();
   }
+
+  /** The lens, degrees from the top of the picture to the bottom: 70 wide, 42 normal, 26 long. */
+  setLens(degrees: number): void {
+    this.dirty = true;
+    this.camera.fov = degrees;
+    this.camera.updateProjectionMatrix();
+  }
+
+  get lens(): number {
+    return this.camera.fov;
+  }
+
+  /**
+   * Move the camera, and what it looks at with it, for `dt` seconds by the keys held: W and S
+   * forward and back along the water, A and D sideways, Q and E down and up. As fast as a fifth of
+   * the distance to what it looks at each second, at least 2 m/s, so it moves as briskly close in as
+   * from afar.
+   */
+  fly(held: ReadonlySet<string>, dt: number): void {
+    if (held.size === 0) return;
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 1e-9) forward.set(0, 0, -1);
+    forward.normalize();
+    const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    const step = new THREE.Vector3();
+    const has = (k: string) => (held.has(k) ? 1 : 0);
+    step.addScaledVector(forward, has("w") - has("s"));
+    step.addScaledVector(right, has("d") - has("a"));
+    step.y = has("e") - has("q");
+    if (step.lengthSq() === 0) return;
+    const speed = Math.max(0.2 * this.camera.position.distanceTo(this.controls.target), 2);
+    step.normalize().multiplyScalar(speed * dt);
+    this.camera.position.add(step);
+    this.controls.target.add(step);
+    this.dirty = true;
+  }
+
+  /**
+   * Turn to look at what is under the screen point `(px, py)` (CSS pixels in the canvas) and orbit
+   * round it from then on: the nearer of the tube, where it is drawn, and the water (or the ground
+   * where it is dry), as shown at this time. Glides there over a third of a second, rather than
+   * jumping. Nothing happens for a point on the sky or off the run.
+   */
+  focusAt(px: number, py: number): boolean {
+    const rect = this.canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2((px / rect.width) * 2 - 1, -(py / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(pointer, this.camera);
+    let hit = this.marchSurface(ray.ray);
+    if (this.tube && this.tube.mesh.visible) {
+      const found = ray.intersectObject(this.tube.mesh, false)[0];
+      if (found && (!hit || found.distance < hit.distanceTo(ray.ray.origin))) hit = found.point;
+    }
+    if (!hit) return false;
+    this.glide = { from: this.controls.target.clone(), to: hit, start: performance.now() };
+    this.dirty = true;
+    return true;
+  }
+
+  /**
+   * Where `ray` first meets the surface shown (the water, or the ground where it is dry), if within
+   * the run: marched in steps of a hundredth of the way gone (at least 10 cm), then halved down.
+   */
+  private marchSurface(ray: THREE.Ray): THREE.Vector3 | null {
+    const e = this.uniform("uExag").value as number;
+    const { nx, ny, dx, dy } = this.run.header;
+    const reach = 2 * Math.hypot(nx * dx, ny * dy) + ray.origin.length();
+    const p = new THREE.Vector3();
+    // Above the surface: positive; below it, or nothing under it: negative or NaN.
+    const above = (t: number): number => {
+      ray.at(t, p);
+      const h = this.groundUnder(p.x, -p.z);
+      return h === null ? Number.NaN : p.y - h * e;
+    };
+    let [t0, f0] = [0, above(0)];
+    for (let t = 0.1; t < reach; t += Math.max(0.1, 0.01 * t)) {
+      const f = above(t);
+      if (f <= 0 && (f0 > 0 || Number.isNaN(f0))) {
+        if (Number.isNaN(f0)) return ray.at(t, new THREE.Vector3()); // came in from off the run, under it
+        let [a, b] = [t0, t];
+        for (let k = 0; k < 24; k++) {
+          const m = 0.5 * (a + b);
+          if (above(m) > 0) a = m;
+          else b = m;
+        }
+        return ray.at(b, new THREE.Vector3());
+      }
+      [t0, f0] = [t, f];
+    }
+    return null;
+  }
+
+  /** The surface shown at `(x, y)`, m: the water, or the ground where it is dry; null off the run. */
+  private groundUnder(x: number, y: number): number | null {
+    const { nx, ny, dx, dy } = this.run.header;
+    const [i, j] = [Math.floor(x / dx), Math.floor(y / dy)];
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return null;
+    const eta = this.etaData[j * nx + i] as number;
+    const bed = this.run.bed[j * nx + i] as number;
+    return eta - bed > 0.02 ? eta : bed;
+  }
+
+  private glide: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null;
 
   resize(): void {
     this.dirty = true;
@@ -1127,6 +1246,12 @@ export class RunView {
    * keep the GPU busy at 60 frames a second.
    */
   render(): void {
+    if (this.glide) {
+      const u = Math.min((performance.now() - this.glide.start) / 330, 1);
+      this.controls.target.lerpVectors(this.glide.from, this.glide.to, u * u * (3 - 2 * u));
+      if (u >= 1) this.glide = null;
+      this.dirty = true;
+    }
     const moved = this.controls.update();
     if (!moved && !this.dirty) return;
     // Moved by hand, the camera stays out of the water: it is lifted to a little above the surface

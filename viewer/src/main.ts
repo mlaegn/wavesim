@@ -4,7 +4,7 @@ import { drawProfile } from "./profile";
 import type { Run } from "./run";
 import { listSlices, parseSliceHeader, sliceFromBuffers } from "./slice";
 import { sectionOf, type Section } from "./tube";
-import { breakColour, peelColour, RunView, type Overlay, type Preset } from "./view";
+import { breakColour, NORMAL_LENS, peelColour, RunView, SHOTS, type Overlay, type Preset } from "./view";
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -32,7 +32,9 @@ const exagOut = el("exag-out");
 const foam = el<HTMLInputElement>("foam");
 const tube = el<HTMLInputElement>("tube");
 const tubeLabel = el("tube-label");
-const tubeView = el("tube-view");
+const shots = el("shots");
+const lens = el<HTMLSelectElement>("lens");
+const infoToggle = el<HTMLButtonElement>("info-toggle");
 const tubeNote = el("tube-note");
 const zones = el<HTMLInputElement>("zones");
 const mapKind = el<HTMLSelectElement>("mapkind");
@@ -123,7 +125,14 @@ function showFacts(run: Run, pool: Pool | null): void {
   credit.textContent = parts.join(" · ");
   legend.hidden = !pool;
   if (pool) showLegend(pool);
-  info.hidden = false;
+  showInfo(true);
+  infoToggle.hidden = false;
+}
+
+/** Show the facts panel or fold it away, as the Info button does. */
+function showInfo(on: boolean): void {
+  info.hidden = !on;
+  infoToggle.setAttribute("aria-pressed", String(on));
 }
 
 /** The place nearest to `y` where a pool's wave breaks, if it does within a cell of there. */
@@ -247,7 +256,7 @@ async function addTube(loaded: Run, shown: RunView): Promise<void> {
   });
   shown.setTubeShown(tube.checked);
   tubeLabel.hidden = false;
-  tubeView.hidden = false;
+  shots.hidden = false;
   tubeNote.hidden = false;
   const ys = sections.map((s) => Math.round(s.breakY)).sort((a, b) => a - b);
   tubeNote.textContent =
@@ -279,7 +288,7 @@ function setRun(loaded: Run, label: string): void {
   profilePanel.hidden = !side.checked;
   showFacts(run, pool);
   tubeLabel.hidden = true;
-  tubeView.hidden = true;
+  shots.hidden = true;
   tubeNote.hidden = true;
   void addTube(loaded, view);
   meta.textContent = `${label} · ${run.header.nx} × ${run.header.ny} cells`;
@@ -339,6 +348,7 @@ function frame(now: number): void {
       const next = time + dt * Number(speedSelect.value);
       seek(next >= end ? start + (next - end) : next);
     }
+    view.fly(held, dt);
     view.render();
   }
   requestAnimationFrame(frame);
@@ -367,20 +377,47 @@ side.addEventListener("change", () => {
 transect.addEventListener("input", updateProfile);
 for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]")) {
   b.addEventListener("click", () => {
+    if (!view) return;
     const preset = b.dataset.view as Preset;
-    // The tube is drawn true to size: stretched, it would stand twice as tall as it is wide.
-    const shot = preset === "tube" ? view?.tubeShot : null;
-    if (view && shot) {
+    const shot = (SHOTS as string[]).includes(preset) ? view.tubeShots : null;
+    if (shot) {
+      // The tube is drawn true to size: stretched, it would stand twice as tall as it is wide.
       exag.value = "1";
       exagOut.textContent = "1";
       view.setExaggeration(1);
-      // At the moment the lip is in the air there, paused: play runs the tube towards the camera.
+      // At the moment the lip is in the air there, paused, and at a quarter speed once played, so
+      // the barrel takes a few seconds to peel past rather than one. The facts and the side view
+      // fold away, as they would stand over the wave.
       setPlaying(false);
       seek(shot.time);
+      speedSelect.value = "0.25";
+      showInfo(false);
+      side.checked = false;
+      profilePanel.hidden = true;
+    } else {
+      view.setLens(NORMAL_LENS);
+      if (speedSelect.value === "0.25") speedSelect.value = "2";
+      showInfo(true);
     }
-    view?.setPreset(preset);
+    view.setPreset(preset);
+    lens.value = String(Math.round(view.lens));
+    if (![...lens.options].some((o) => o.value === lens.value)) lens.value = String(NORMAL_LENS);
   });
 }
+lens.addEventListener("change", () => view?.setLens(Number(lens.value)));
+infoToggle.addEventListener("click", () => showInfo(info.hidden !== false));
+
+// W A S D move the camera along the water, Q E down and up, for as long as they are held.
+const held = new Set<string>();
+const flyKeys = new Set(["w", "a", "s", "d", "q", "e"]);
+window.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (flyKeys.has(k)) held.add(k);
+});
+window.addEventListener("keyup", (e) => held.delete(e.key.toLowerCase()));
+window.addEventListener("blur", () => held.clear());
 runsSelect.addEventListener("change", () => void openByName(runsSelect.value));
 
 window.addEventListener("keydown", (e) => {
