@@ -146,10 +146,13 @@ describe("the whitewater after the lip lands", () => {
     // sqrt(g (depth at the break + crest)): 1.175 m of still water at x = 22, the crest 0.1 m up.
     const speed = Math.sqrt(9.81 * (1.175 + 0.1));
     expect((p.xi[0] as number) - (last.xi[0] as number)).toBeCloseTo(speed, 4);
-    // With no curl or landing in the file: white from a metre behind the break to 3 m past it.
+    // With no curl or landing in the file: white from a metre behind the break to 3 m past it,
+    // with soft edges, and thinning from 0.7 s on (35% of settling) to 30% at the end.
+    const u = (1 - 0.7) / (2 - 0.7);
     expect(p.foam[0]).toBe(0);
-    expect(p.foam[4]).toBe(1);
+    expect(p.foam[4]).toBeCloseTo(1 - 0.7 * u * u * (3 - 2 * u), 6);
     expect(p.foam[8]).toBe(0);
+    expect((profileAt(s, 6 + small.settle, small) as Profile).foam[4]).toBeCloseTo(0.3, 6);
     // Half way through settling, half kept.
     expect(p.keep[4]).toBeCloseTo(0.5, 6);
     expect((profileAt(s, 6 + small.settle, small) as Profile).keep[4]).toBe(0);

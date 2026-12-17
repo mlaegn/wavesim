@@ -83,6 +83,7 @@ uniform float uMakerX;
 uniform float uLine;   // half-width of the wave-maker line (m)
 uniform float uRange;  // surface height that gets the full tint (m)
 uniform float uTint;
+const vec3 THICK = vec3(0.02, 0.23, 0.25); // water seen through a crest, from low down
 uniform float uHasBreak; // 1 if the run records where it is breaking
 uniform float uMapOn;
 uniform vec2 uMapRamp; // map values from yellow (x) to red (y)
@@ -118,10 +119,13 @@ void main() {
   float spec = pow(clamp(dot(n, h), 0.0, 1.0), 300.0);
   col = mix(col, uSky, fresnel * 0.4) + vec3(spec) * 0.25;
 
-  // Crests lighter, troughs darker, so the wave pattern reads from above.
+  // Seen from above, crests lighter and troughs darker, so the wave pattern reads. Seen from low
+  // down, crests deeper green instead: the eye looks through more water there.
   float rise = clamp(vHeight / uRange, -1.0, 1.0);
-  col *= 1.0 + uTint * rise;
-  col = mix(col, uSky, 0.18 * max(rise, 0.0));
+  float above = smoothstep(0.3, 0.7, v.y);
+  col *= 1.0 + uTint * rise * above;
+  col = mix(col, uSky, 0.18 * max(rise, 0.0) * above);
+  col = mix(col, THICK, 0.85 * max(rise, 0.0) * (1.0 - above));
 
   // Foam where the surface is steep (bore fronts) and in the swash right at the shore.
   float steep = length(vSlope);
@@ -181,7 +185,7 @@ void main() {
   vec3 p = position;
   // Whitewater boils: a lumpy surface that churns as the run plays. Drawn, not computed.
   float boil = noise(p.xz * 1.7 + vec2(0.0, 2.3 * uClock)) + 0.5 * noise(p.xz * 4.1 - vec2(1.9 * uClock, 0.0));
-  p.y += foam * (0.06 + 0.22 * max(boil, -0.2)) * uExag;
+  p.y += foam * (0.03 + 0.1 * max(boil, -0.2)) * uExag;
   vWorld = p;
   vNormal = normal;
   vSpeed = speed;
@@ -204,6 +208,7 @@ uniform float uFoamOn;
 uniform float uLevel;
 uniform float uRange;
 uniform float uTint;
+const vec3 THICK = vec3(0.02, 0.23, 0.25); // water seen through a crest, from low down
 
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -234,25 +239,37 @@ void main() {
   // Under the lip the sky is shut out: the inside of the tube is darker and greener.
   vec3 col = base * (0.5 + 0.6 * diffuse) * (1.0 - 0.45 * vCover);
   col = mix(col, vec3(0.1, 0.42, 0.38), 0.35 * vCover);
-  // Light through the thin water of the face and the lip, seen against the sun: only where the
-  // surface stands up, so flat water matches the pool run's around it.
+  // The face: where the water stands up, the eye looks through metres of it rather than down
+  // through the shallows to the floor, so it is a wall of deep green, darkest at its foot and
+  // lighter towards the crest, where it thins. Flat water is left as the pool run's.
+  float wall = smoothstep(0.02, 0.22, 1.0 - abs(n.y));
+  float up = smoothstep(-0.2 * uRange, 1.8 * uRange, vZ - uLevel);
+  vec3 face = mix(vec3(0.02, 0.2, 0.22), vec3(0.1, 0.45, 0.42), up) * (0.8 + 0.4 * diffuse);
+  col = mix(col, face, 0.85 * wall * (1.0 - vCover));
+  // Light through the thin water near the top of the face and in the lip, seen against the sun.
   float upright = smoothstep(0.15, 0.6, 1.0 - abs(n.y));
-  float through = pow(clamp(dot(-v, uSunDir), 0.0, 1.0), 2.0) * (1.0 - ndv) * upright;
-  col = mix(col, vec3(0.55, 0.9, 0.82), 0.45 * through);
+  float high = smoothstep(0.4 * uRange, 1.6 * uRange, vZ - uLevel);
+  float through = pow(clamp(dot(-v, uSunDir), 0.0, 1.0), 2.0) * (1.0 - ndv) * upright * high;
+  col = mix(col, vec3(0.3, 0.78, 0.7), 0.4 * through);
   vec3 h = normalize(uSunDir + v);
   col = mix(col, uSky, fresnel * 0.4 * (1.0 - vCover)) + vec3(pow(clamp(dot(n, h), 0.0, 1.0), 300.0)) * 0.25;
+  // As on the pool run's surface: from above crests lighter, from low down deeper green.
   float rise = clamp((vZ - uLevel) / uRange, -1.0, 1.0);
-  col *= 1.0 + uTint * rise;
-  col = mix(col, uSky, 0.18 * max(rise, 0.0));
+  float above = smoothstep(0.3, 0.7, v.y);
+  col *= 1.0 + uTint * rise * above;
+  col = mix(col, uSky, 0.18 * max(rise, 0.0) * above);
+  col = mix(col, THICK, 0.85 * max(rise, 0.0) * (1.0 - above) * (1.0 - vCover));
   // White where the water outruns the wave, which is where the lip is thrown and lands, and in
   // the whitewater after it, broken into patches; shaded a little so its lumps show.
   float lip = smoothstep(0.8, 1.1, vSpeed);
-  float patches = smoothstep(0.25, 0.65, noise(vWorld.xz * 2.3) * 0.6 + noise(vWorld.xz * 6.1) * 0.4 + 0.35 * vFoam);
-  float white = uFoamOn * max(lip, vFoam * mix(0.55, 1.0, patches));
+  // Foam in streaks and patches with water between them, more of it where the foam is thick.
+  float streaks = noise(vec2(vWorld.x * 0.9, vWorld.z * 3.2)) * 0.55 + noise(vWorld.xz * 6.1) * 0.45;
+  float patches = smoothstep(0.55 - 0.45 * vFoam, 0.8 - 0.3 * vFoam, streaks);
+  float white = uFoamOn * max(lip, vFoam * mix(0.15, 1.0, patches));
   col = mix(col, uFoam * (0.82 + 0.25 * diffuse), white);
   // As see-through as the pool run's water, and faded out at the row's ends, where that lies
   // under it.
-  float alpha = max(mix(0.6, 0.93, smoothstep(0.0, 4.0, vDepth)), white * 0.95);
+  float alpha = max(max(mix(0.6, 0.93, smoothstep(0.0, 4.0, vDepth)), white * 0.95), 0.92 * wall);
   gl_FragColor = vec4(col, alpha * vEdge);
   #include <colorspace_fragment>
 }

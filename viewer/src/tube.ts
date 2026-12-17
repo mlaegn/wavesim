@@ -201,7 +201,8 @@ function surfaceAt(section: Section, tau: number, window: Window): Profile | nul
  * landed: the tube under it fills with foam within 0.4 s, the whole runs shoreward as a bore does,
  * at `sqrt(g (depth + crest))`, and sinks into the pool run's surface by `window.settle`. White
  * over the broken part, from a metre seaward of where the face stood vertical to two metres past
- * where the lip landed, which swells into a roller half a crest high. Drawn, not computed.
+ * where the lip landed, with soft edges, which swells into a roller a quarter of a crest high; the
+ * foam thins as it settles, to under a third by the end. Drawn, not computed.
  */
 export function whitewater(section: Section, last: Profile, age: number, window: Window = WINDOW): Profile {
   const { slice } = section;
@@ -217,6 +218,7 @@ export function whitewater(section: Section, last: Profile, age: number, window:
   const land = (slice.header.landing?.x ?? section.breakAt + 1) - section.breakAt;
   const [back, front] = [curl - 1, land + 2];
   const sink = 1 - smoothstep(0, window.settle, age);
+  const thin = 1 - 0.7 * smoothstep(0.35 * window.settle, window.settle, age);
   const out: Profile = {
     xi: new Float32Array(n),
     z: new Float32Array(n),
@@ -227,9 +229,9 @@ export function whitewater(section: Section, last: Profile, age: number, window:
   for (let i = 0; i < n; i++) {
     const x = last.xi[i] as number;
     out.xi[i] = x + shift;
-    const white = smoothstep(back, back + 1, x) * (1 - smoothstep(front - 1.5, front, x));
+    const white = smoothstep(back - 1, back + 1, x) * (1 - smoothstep(front - 2, front, x)) * thin;
     const roller = Math.sin(Math.PI * Math.min(Math.max((x - back) / (front - back), 0), 1));
-    out.z[i] = (last.z[i] as number) + (over[i] as number) * fill + 0.5 * crest * roller * fill;
+    out.z[i] = (last.z[i] as number) + (over[i] as number) * fill + 0.25 * crest * roller * fill;
     out.speed[i] = last.speed[i] as number;
     out.keep[i] = (last.keep[i] as number) * sink;
     out.foam[i] = white;
