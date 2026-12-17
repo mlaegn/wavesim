@@ -1264,8 +1264,9 @@ Points along the way where there is something to show:
   is small for a barrel, though: a 1.2 m wave on a 0.5 m shelf gives a tube 0.74 m tall, too low for
   a surfer to stand in. A taller wave on a deeper reef (`pools/basin-a-big.json`, 2026-12-17: 2.2 m
   made in 6 m of water over a 0.92 m shelf) gives a tube 1.33 m tall and 2.2 m wide, tall enough for a
-  crouched surfer, but peels at 10.5 to 10.7 m/s, past the 10 m/s counted as ridable. The design check
-  puts it at 10 m/s with the reef turned 64° on a pool about 250 m long; not run yet.
+  crouched surfer, but on basin A's 55° reef peels at 10.5 to 10.7 m/s, past the 10 m/s counted as
+  ridable. With the reef turned to 66° on a pool 270 m long it peels at 8.5 to 9.3 m/s, a ride of 132 m
+  each way, with the same tube, 1.3 m tall and 2.5 to 2.7 m wide.
   Rendering polished the same day: white only on the lip's thrown edge, the lip's tip joined row to
   row, a smooth edge where the band meets the pool run, ripples, and a camera kept out of the water.
 
