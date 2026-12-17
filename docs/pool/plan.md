@@ -1274,9 +1274,10 @@ Points along the way where there is something to show:
   shots now (Channel, from beside the break with a long lens; Drone; Shoulder), placed by the wave's
   size, at ¼ speed, with zoom towards the pointer, double-click to pick what to turn round, W A S D
   to move, and a lens choice.
-  Then a clear look, the default: the see-through water, the sun behind the wave and the sky's
-  reflection had made the shape hard to read from most angles. An opaque surface lit from the shore
-  side, lighter with height in one hue, with height lines on the gentle slopes.
+  Then a studio look, the default: the see-through water, the sun behind the wave and the sky's
+  reflection had made the shape hard to read from most angles. After the CFD renders of surf
+  (Alex Beloug's): the surface alone on black, glowing with height, the tube's inside dark, and a
+  grid laid on it that follows each profile round the tube.
 
 ## Honest limits of the whole approach
 

@@ -277,7 +277,7 @@ function setRun(loaded: Run, label: string): void {
   scrub.max = String(run.duration);
   scrub.value = String(run.start);
   view.setExaggeration(Number(exag.value));
-  view.setClear(look.value === "clear");
+  view.setStudio(look.value === "studio");
   stretchBefore = null;
   view.setPreset("oblique");
   view.setFoam(foam.checked);
@@ -418,7 +418,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]"
   });
 }
 lens.addEventListener("change", () => view?.setLens(Number(lens.value)));
-look.addEventListener("change", () => view?.setClear(look.value === "clear"));
+look.addEventListener("change", () => view?.setStudio(look.value === "studio"));
 infoToggle.addEventListener("click", () => showInfo(info.hidden !== false));
 
 // W A S D move the camera along the water, Q E down and up, for as long as they are held.

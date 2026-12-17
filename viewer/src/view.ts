@@ -106,30 +106,40 @@ varying vec2 vSlope;
 varying vec2 vXY;
 
 
-// The clear look: the shape first. An opaque matte surface lit from the front and side, lighter
-// with height in one hue, and thin lines every so many centimetres of height, which wrap round a
-// wave as contour lines wrap round a hill, so its shape reads from any side.
-uniform float uClear;
+// The studio look, after the way CFD renders of surf show a wave: the surface alone on black,
+// glowing, from a deep navy in the troughs to cyan on the crest, brighter where it turns away from
+// the eye so its outline shows, and a grid laid on it: lines across the wave, in the planes the
+// wave runs in, which follow each profile round the tube, and lines along it, at fixed heights on
+// the face and at fixed distances on the gentle slopes. Away from the camera it fades into the
+// dark, so the wave stands alone.
+uniform float uStudio;
 uniform vec3 uKey;
-vec3 clearShade(vec3 n, float height, float range) {
-  // In linear light: on screen, from a deep slate blue in the troughs to a pale one on the crests.
-  vec3 low = vec3(0.025, 0.06, 0.1);
-  vec3 high = vec3(0.24, 0.34, 0.42);
-  vec3 albedo = mix(low, high, smoothstep(-0.6, 2.2, height / range));
-  float key = max(dot(n, uKey), 0.0);
-  float sky = 0.5 + 0.5 * n.y;
-  vec3 col = albedo * (0.3 + 0.75 * key + 0.2 * sky);
-  // A line every quarter of the wave's half-height, thin and anti-aliased, faded where the lines
-  // would crowd closer than a few pixels, and on the still water around the wave.
-  float f = height / (0.25 * range);
+uniform vec2 uHeading; // the way the wave runs, a unit vector in the pool
+uniform float uGrid;   // the grid's spacing, m
+uniform float uFade;   // from the camera, m: past this the surface is dark
+float gridLine(float f) {
   float w = fwidth(f);
-  float line = 1.0 - smoothstep(0.0, 1.0, abs(fract(f + 0.5) - 0.5) / max(w, 1e-4));
-  line *= 1.0 - smoothstep(0.15, 0.4, w);
-  line *= smoothstep(0.1, 0.3, abs(height) / range);
-  // Only on the gentler slopes: on a steep face they would crowd into stripes, and the light
-  // shows its shape there.
-  line *= smoothstep(0.55, 0.8, n.y);
-  return col * (1.0 - 0.3 * line);
+  float line = 1.0 - smoothstep(0.0, 1.2, abs(fract(f + 0.5) - 0.5) / max(w, 1e-4));
+  return line * (1.0 - smoothstep(0.2, 0.45, w));
+}
+vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float exag) {
+  // Still water dark; the wave lights up as it rises. In linear light, so these read brighter.
+  float t = smoothstep(0.05, 2.2, height / range);
+  vec3 deep = vec3(0.0, 0.004, 0.012);
+  vec3 mid = vec3(0.0, 0.05, 0.12);
+  vec3 crest = vec3(0.06, 0.42, 0.68);
+  vec3 albedo = t < 0.4 ? mix(deep, mid, t / 0.4) : mix(mid, crest, (t - 0.4) / 0.6);
+  float key = max(dot(n, uKey), 0.0);
+  float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+  vec3 col = albedo * (0.35 + 0.8 * key) + vec3(0.05, 0.4, 0.65) * rim * t;
+  // Positions in the pool: across the wave (the planes it runs in) and along its heading.
+  vec2 xy = vec2(world.x, -world.z);
+  float across = dot(xy, vec2(-uHeading.y, uHeading.x));
+  float along = dot(xy, uHeading);
+  float gentle = smoothstep(0.6, 0.85, n.y);
+  float lines = max(gridLine(across / uGrid), mix(gridLine(height / uGrid), gridLine(along / uGrid), gentle));
+  col += vec3(0.1, 0.55, 0.85) * lines * (0.025 + 0.7 * t);
+  return col * (1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - world)));
 }
 
 // Small ripples on the surface, drawn, not computed: the slope of a little value noise at two
@@ -160,12 +170,13 @@ void main() {
   // Surface normal from the physical slope, with the vertical exaggeration applied.
   vec3 n = normalize(vec3(-uExag * vSlope.x, 1.0, uExag * vSlope.y));
   vec3 v = normalize(cameraPosition - vWorld);
-  if (uClear > 0.5) {
-    vec3 c = clearShade(n, vHeight, uRange);
+  if (uStudio > 0.5) {
+    vec3 c = studioShade(n, v, vHeight, uRange, vWorld, uExag);
     float steepC = length(vSlope);
     float frontC = uHasBreak > 0.5 ? smoothstep(0.55, 0.95, vBreak) : smoothstep(0.05, 0.13, steepC);
     float foamC = uFoamOn * max(frontC, 0.55 * smoothstep(0.35, 0.0, vDepth));
-    c = mix(c, vec3(0.97, 0.98, 0.99) * (0.75 + 0.3 * max(dot(n, uKey), 0.0)), foamC);
+    float nearC = 1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - vWorld));
+    c = mix(c, vec3(0.7, 0.92, 1.0) * (0.6 + 0.4 * max(dot(n, uKey), 0.0)) * nearC, foamC);
     if (uMapOn > 0.5) {
       float m = smoothstep(0.0, 0.2, vMap);
       vec3 heat = mix(vec3(1.0, 0.85, 0.2), vec3(0.9, 0.12, 0.1), smoothstep(uMapRamp.x, uMapRamp.y, vMap));
@@ -296,30 +307,40 @@ varying float vZ;
 varying float vEdge;
 
 
-// The clear look: the shape first. An opaque matte surface lit from the front and side, lighter
-// with height in one hue, and thin lines every so many centimetres of height, which wrap round a
-// wave as contour lines wrap round a hill, so its shape reads from any side.
-uniform float uClear;
+// The studio look, after the way CFD renders of surf show a wave: the surface alone on black,
+// glowing, from a deep navy in the troughs to cyan on the crest, brighter where it turns away from
+// the eye so its outline shows, and a grid laid on it: lines across the wave, in the planes the
+// wave runs in, which follow each profile round the tube, and lines along it, at fixed heights on
+// the face and at fixed distances on the gentle slopes. Away from the camera it fades into the
+// dark, so the wave stands alone.
+uniform float uStudio;
 uniform vec3 uKey;
-vec3 clearShade(vec3 n, float height, float range) {
-  // In linear light: on screen, from a deep slate blue in the troughs to a pale one on the crests.
-  vec3 low = vec3(0.025, 0.06, 0.1);
-  vec3 high = vec3(0.24, 0.34, 0.42);
-  vec3 albedo = mix(low, high, smoothstep(-0.6, 2.2, height / range));
-  float key = max(dot(n, uKey), 0.0);
-  float sky = 0.5 + 0.5 * n.y;
-  vec3 col = albedo * (0.3 + 0.75 * key + 0.2 * sky);
-  // A line every quarter of the wave's half-height, thin and anti-aliased, faded where the lines
-  // would crowd closer than a few pixels, and on the still water around the wave.
-  float f = height / (0.25 * range);
+uniform vec2 uHeading; // the way the wave runs, a unit vector in the pool
+uniform float uGrid;   // the grid's spacing, m
+uniform float uFade;   // from the camera, m: past this the surface is dark
+float gridLine(float f) {
   float w = fwidth(f);
-  float line = 1.0 - smoothstep(0.0, 1.0, abs(fract(f + 0.5) - 0.5) / max(w, 1e-4));
-  line *= 1.0 - smoothstep(0.15, 0.4, w);
-  line *= smoothstep(0.1, 0.3, abs(height) / range);
-  // Only on the gentler slopes: on a steep face they would crowd into stripes, and the light
-  // shows its shape there.
-  line *= smoothstep(0.55, 0.8, n.y);
-  return col * (1.0 - 0.3 * line);
+  float line = 1.0 - smoothstep(0.0, 1.2, abs(fract(f + 0.5) - 0.5) / max(w, 1e-4));
+  return line * (1.0 - smoothstep(0.2, 0.45, w));
+}
+vec3 studioShade(vec3 n, vec3 v, float height, float range, vec3 world, float exag) {
+  // Still water dark; the wave lights up as it rises. In linear light, so these read brighter.
+  float t = smoothstep(0.05, 2.2, height / range);
+  vec3 deep = vec3(0.0, 0.004, 0.012);
+  vec3 mid = vec3(0.0, 0.05, 0.12);
+  vec3 crest = vec3(0.06, 0.42, 0.68);
+  vec3 albedo = t < 0.4 ? mix(deep, mid, t / 0.4) : mix(mid, crest, (t - 0.4) / 0.6);
+  float key = max(dot(n, uKey), 0.0);
+  float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+  vec3 col = albedo * (0.35 + 0.8 * key) + vec3(0.05, 0.4, 0.65) * rim * t;
+  // Positions in the pool: across the wave (the planes it runs in) and along its heading.
+  vec2 xy = vec2(world.x, -world.z);
+  float across = dot(xy, vec2(-uHeading.y, uHeading.x));
+  float along = dot(xy, uHeading);
+  float gentle = smoothstep(0.6, 0.85, n.y);
+  float lines = max(gridLine(across / uGrid), mix(gridLine(height / uGrid), gridLine(along / uGrid), gentle));
+  col += vec3(0.1, 0.55, 0.85) * lines * (0.025 + 0.7 * t);
+  return col * (1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - world)));
 }
 
 // Small ripples on the surface, drawn, not computed: the slope of a little value noise at two
@@ -351,13 +372,14 @@ void main() {
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 n = normalize(vNormal);
   if (!gl_FrontFacing) n = -n;
-  if (uClear > 0.5) {
-    // Inside the tube, where the lip shuts out the sky, darker.
-    vec3 c = clearShade(n, vZ - uLevel, uRange) * (1.0 - 0.55 * vCover);
+  if (uStudio > 0.5) {
+    // Inside the tube, where the lip shuts out the light, darker.
+    vec3 c = studioShade(n, v, vZ - uLevel, uRange, vWorld, 1.0) * (1.0 - 0.92 * smoothstep(0.0, 0.6, vCover));
     float streaksC = noise(vec2(vWorld.x * 0.9, vWorld.z * 3.2)) * 0.55 + noise(vWorld.xz * 6.1) * 0.45;
     // Only real foam: a faint trace of it would lie as a pale haze along the band.
     float whiteC = uFoamOn * smoothstep(0.15, 0.6, vFoam) * mix(0.6, 1.0, smoothstep(0.4, 0.7, streaksC));
-    c = mix(c, vec3(0.97, 0.98, 0.99) * (0.75 + 0.3 * max(dot(n, uKey), 0.0)), whiteC);
+    float nearC = 1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - vWorld));
+    c = mix(c, vec3(0.7, 0.92, 1.0) * (0.6 + 0.4 * max(dot(n, uKey), 0.0)) * nearC, whiteC);
     gl_FragColor = vec4(c, vEdge);
     #include <colorspace_fragment>
     return;
@@ -650,7 +672,10 @@ export class RunView {
       uRange: { value: typeof waves.wave_height_m === "number" ? Math.max(waves.wave_height_m / 2, 0.05) : 0.5 },
       uTint: { value: 0.55 },
       uSunDir: { value: sun.position.clone().normalize() },
-      uClear: { value: 1 },
+      uStudio: { value: 1 },
+      uHeading: { value: new THREE.Vector2(1, 0) },
+      uGrid: { value: 0.5 },
+      uFade: { value: 1000 },
       // From the shore side and above, a little from the side: it lights the face, which a wave
       // turns towards the shore, and leaves the back and the inside of the tube in shade.
       uKey: { value: new THREE.Vector3(0.55, 0.7, 0.45).normalize() },
@@ -737,6 +762,9 @@ export class RunView {
       const rect = canvas.getBoundingClientRect();
       this.focusAt(e.clientX - rect.left, e.clientY - rect.top);
     });
+    // The grid a fifth of the wave's height apart.
+    this.uniform("uGrid").value = 0.4 * (this.uniform("uRange").value as number);
+    this.setStudio(true);
     this.setPreset("oblique");
     this.setTime(run.start);
     this.setExaggeration(2);
@@ -823,8 +851,11 @@ export class RunView {
       fragmentShader: TUBE_FRAGMENT,
       uniforms: {
         uSunDir: this.uniform("uSunDir"),
-        uClear: this.uniform("uClear"),
+        uStudio: this.uniform("uStudio"),
         uKey: this.uniform("uKey"),
+        uHeading: this.uniform("uHeading"),
+        uGrid: this.uniform("uGrid"),
+        uFade: this.uniform("uFade"),
         uShallow: this.uniform("uShallow"),
         uDeep: this.uniform("uDeep"),
         uFoam: this.uniform("uFoam"),
@@ -853,6 +884,9 @@ export class RunView {
     const maskTexture = coverTexture(mask, nx, ny);
     this.uniform("uTube").value = maskTexture;
     this.uniform("uTubeOn").value = 1;
+    // The studio grid's lines across the wave lie in the planes the middle slice's wave runs in.
+    const middle = [...source.sections].sort((a, b) => a.breakY - b.breakY)[Math.floor(source.sections.length / 2)] as Section;
+    (this.uniform("uHeading").value as THREE.Vector2).set(middle.dir[0], middle.dir[1]);
     this.tube = { source: { ...source, line: smoothLine(source.line) }, mesh, mask, maskTexture };
     this.updateTube();
   }
@@ -1163,10 +1197,15 @@ export class RunView {
     this.uniform("uFoamOn").value = on ? 1 : 0;
   }
 
-  /** The clear look (an opaque lit surface with height lines) or the water look. */
-  setClear(on: boolean): void {
+  /**
+   * The studio look (the surface alone on black, glowing, with a grid on it) or the water look
+   * (see-through, the sky in it, the bed below).
+   */
+  setStudio(on: boolean): void {
     this.dirty = true;
-    this.uniform("uClear").value = on ? 1 : 0;
+    this.uniform("uStudio").value = on ? 1 : 0;
+    this.terrain.visible = !on;
+    this.renderer.setClearColor(0x020509, on ? 1 : 0);
   }
 
   /** Mark the wave-maker line and the absorbing zones, which are numerical, not sea. */
@@ -1367,6 +1406,9 @@ export class RunView {
     // Close in, the marks on the water (drawn over everything, and metres across) would stand in
     // front of the wave: they fade out as the camera comes within 90 m of what it looks at, and
     // are gone within 30 m.
+    // In the studio look the surface fades into the dark from two and a half times as far as what
+    // the camera looks at, and at least 80 m.
+    this.uniform("uFade").value = Math.max(2.5 * distance, 80);
     const marks = THREE.MathUtils.smoothstep(distance, 30, 90);
     if (marks !== this.marksShown) {
       this.marksShown = marks;
