@@ -3,16 +3,30 @@ import type { PoolBreak } from "../src/pool";
 import { sliceFromBuffers, type Slice } from "../src/slice";
 import { blend, coverOf, profileAt, sectionOf, smoothLine, tubeAt, type Profile, type Window } from "../src/tube";
 
+/** A profile of these points, all kept, no foam. */
+const profileOf = (xi: number[], z: number[], speed: number[] = xi.map(() => 0)): Profile => ({
+  xi: Float32Array.from(xi),
+  z: Float32Array.from(z),
+  speed: Float32Array.from(speed),
+  keep: new Float32Array(xi.length).fill(1),
+  foam: new Float32Array(xi.length),
+});
+
 /**
  * A slice of a pool run, as `wavesim slice --pool` writes it: two frames of a straight, flat
- * surface from x = 0 to 40, eleven nodes, the second frame 0.1 m higher. Its hand-off starts at
- * slice x = 10 and walks the pool along (x, y) = (60 + 0.8 k, 20 + 0.6 k), so its heading is
- * (0.8, 0.6) everywhere.
+ * surface from x = 0 to 40, eleven nodes, the second frame 0.1 m higher, with its crest at the
+ * last node, past the break, so the window stays on the break. Its hand-off starts at slice x = 10
+ * and walks the pool along (x, y) = (60 + 0.8 k, 20 + 0.6 k), so its heading is (0.8, 0.6)
+ * everywhere.
  */
 function poolSlice(breakY = 20, breakT = 5, pool = "basin-t"): Slice {
   const nodes = 11;
   const xs = Array.from({ length: nodes }, (_, i) => 4 * i);
-  const frame = (z: number, speed: number): number[] => [...xs, ...xs.map(() => z), ...xs.map(() => speed)];
+  const frame = (z: number, speed: number): number[] => [
+    ...xs,
+    ...xs.map((_, i) => (i === nodes - 1 ? z + 0.5 : z)),
+    ...xs.map(() => speed),
+  ];
   const values = [...frame(0, 1), ...frame(0.1, 2)];
   const header = {
     format: "wavesim-slice",
@@ -46,7 +60,7 @@ function poolSlice(breakY = 20, breakT = 5, pool = "basin-t"): Slice {
   return sliceFromBuffers(header, new Float32Array(values).buffer);
 }
 
-const small: Window = { from: -8, to: 8, lead: 1, points: 9 };
+const small: Window = { from: -8, to: 8, lead: 1, settle: 2, edge: 1.5, points: 9 };
 
 const row = (y: number, t: number, x = 70): PoolBreak => ({ x, y, t, depth: 1, height: 0.5, speed: 6 });
 
@@ -83,19 +97,62 @@ describe("a section's surface", () => {
     expect(p.speed[4]).toBeCloseTo(1.5 / s.speed, 6);
   });
 
-  it("is not there outside the slice's time", () => {
+  it("is not there before the slice starts, nor once its whitewater has settled", () => {
     const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
     expect(profileAt(s, 3.9, small)).toBeNull();
-    expect(profileAt(s, 6.1, small)).toBeNull();
+    expect(profileAt(s, 6 + small.settle + 0.1, small)).toBeNull();
+  });
+
+  it("is eased into the pool run's surface at its ends and in its first half second", () => {
+    const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
+    const p = profileAt(s, 5, small) as Profile;
+    // The window is 14 to 30; its nodes run 16 to 28, 2 m in from each end, past the 1.5 m eased.
+    expect(p.keep[0]).toBe(1);
+    expect(p.keep[4]).toBe(1);
+    const wide = profileAt(s, 5, { ...small, edge: 4 }) as Profile;
+    expect(wide.keep[0]).toBeCloseTo(0.5, 6);
+    expect(wide.keep[4]).toBe(1);
+    // A quarter of a second in, half way.
+    expect((profileAt(s, 4.25, small) as Profile).keep[4]).toBeCloseTo(0.5, 6);
+  });
+
+  it("follows the crest in, until the crest passes the break", () => {
+    const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
+    // Lower the last node, so the crest is the first node, at x = 0: the window is -8 to 8.
+    for (const k of [0, 1]) s.slice.field(k, 1)[10] = 0;
+    s.slice.field(0, 1)[0] = 0.3;
+    s.slice.field(1, 1)[0] = 0.4;
+    const p = profileAt(s, 5, small) as Profile;
+    // Nodes 0, 4 and 8 are in it, measured from the break at 22.
+    expect(p.xi[0]).toBeCloseTo(-22, 5);
+    expect(p.xi[8]).toBeCloseTo(-14, 5);
   });
 
   it("blends point by point", () => {
-    const a: Profile = { xi: Float32Array.of(0, 1), z: Float32Array.of(0, 0), speed: Float32Array.of(0, 1) };
-    const b: Profile = { xi: Float32Array.of(2, 3), z: Float32Array.of(1, 1), speed: Float32Array.of(1, 1) };
+    const a = profileOf([0, 1], [0, 0], [0, 1]);
+    const b = profileOf([2, 3], [1, 1], [1, 1]);
     const m = blend(a, b, 0.25);
     expect(Array.from(m.xi)).toEqual([0.5, 1.5]);
     expect(Array.from(m.z)).toEqual([0.25, 0.25]);
     expect(Array.from(m.speed)).toEqual([0.25, 1]);
+  });
+});
+
+describe("the whitewater after the lip lands", () => {
+  it("runs shoreward as a bore, white over the broken part, and sinks into the pool run", () => {
+    const s = sectionOf(poolSlice()) as NonNullable<ReturnType<typeof sectionOf>>;
+    const last = profileAt(s, 6, small) as Profile;
+    const p = profileAt(s, 7, small) as Profile;
+    // sqrt(g (depth at the break + crest)): 1.175 m of still water at x = 22, the crest 0.1 m up.
+    const speed = Math.sqrt(9.81 * (1.175 + 0.1));
+    expect((p.xi[0] as number) - (last.xi[0] as number)).toBeCloseTo(speed, 4);
+    // With no curl or landing in the file: white from a metre behind the break to 3 m past it.
+    expect(p.foam[0]).toBe(0);
+    expect(p.foam[4]).toBe(1);
+    expect(p.foam[8]).toBe(0);
+    // Half way through settling, half kept.
+    expect(p.keep[4]).toBeCloseTo(0.5, 6);
+    expect((profileAt(s, 6 + small.settle, small) as Profile).keep[4]).toBe(0);
   });
 });
 
@@ -104,7 +161,7 @@ describe("the water over the tube", () => {
     // Up the face, over and back down in front of it: x out to 1 and back to 0.2.
     const xs = [-2, -1, 0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.2, 1, 0.8, 0.6, 0.4, 0.2];
     const zs = [0, 0, 0.1, 0.3, 0.5, 0.7, 0.9, 1, 1, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65];
-    const profile: Profile = { xi: Float32Array.from(xs), z: Float32Array.from(zs), speed: new Float32Array(xs.length) };
+    const profile = profileOf(xs, zs);
     const cover = coverOf(profile, 0.4);
     expect(cover[0]).toBe(0);
     expect(cover[1]).toBe(0);

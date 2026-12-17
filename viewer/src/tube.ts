@@ -7,8 +7,15 @@
  * shifted in time by as much. So the tube peels along the reef as the pool run's break does, with
  * the shape the slices give it.
  *
- * That is an approximation in two ways, which the page says: between slices the shape is blended,
- * not computed, and each section is laid out straight along the wave's heading at its break.
+ * Ahead of its break each row shows the slice's wave coming in, in a window that follows its crest;
+ * after the lip lands, where the slice stops, the row goes on as whitewater for `settle` seconds:
+ * the tube fills, the broken water runs shoreward and sinks into the pool run's own surface. That
+ * part is drawn, not computed. Each row is weighted towards the pool run's surface at its ends
+ * (`keep`), so it meets the water around it without a step.
+ *
+ * That is an approximation in three ways, which the page says: between slices the shape is
+ * blended, not computed; each section is laid out straight along the wave's heading at its break;
+ * and the whitewater is drawn.
  *
  * No DOM and no WebGL here, so it can be tested in Node.
  */
@@ -86,6 +93,10 @@ export interface Profile {
   xi: Float32Array;
   z: Float32Array;
   speed: Float32Array;
+  /** How much of this shape to keep, 0 to 1: 0 is the pool run's surface at the same place. */
+  keep: Float32Array;
+  /** Whitewater, 0 to 1. */
+  foam: Float32Array;
 }
 
 /** The part of the tube shown, along the wave's heading from where it breaks, m. */
@@ -93,22 +104,47 @@ export interface Window {
   /** Seaward end (negative) and shoreward end. */
   from: number;
   to: number;
-  /** How long before its break a row is shown from the slice, s. */
+  /** How long before its break a row is shown from the slice, at most, s. */
   lead: number;
+  /** How long a row goes on as whitewater after its slice ends, s. */
+  settle: number;
+  /** Over how many metres at each end a row is eased into the pool run's surface. */
+  edge: number;
   /** Points in each section. */
   points: number;
 }
 
-export const WINDOW: Window = { from: -12, to: 8, lead: 3, points: 128 };
+export const WINDOW: Window = { from: -12, to: 8, lead: 6, settle: 2.5, edge: 1.5, points: 128 };
+
+const smoothstep = (a: number, b: number, x: number): number => {
+  const u = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return u * u * (3 - 2 * u);
+};
 
 /**
- * The section's surface between `window.from` and `window.to` of its break at slice time `tau`,
- * resampled to `window.points` points evenly spaced along it; `null` outside the slice's time, or
- * where too little of it is in the window.
+ * The section's surface at slice time `tau`, resampled to `window.points` points evenly spaced
+ * along it: up to its end, the slice's own, from `window.from` to `window.to` of its crest (or of
+ * its break, once the crest is past it); for `window.settle` seconds after, whitewater (see
+ * `whitewater`). `null` before the slice starts and once it has settled, or where too little of it
+ * is in the window.
  */
 export function profileAt(section: Section, tau: number, window: Window = WINDOW): Profile | null {
+  if (tau < section.start || tau > section.end + window.settle) return null;
+  if (tau > section.end) {
+    const last = surfaceAt(section, section.end, window);
+    return last && whitewater(section, last, tau - section.end, window);
+  }
+  const profile = surfaceAt(section, tau, window);
+  if (!profile) return null;
+  // Eased in from the pool run's surface over its first half second: they are the same wave there.
+  const fade = smoothstep(section.start, section.start + 0.5, tau);
+  for (let i = 0; i < profile.keep.length; i++) profile.keep[i] = (profile.keep[i] as number) * fade;
+  return profile;
+}
+
+/** The slice's surface at `tau` in the window around its crest, eased into the pool run at its ends. */
+function surfaceAt(section: Section, tau: number, window: Window): Profile | null {
   const { slice } = section;
-  if (tau < section.start || tau > section.end) return null;
   const times = slice.header.times;
   const last = times.length - 1;
   let k = 0;
@@ -121,10 +157,14 @@ export function profileAt(section: Section, tau: number, window: Window = WINDOW
   const [s0, s1] = [slice.field(k, 2), slice.field(k1, 2)];
   const lerp = (a: Float32Array, b: Float32Array, i: number): number => (a[i] as number) + ((b[i] as number) - (a[i] as number)) * w;
 
+  // The window follows the crest in, and stops at the break.
+  const n = slice.header.nodes;
+  let top = 0;
+  for (let i = 1; i < n; i++) if (lerp(z0, z1, i) > lerp(z0, z1, top)) top = i;
+  const centre = Math.min(lerp(x0, x1, top), section.breakAt);
   // The run of nodes from the first in the window to the last: the chain goes from wall to wall, so
   // a lip that turns back on itself stays whole between them.
-  const [lo, hi] = [section.breakAt + window.from, section.breakAt + window.to];
-  const n = slice.header.nodes;
+  const [lo, hi] = [centre + window.from, centre + window.to];
   let first = -1;
   let lastIn = -1;
   for (let i = 0; i < n; i++) {
@@ -146,12 +186,76 @@ export function profileAt(section: Section, tau: number, window: Window = WINDOW
     ss[i] = lerp(s0, s1, first + i) / section.speed;
     if (i > 0) along[i] = (along[i - 1] as number) + Math.hypot((xs[i] as number) - (xs[i - 1] as number), (zs[i] as number) - (zs[i - 1] as number));
   }
-  return resample(xs, zs, ss, along, window.points);
+  const profile = resample(xs, zs, ss, along, window.points);
+  // Into the pool run's surface at the ends, by distance from the window's ends.
+  const [a, b] = [lo - section.breakAt, hi - section.breakAt];
+  for (let i = 0; i < window.points; i++) {
+    const x = profile.xi[i] as number;
+    profile.keep[i] = smoothstep(a, a + window.edge, x) * smoothstep(b, b - window.edge, x);
+  }
+  return profile;
+}
+
+/**
+ * The broken wave `age` seconds after the slice's last frame `last`, which is where the lip has
+ * landed: the tube under it fills with foam within 0.4 s, the whole runs shoreward as a bore does,
+ * at `sqrt(g (depth + crest))`, and sinks into the pool run's surface by `window.settle`. White
+ * over the broken part, from a metre seaward of where the face stood vertical to two metres past
+ * where the lip landed, which swells into a roller half a crest high. Drawn, not computed.
+ */
+export function whitewater(section: Section, last: Profile, age: number, window: Window = WINDOW): Profile {
+  const { slice } = section;
+  const n = last.xi.length;
+  const over = overOf(last);
+  const fill = smoothstep(0, 0.4, age);
+  let crest = 0;
+  for (let i = 0; i < n; i++) crest = Math.max(crest, last.z[i] as number);
+  const g = isNumber(slice.header.wave.g) ? slice.header.wave.g : 9.81;
+  const speed = Math.sqrt(g * Math.max(depthAt(slice, section.breakAt) + crest, 0));
+  const shift = speed * age;
+  const curl = (slice.header.curl?.x ?? section.breakAt) - section.breakAt;
+  const land = (slice.header.landing?.x ?? section.breakAt + 1) - section.breakAt;
+  const [back, front] = [curl - 1, land + 2];
+  const sink = 1 - smoothstep(0, window.settle, age);
+  const out: Profile = {
+    xi: new Float32Array(n),
+    z: new Float32Array(n),
+    speed: new Float32Array(n),
+    keep: new Float32Array(n),
+    foam: new Float32Array(n),
+  };
+  for (let i = 0; i < n; i++) {
+    const x = last.xi[i] as number;
+    out.xi[i] = x + shift;
+    const white = smoothstep(back, back + 1, x) * (1 - smoothstep(front - 1.5, front, x));
+    const roller = Math.sin(Math.PI * Math.min(Math.max((x - back) / (front - back), 0), 1));
+    out.z[i] = (last.z[i] as number) + (over[i] as number) * fill + 0.5 * crest * roller * fill;
+    out.speed[i] = last.speed[i] as number;
+    out.keep[i] = (last.keep[i] as number) * sink;
+    out.foam[i] = white;
+  }
+  return out;
+}
+
+/** Still water's depth under slice `x`, from the slice's bed. */
+function depthAt(slice: Slice, x: number): number {
+  const bed = slice.header.bed;
+  for (let k = 0; k + 1 < bed.length; k++) {
+    const [[x0, z0], [x1, z1]] = [bed[k] as [number, number], bed[k + 1] as [number, number]];
+    if (x >= x0 && x <= x1) return -(x1 > x0 ? z0 + ((z1 - z0) * (x - x0)) / (x1 - x0) : z0);
+  }
+  return -((x < (bed[0] as [number, number])[0] ? bed[0] : bed[bed.length - 1]) as [number, number])[1];
 }
 
 function resample(xs: Float64Array, zs: Float64Array, ss: Float64Array, along: Float64Array, points: number): Profile {
   const total = along[along.length - 1] as number;
-  const out: Profile = { xi: new Float32Array(points), z: new Float32Array(points), speed: new Float32Array(points) };
+  const out: Profile = {
+    xi: new Float32Array(points),
+    z: new Float32Array(points),
+    speed: new Float32Array(points),
+    keep: new Float32Array(points).fill(1),
+    foam: new Float32Array(points),
+  };
   let j = 0;
   for (let p = 0; p < points; p++) {
     const s = (total * p) / (points - 1);
@@ -170,7 +274,13 @@ function resample(xs: Float64Array, zs: Float64Array, ss: Float64Array, along: F
 /** Point by point, `a` and `b` mixed: `w` of `b`. */
 export function blend(a: Profile, b: Profile, w: number): Profile {
   const mix = (u: Float32Array, v: Float32Array): Float32Array => u.map((x, i) => x + ((v[i] as number) - x) * w);
-  return { xi: mix(a.xi, b.xi), z: mix(a.z, b.z), speed: mix(a.speed, b.speed) };
+  return {
+    xi: mix(a.xi, b.xi),
+    z: mix(a.z, b.z),
+    speed: mix(a.speed, b.speed),
+    keep: mix(a.keep, b.keep),
+    foam: mix(a.foam, b.foam),
+  };
 }
 
 /**
@@ -218,6 +328,11 @@ export function smoothLine(line: PoolBreak[], reach = 2.5, jump = 1.5): PoolBrea
  * on the back of the wave, and rises under the lip, so a renderer can shade the inside of the tube.
  */
 export function coverOf(profile: Profile, full = 0.4): Float32Array {
+  return overOf(profile).map((over) => Math.min(1, over / full));
+}
+
+/** The height of the profile above each of its points, where it comes back over it, m; else 0. */
+function overOf(profile: Pick<Profile, "xi" | "z">): Float32Array {
   const { xi, z } = profile;
   const n = xi.length;
   const cover = new Float32Array(n);
@@ -234,7 +349,7 @@ export function coverOf(profile: Profile, full = 0.4): Float32Array {
       const above = (z[k] as number) + w * ((z[k + 1] as number) - (z[k] as number)) - za;
       over = Math.max(over, above);
     }
-    cover[i] = Math.min(1, over / full);
+    cover[i] = over;
   }
   return cover;
 }
@@ -249,7 +364,8 @@ export interface TubeRow {
 
 /**
  * The tube at pool time `t`: one row for each point of the break line whose own break is near
- * enough (from `window.lead` before it to the end of its slice), `null` for the rest. `sections`
+ * enough (from `window.lead` before it, or its slice's start, to `window.settle` after its slice's
+ * end), `null` for the rest. `sections`
  * are of the same half as `line`, in any order.
  */
 export function tubeAt(sections: Section[], line: PoolBreak[], t: number, window: Window = WINDOW): (TubeRow | null)[] {
@@ -269,7 +385,7 @@ export function tubeAt(sections: Section[], line: PoolBreak[], t: number, window
     };
     const [pa, pb] = [w < 1 ? at(a) : null, w > 0 ? at(b) : null];
     // Where only one is in its time, that one: on basin A every slice's lip lands 0.7 to 0.9 s
-    // after its break, so they leave off nearly together.
+    // after its break, so they leave off nearly together, and whitewater follows for as long.
     const profile = pa && pb ? blend(pa, pb, w) : (pa ?? pb);
     if (!profile) return null;
     const dx = a.dir[0] + (b.dir[0] - a.dir[0]) * w;
