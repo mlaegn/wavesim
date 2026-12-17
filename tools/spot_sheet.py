@@ -37,9 +37,9 @@ either side) is a misreading of a single row on the 15 m bed, and is left out. S
 the wave is under STRAY_HD of the depth: water that deep does not break a wave, and these come
 in short runs of rows on the outer ledge, mostly in the small swell. Neither kind is a takeoff.
 
-Only the rows inside `trust_y_m` count: the rest is the run's side margins (README, "side
-walls"). An optional `area`, a polygon of [lat, lon] corners, keeps only what lies inside it: the
-surf spot itself, where the runs show the whole coast. Writes `out/sheets/<name>.json`, small enough to ship with gogo.
+Only the rows inside `trust_y_m` count: the rest is the run's side margins (docs/usage.md, "The
+sides are walls"). An optional `area`, a polygon of [lat, lon] corners, keeps only what lies inside
+it: the surf spot itself, where the runs show the whole coast. Writes `out/sheets/<name>.json`, small enough to ship with gogo.
 """
 
 from __future__ import annotations

@@ -100,7 +100,7 @@ def at_breaks(run: dict, smooth: float = 63.0) -> list[dict]:
 
 
 def summary(rows: list[dict]) -> dict:
-    """The medians and ranges the README quotes."""
+    """The medians and ranges docs/ocean/pipeline.md quotes."""
     d = np.array([r["direction"] for r in rows])
     sx = np.array([r["slope_x"] for r in rows])
     sw = np.array([r["slope_wave"] for r in rows])

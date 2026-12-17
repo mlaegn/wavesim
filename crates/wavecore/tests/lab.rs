@@ -444,7 +444,7 @@ fn median(mut v: Vec<f64>) -> f64 {
 // only where it breaks. Seaward of the break the model has a known answer to meet (shoaling); in
 // the inner surf zone (x from 7.5 to 11.5 m, 0.17 to 0.05 m deep) the measured height falls with
 // the depth at H/d = 0.58 to 0.61, the saturated surf zone, and that is where a breaking closure
-// that dissipates too little shows. The README reports H/d near 1.0 in the model's own 1:30
+// that dissipates too little shows. docs/numerics.md reports H/d near 1.0 in the model's own 1:30
 // beach test, and the Coxos runs give a tide slope dH/dT of 0.8 in 1 to 3 m of water.
 //
 // Bounds set before the first run, from the digitising error (about 1 mm in height, under 3%

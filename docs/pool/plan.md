@@ -262,7 +262,7 @@ made of. It cannot say whether the lip throws or spills, how big the tube is, or
 ratio. Those are what people judge a pool wave by on video, so a design is not finished without
 them.
 
-- **Cost.** A slice takes 6 to 25 minutes on one efficiency core (README, [results.md](results.md)).
+- **Cost.** A slice takes 6 to 25 minutes on one efficiency core ([usage.md](../usage.md#break-one-wave-side-on), [results.md](results.md)).
   Three to five sections of one design is under two hours, a heavy job to put to Max, once per
   design. Inside an optimiser that evaluates 50 designs it would be 50 to 100 hours. So the loop
   (step 11) scores on depth-averaged metrics only, and slices check the best one or two.
