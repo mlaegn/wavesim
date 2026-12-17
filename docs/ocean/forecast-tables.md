@@ -126,8 +126,8 @@ copy is ever needed for speed, it belongs in its own derived table keyed on
 ### What runs cost today
 
 `run.json` does not record wall time. The times below come from the run directories' file
-times: the bed is written at the start and the frames at the end. They match the README where it
-quotes a figure (11.7, 25 and 57 minutes). All of them ran on 3 threads on the efficiency cores.
+times: the bed is written at the start and the frames at the end. They match the README of the time where it
+quoted a figure (11.7, 25 and 57 minutes). All of them ran on 3 threads on the efficiency cores.
 
 | Run | Swell | Fine grid (3 m cells) | Simulated | Wall time |
 |---|---|---|---|---|
@@ -196,7 +196,7 @@ The counting script and its output are kept with the hand-over note.
 - **A rented machine.** Hetzner bills its dedicated-vCPU cloud servers by the hour, and a
   16-vCPU one costs well under a euro an hour (check the current list). wavesim's threading
   scales as about threads^0.8 and tops out around 6, so throughput comes from running several
-  independent runs at once, each on 4 threads. The README puts a performance core at 3.5 times
+  independent runs at once, each on 4 threads. docs/development.md puts a performance core at 3.5 times
   an efficiency core. If a server thread is about as fast, a run takes about 8 minutes and four
   at once give about 30 runs an hour. That makes Coxos's table about a day and some ten euros.
   First do one calibration run there: `estimate_seconds` is calibrated on an M5, and the budget
@@ -243,7 +243,7 @@ The options:
   the sides, offshore of the surf zone, pulling towards the incoming oblique wave. This is real
   numerics work with known-answer tests to write first. One such test: an oblique swell over an
   alongshore-uniform beach must give rows that are exact phase-shifted copies of each other. The
-  README already records that oblique waves with dispersion are untested, and that relaxing the
+  docs already record that oblique waves with dispersion are untested, and that relaxing the
   fine grid's sides towards the coarse run failed (13–22% off near the break). B is worth doing
   only together with directional spreading (below), which needs it anyway.
 
@@ -259,7 +259,7 @@ gogo's scripts, not in wavesim.
 
 ### Irregular and spectral input
 
-The input is one monochromatic swell, and the README lists that as a limitation. There are three
+The input is one monochromatic swell, and [limitations.md](../limitations.md) lists that as a limitation. There are three
 levels of doing better:
 
 1. **Monochromatic, with a stated convention (v1).** Run a regular wave of height Hs at the
@@ -317,7 +317,7 @@ windswell).
   is drawn.
 - **The bed is smoother than its cells suggest.** Resampled from ~15 m to 3 m, the extra
   resolution adds nothing: no ledge exists in the data. Separately, on 3 m cells the break
-  height is about 9% low against converged 1.5 m cells (README, Limitations).
+  height is about 9% low against converged 1.5 m cells ([limitations.md](../limitations.md)).
 - **The bed may not reach deep enough.** The Coxos bed is 40.7 m deep at its deepest, and the
   4.5 m, 18 s corner may want the maker deeper than that (5 m at 16 s needed 42 m at Pipeline).
   Either fetch further offshore (the 115 m DTM is fine for a wave-maker) or cap the table.

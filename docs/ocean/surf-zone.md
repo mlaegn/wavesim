@@ -421,7 +421,7 @@ Only if step 2 passes.
   means doing a sheet's runs again: about 28 for Coxos and about 14 for Ribeira, a night per
   spot on the laptop, or a rented machine. gogo's copy of each sheet follows, as for F2.
 - **If the reefs break early with it:** keep it off, and pick from the fallbacks.
-- **Either way,** the README's limits and the sheets' "how far to trust it" lines say what was
+- **Either way,** the [limitations](../limitations.md) and the sheets' "how far to trust it" lines say what was
   found.
 
 ## Fallbacks
@@ -521,4 +521,4 @@ person's memory of the spot, not a measurement, but the only check on a reef the
 - Random waves. The runs are monochromatic, so the comparison is with the laboratory's regular
   waves; the field's 0.5–0.68 is for the top third of random waves, which reads lower again.
 - The break point itself, the flat-bed SGN operator and the wide dispersive stencil: other
-  limits, listed in the README, with their own effects.
+  limits, listed in [limitations.md](../limitations.md), with their own effects.

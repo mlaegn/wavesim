@@ -983,8 +983,8 @@ fn a_section_that_cannot_be_cut_is_refused_with_the_reason() {
 
 /// The slice of the square-on section breaks as the slice of the same floor from a solitary wave
 /// put on the water whole (docs/pool/results.md, `out/pool/r6-0.48`), within the bounds the
-/// hand-off from the main model was held to on the steep beach (README): the face vertical within
-/// 2 m and 0.2 s, the crest then within 5%, the lip's throw within 15%, the tube within 20%.
+/// hand-off from the main model was held to on the steep beach (docs/usage.md): the face vertical
+/// within 2 m and 0.2 s, the crest then within 5%, the lip's throw within 15%, the tube within 20%.
 /// Distances from the reef's foot, times from when the crest passed the hand-off point.
 #[test]
 #[ignore = "slow physics check: cargo test --release -- --include-ignored"]

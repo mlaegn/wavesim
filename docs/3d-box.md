@@ -9,7 +9,7 @@ here is built yet. The numbers marked *estimate* still have to be measured.
 The slices break one line of reef at a time. On Pipeline, every line closes a tube about a metre
 across or less, except the single 1 m lidar line at y = 511.5 m, which goes away once the bed is
 averaged across 20 m. The plane beaches say why: a hollow tube needs ξ₀ near 1, and Pipeline's
-lines give 0.17 to 0.55. The README leaves two explanations open:
+lines give 0.17 to 0.55. [usage.md](usage.md#break-one-wave-side-on) leaves two explanations open:
 
 1. the real reef is steeper where the wave stands up than the survey shows, or
 2. the barrel comes from something a slice leaves out. The waves peel, with their crests about
