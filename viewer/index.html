@@ -16,6 +16,7 @@
       <a class="button" href="slice.html">Side view of a break</a>
       <input id="files" type="file" multiple hidden />
       <span id="meta"></span>
+      <button id="info-toggle" type="button" hidden aria-pressed="true">Info</button>
     </header>
 
     <aside id="info" hidden>
@@ -27,6 +28,10 @@
       <p id="tube-note" hidden></p>
       <p id="credit"></p>
     </aside>
+
+    <div id="speed-legend" hidden title="How fast the water moves. In the tube, from the side views of the break; elsewhere estimated from the surface's height and the depth, as shallow-water theory gives it for a wave running one way">
+      <span>Water speed</span><span class="ramp"></span><span><span>0</span><span id="speed-full">7 m/s</span></span>
+    </div>
 
     <section id="profile-panel" hidden>
       <header>
@@ -49,6 +54,7 @@
       <span id="clock">0.0 / 0 s</span>
       <label>Speed
         <select id="speed">
+          <option value="0.25">¼×</option>
           <option value="0.5">0.5×</option>
           <option value="1">1×</option>
           <option value="2" selected>2×</option>
@@ -59,6 +65,19 @@
       <label>Height ×<input id="exag" type="range" min="1" max="12" step="0.5" value="4" /><output id="exag-out">4</output></label>
       <label class="check"><input id="foam" type="checkbox" checked />Foam</label>
       <label class="check" id="tube-label" hidden><input id="tube" type="checkbox" checked />Tube</label>
+      <label title="Studio shows the shape: the surface alone on black, glowing with height, with a grid laid on it. Water looks like water: see-through, the sky in it, the bed below">Look
+        <select id="look">
+          <option value="studio" selected>studio</option>
+          <option value="water">water</option>
+        </select>
+      </label>
+      <label title="Wide shows more around you; long brings a far wave close, as a surf photographer's lens does">Lens
+        <select id="lens">
+          <option value="70">wide</option>
+          <option value="42" selected>normal</option>
+          <option value="26">long</option>
+        </select>
+      </label>
       <label>Map
         <select id="mapkind">
           <option value="none">off</option>
@@ -73,7 +92,11 @@
         <button data-view="oblique" type="button">Oblique</button>
         <button data-view="top" type="button">Top</button>
         <button data-view="beach" type="button">Beach</button>
-        <button data-view="tube" id="tube-view" type="button" hidden>Tube</button>
+      </span>
+      <span class="group" id="shots" hidden title="The tube, paused with its lip in the air. Drag to look round, scroll to zoom where you point, double-click to turn round a point, W A S D to move, Q E down and up">
+        <button data-view="channel" type="button">Channel</button>
+        <button data-view="drone" type="button">Drone</button>
+        <button data-view="shoulder" type="button">Shoulder</button>
       </span>
     </footer>
 

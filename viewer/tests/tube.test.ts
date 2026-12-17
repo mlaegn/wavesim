@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PoolBreak } from "../src/pool";
 import { sliceFromBuffers, type Slice } from "../src/slice";
-import { blend, coverOf, lipEdge, profileAt, sectionOf, shadeOf, smoothLine, tubeAt, type Profile, type Window } from "../src/tube";
+import { blend, coverOf, lipEdge, profileAt, sectionOf, shadeOf, shotPlaces, SHOTS, smoothLine, sprayAt, tubeAt, type Emitter, type Profile, type Window } from "../src/tube";
 
 /** A profile of these points, all kept, no foam. */
 const profileOf = (xi: number[], z: number[], speed: number[] = xi.map(() => 0)): Profile => ({
@@ -291,5 +291,68 @@ describe("the tube along the break line", () => {
     const [r] = tubeAt([b, a], [row(25, 5)], 5, small);
     // A quarter of the way from a (z 0.05 at its break) to b (0.45).
     expect(r?.profile.z[4]).toBeCloseTo(0.05 + 0.25 * 0.4, 5);
+  });
+});
+
+describe("shotPlaces", () => {
+  // A break line running up y, the wave heading up x: ahead is +y, in front of the wave is +x.
+  const centre = { x: 100, y: 50 };
+  const big = shotPlaces(centre, [0, 1], [1, 0], 2.5, 1.3);
+  const small = shotPlaces(centre, [0, 1], [1, 0], 1.25, 0.7);
+
+  it("looks at the tube's middle from ahead of it and in front of the wave", () => {
+    for (const shot of SHOTS) {
+      const { target, camera } = big[shot];
+      expect([target[0], target[2]]).toEqual([100, 50]);
+      expect(camera[0]).toBeGreaterThan(100); // in front of the wave, where it has not yet come
+      expect(camera[2]).toBeGreaterThan(50); // ahead along the break line, where it has yet to break
+      expect(camera[1]).toBeGreaterThan(0.5);
+    }
+  });
+
+  it("stands the channel shot well off the break with a long lens", () => {
+    const { camera, lens } = big.channel;
+    expect(camera).toEqual([114, 1.375, 70]);
+    expect(lens).toBeLessThan(30);
+    expect(big.shoulder.lens).toBeGreaterThan(60);
+  });
+
+  it("puts the drone above the wave, looking down", () => {
+    expect(big.drone.camera[1]).toBeCloseTo(7);
+    expect(big.drone.camera[1]).toBeGreaterThan(3 * big.drone.target[1]);
+  });
+
+  it("scales with the wave, so a smaller one fills the picture alike", () => {
+    const away = (p: { target: number[]; camera: number[] }) => Math.hypot(p.camera[0]! - p.target[0]!, p.camera[2]! - p.target[2]!);
+    for (const shot of SHOTS) expect(away(small[shot]) / away(big[shot])).toBeCloseTo(0.5);
+    expect(small.channel.camera[1]).toBe(0.8); // eye height no lower than 0.8 m
+  });
+});
+
+describe("sprayAt", () => {
+  const lip: Emitter = { x: 10, y: 20, height: 2, ux: 1, uy: 0, white: 1 };
+
+  it("throws three drops from each emitter, forward and up, falling under gravity", () => {
+    const { at, glow, count } = sprayAt([lip], 3.3, 8, 100);
+    expect(count).toBe(3);
+    for (let n = 0; n < count; n++) {
+      expect(at[3 * n]!).toBeGreaterThanOrEqual(10); // carried forward with the wave
+      expect(glow[n]!).toBeGreaterThanOrEqual(0);
+      expect(glow[n]!).toBeLessThanOrEqual(1);
+      // Thrown up at no more than 3.2 m/s, it rises no more than 3.2² / 2g above the lip.
+      expect(at[3 * n + 1]!).toBeLessThanOrEqual(2 + (3.2 * 3.2) / (2 * 9.81) + 1e-6);
+    }
+  });
+
+  it("is the same at the same moment, and moves smoothly as time runs", () => {
+    const a = sprayAt([lip], 5, 8, 100);
+    expect(sprayAt([lip], 5, 8, 100).at).toEqual(a.at);
+    const b = sprayAt([lip], 5.01, 8, 100);
+    const moved = Math.max(...Array.from(a.at, (v, i) => Math.abs(v - (b.at[i] as number))));
+    expect(moved).toBeLessThan(0.2);
+  });
+
+  it("stops at the most drops asked for", () => {
+    expect(sprayAt([lip, { ...lip, x: 12 }, { ...lip, x: 14 }], 1, 8, 4).count).toBe(4);
   });
 });

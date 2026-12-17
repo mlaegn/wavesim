@@ -1269,6 +1269,19 @@ Points along the way where there is something to show:
   each way, with the same tube, 1.3 m tall and 2.5 to 2.7 m wide.
   Rendering polished the same day: white only on the lip's thrown edge, the lip's tip joined row to
   row, a smooth edge where the band meets the pool run, ripples, and a camera kept out of the water.
+  The camera reworked after (2026-12-17): the one Tube shot stood on the face 10 m from the curl with
+  a normal lens, so the unbroken wall filled the picture and orbiting swung through the wave. Three
+  shots now (Channel, from beside the break with a long lens; Drone; Shoulder), placed by the wave's
+  size, at ¼ speed, with zoom towards the pointer, double-click to pick what to turn round, W A S D
+  to move, and a lens choice.
+  Then a studio look, the default: the see-through water, the sun behind the wave and the sky's
+  reflection had made the shape hard to read from most angles. After the CFD renders of surf
+  (Alex Beloug's): the surface alone on black, glowing with height, the tube's inside dark, and a
+  grid laid on it that follows each profile round the tube.
+  Coloured by the water's speed (the slices' in the tube, estimated from height and depth
+  elsewhere), with a glow on the brightest parts and drawn spray off the lip. What the viewer cannot
+  give is a computed lip, spray and tube in 3D: for that, a 3D two-phase run of a stretch of the
+  reef, too heavy for the laptop, on a rented machine. To talk over with Max.
 
 ## Honest limits of the whole approach
 

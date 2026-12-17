@@ -481,3 +481,102 @@ export function tubeAt(sections: Section[], line: PoolBreak[], t: number, window
     return { x: p.x, y: p.y, dir: [dx / length, dy / length], profile };
   });
 }
+
+/** The views of a pool's tube from the slices, each placed relative to its break. */
+export type Shot = "channel" | "drone" | "shoulder";
+export const SHOTS: Shot[] = ["channel", "drone", "shoulder"];
+
+/** Where a shot puts the camera, once: `[x, height, y]` in metres, and the lens in degrees top to bottom. */
+export interface ShotPlace {
+  target: [number, number, number];
+  camera: [number, number, number];
+  lens: number;
+}
+
+/**
+ * Where each shot stands to look at a tube whose middle is at `centre`, the break line running
+ * `along` (towards where it has yet to break) and the wave heading `dir`, both unit vectors, for a
+ * wave of crest `crest` and a tube `tube` tall, m. Distances scale with the wave (`k` is its crest
+ * against 2.5 m), so a small wave and a big one fill the picture alike:
+ *
+ * - **channel**: as a surf photographer would take it, from the side of the break in front of the
+ *   wave, 8 crests ahead along the break line and 5.6 out from it, at eye height, with a long lens,
+ *   so the barrel shows with the whitewater behind it;
+ * - **drone**: 7 k m up, 14 k m ahead and 6 k m in front of the curl, looking down into it;
+ * - **shoulder**: on the water ahead of the curl, 9 k m along and 2.5 k m out, with a wide lens.
+ *
+ * Eye height is half the crest, within 0.8 to 1.5 m.
+ */
+export function shotPlaces(
+  centre: { x: number; y: number },
+  along: [number, number],
+  dir: [number, number],
+  crest: number,
+  tube: number,
+): Record<Shot, ShotPlace> {
+  const k = Math.max(crest / 2.5, 0.4);
+  const [ax, ay] = along;
+  const [ux, uy] = dir;
+  const at = (forward: number, out: number, height: number): [number, number, number] => [
+    centre.x + forward * ax + out * ux,
+    height,
+    centre.y + forward * ay + out * uy,
+  ];
+  const eye = Math.min(Math.max(0.55 * crest, 0.8), 1.5);
+  return {
+    channel: { target: [centre.x, 0.8 * tube, centre.y], camera: at(8 * crest, 5.6 * crest, eye), lens: 26 },
+    drone: { target: [centre.x, 0.3 * tube, centre.y], camera: at(14 * k, 6 * k, 7 * k), lens: 42 },
+    shoulder: { target: [centre.x, 0.67 * tube, centre.y], camera: at(9 * k, 2.5 * k, eye), lens: 70 },
+  };
+}
+
+/** A point of the band that throws spray: where it is (`height` in metres, unstretched), the way its wave runs, and how white it is, 0 to 1. */
+export interface Emitter {
+  x: number;
+  y: number;
+  height: number;
+  ux: number;
+  uy: number;
+  white: number;
+}
+
+/** How long a drop flies, s. */
+export const SPRAY_LIFE = 0.8;
+
+/** A repeatable random number in [0, 1) for a whole number. */
+function rand(n: number): number {
+  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * Spray off the lip and the whitewater, drawn, not computed: three drops from each emitter, thrown
+ * forward with the wave at a quarter to three fifths of `speed`, up at 1.2 to 3.2 m/s and a little
+ * to the side, falling under gravity for `SPRAY_LIFE` seconds, then thrown again. Each drop's
+ * moment in that cycle comes from where its emitter is (to the half metre) and the time, so the
+ * spray is the same each time the run is shown at a moment, and moves smoothly as it plays.
+ * Positions are `[x, height, y]` in metres; `glow` fades from the emitter's whiteness to 0.
+ */
+export function sprayAt(emitters: Emitter[], time: number, speed: number, max: number): { at: Float32Array; glow: Float32Array; count: number } {
+  const drops = Math.min(emitters.length * 3, max);
+  const at = new Float32Array(3 * drops);
+  const glow = new Float32Array(drops);
+  let n = 0;
+  for (const e of emitters) {
+    const cell = Math.round(e.x * 2) * 7919 + Math.round(e.y * 2) * 104729;
+    for (let j = 0; j < 3 && n < drops; j++) {
+      const seed = cell * 3 + j;
+      const age = ((((time / SPRAY_LIFE + rand(seed)) % 1) + 1) % 1) * SPRAY_LIFE;
+      const forward = speed * (0.25 + 0.35 * rand(seed + 1));
+      const up = 1.2 + 2 * rand(seed + 2);
+      const aside = rand(seed + 3) - 0.5;
+      at[3 * n] = e.x + (forward * e.ux - aside * e.uy) * age;
+      at[3 * n + 1] = e.height + up * age - 4.905 * age * age;
+      at[3 * n + 2] = e.y + (forward * e.uy + aside * e.ux) * age;
+      const left = 1 - age / SPRAY_LIFE;
+      glow[n] = e.white * left * left;
+      n++;
+    }
+  }
+  return { at, glow, count: n };
+}
