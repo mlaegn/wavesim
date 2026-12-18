@@ -1,6 +1,6 @@
 # A computed barrel: basin A big's reef in 3D
 
-December 2026. Planned with Max on 2026-12-18; nothing has run yet.
+December 2026. Planned with Max on 2026-12-18; the smoke test ran the same day (step 1 below).
 
 ## Why
 
@@ -68,9 +68,39 @@ to €20. Max would create it in a project of its own, never on gogo, and delete
    the face stands up at z = 0 (which sets S0, S1 and T0 for the preview), that the break peels at
    about 4 m/s across, and that `RESUME=1` carries on from a stop: the first go is stopped by its
    time limit after 10 minutes, the second resumes.
+   **Done 2026-12-18**, 53 minutes for 13 s of wave on one core, the Mac at nominal throughout:
+   - **The restart works**, after one fix: a dump leaves out the bed's face fractions, so a
+     restart first lost a third of the water. The case now makes them again from the bed, as
+     Basilisk's `src/test/starting.c` does. The water then holds to 0.002% over the whole run
+     (300,318 m³; 300,386 m³ by hand), across a stop and resume.
+   - **It peels.** On the sections the wave runs onto the shelf as a steep front, goes past
+     vertical and throws a small lip: at z = 2 m at about 10.2 s (landing by 10.6 s), at z = 6 m
+     at about 12 s, and at z = 10 m the face is vertical at 13 s. Near the point of the V the
+     crest peaks at 4.3 m/s across (expected 4.0).
+   - **But at 0.5 m cells it breaks late.** The lip goes over about 25 m onto the shelf
+     (s ≈ 130 to 137 m), where the water is under two cells deep, and the crest reaches 3 m above
+     still water first. Farther along the arm the peel slows to about 2.7 m/s across, against
+     4.0 expected. Both are what too-coarse cells do to a break, so neither is a result; the
+     preview's 0.125 m cells are what can tell.
+   - **Cost as calibrated:** 7.5 µs per cell per step; cells grew from 0.24 to 0.39 million,
+     memory 0.4 GB; the time step stayed at 0.008 s (no splash at this size).
+
+   **The preview's settings from it:** the crest reaches the top of the ramp (s = 105 m) at z = 0
+   at about 7.5 s, and at 0.125 m it should break soon after, much earlier than here. So the band
+   turns fine at **T0 = 7 s**, before the crest gets there, and covers **s = 95 to 145 m**, from
+   the ramp to past the farthest landing seen here. It runs to **12.5 s**, about 3 s of peel after
+   the first landing.
+
 2. **Preview** (laptop, one night, heavy: Max's go-ahead first, on power). Level 11, about 1 s
    before the first landing and 3 s of peel: about 27 m of barrel along the reef. Then into the
-   viewer, coloured by speed, with a channel shot looking back into the barrel.
+   viewer, coloured by speed, with a channel shot looking back into the barrel:
+
+   ```bash
+   cases/v1-basilisk/run.sh 11 64800 --basin-peel 66 7 12.5 band:95:145 6:0.92
+   ```
+
+   If the heat watchdog or the time limit stops it, `RESUME=1` with the same line carries on from
+   the last half second.
 3. **Full run** (rented, if the preview is worth it). Level 12, built for MPI there; a 15-minute
    check that it splits across the cores, then the run. Only the surface and the sections are
    copied back. Then the tubes measured against the slices' and written up in
