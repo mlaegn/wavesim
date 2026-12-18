@@ -40,7 +40,7 @@ cells `pool-peel.c` used at the break, for a rented machine).
 Environment: DEPTH (default 6), HEIGHT (2.2), INIT_ONLY=1 sets up the mesh, reports its cells by
 level and stops.
 
-Writes `case.json`; `log`, one line every 0.05 s (time, step, time step, cells, water, wall
+Writes `case.json`; `log`, one line every 0.05 s (time, step, time step, cells, water in m³, wall
 seconds, most memory); `facets-<t>.txt` every 0.05 s from T0 - 0.5, the surface in the band
 (cut to z below ZTURN), one polygon per cut cell, each corner `x y z speed` with the speed of
 the water in that cell (under MPI one file per process, `facets-<t>-<rank>.txt`); for sections
@@ -81,7 +81,7 @@ double ANGLE = 66., T0 = 0., END_TIME = 0., S0 = 0., S1 = 0.;
 double DEPTH = 6., HEIGHT = 2.2, C0 = 0.;
 double uemax = 0.05;
 time_t wall0;
-double water0 = 0.;
+bool resumed = false; // reported at the first log line, once the restored mesh is in use
 const double SECTIONS[] = {2., 6., 10.};
 
 /** The floor along x at z = 0, as (x, still depth). */
@@ -293,10 +293,12 @@ void write_case (const char * path, double zs)
 
 event init (t = 0)
 {
+  // As src/test/starting.c: the pressure is saved too, so a restart carries on cleanly, and the
+  // bed's face fractions, which a dump leaves out, are made again from the bed.
+  p.nodump = false;
   if (restore (file = "restart")) {
-    if (pid() == 0)
-      fprintf (stderr, "restarted at t %.4f, i %d, %ld cells\n", t, i, grid->tn);
-    water0 = water();
+    solid (cs, fs, y - bed_z (x, z) - 1e-3);
+    resumed = true;
     return 0;
   }
   refine (level < (z - Delta/2. > ZTURN + 8. ? FAR : 8) && y - Delta/2. < FILL);
@@ -311,7 +313,6 @@ event init (t = 0)
 	       s.nf, s.nc, grid->tn, (long) (time (NULL) - wall0));
   } while (s.nf > 100 && ++pass < 30);
   set_fields();
-  water0 = water();
   long by_level[20] = {0};
   foreach (serial)
     by_level[level]++;
@@ -375,11 +376,14 @@ event logfile (t += 0.05)
   double vol = water();
   long mem = peak_mb();
   if (pid() == 0) {
+    if (resumed)
+      fprintf (stderr, "resumed at t %.4f, i %d, %ld cells\n", t, i, cells);
     FILE * fp = fopen ("log", "a");
-    fprintf (fp, "t %.4f i %d dt %.3g cells %ld water %.6g wall %ld mem %ld\n",
-	     t, i, dt, cells, water0 > 0. ? vol/water0 : 0., (long) (time (NULL) - wall0), mem);
+    fprintf (fp, "t %.4f i %d dt %.3g cells %ld water %.8g wall %ld mem %ld\n",
+	     t, i, dt, cells, vol, (long) (time (NULL) - wall0), mem);
     fclose (fp);
   }
+  resumed = false;
 }
 
 /** The state, every half second of wave: written aside, then put in place, so a run stopped
