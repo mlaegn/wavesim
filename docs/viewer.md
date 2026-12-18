@@ -48,3 +48,19 @@ Each row eases into the pool run's surface at its ends and shares its colouring,
 Three shots look at it, paused at true scale while the middle slice's lip is in the air, at ¼ speed once played so the barrel takes a few seconds to peel past, with the facts and the side view folded away and the height stretch set to 1 (put back on leaving them): **Channel**, as a surf photographer would take it, from beside the break in front of the wave, 8 crests ahead and 5.6 out, at eye height with a long lens, so the barrel shows with the whitewater behind it; **Drone**, from 7 m up (for a 2.5 m crest, less for a smaller one) ahead of the curl, looking down into it; and **Shoulder**, on the water 9 m ahead and 2.5 m out with a wide lens. From each the camera is free, as with the other views, and does not follow the wave. Moved by hand it stays a little above the water under it; as the run plays, a wave may roll over it. Close to the water the clipping planes move in with the camera, so it can come within a metre of the wave.
 
 Between slices the shape is blended, not computed, each section is laid straight along the wave's heading at its break, and the whitewater is drawn, not computed; the page says so. The spray off the lip and the whitewater is drawn, not computed, as under **Look** above. A pool's foam is softened over a few cells, so a break line at an angle to the grid does not show as a staircase.
+
+## A wave computed in 3D
+
+**3D CFD** (http://localhost:5173/cfd.html) shows the water surface of a 3D two-phase run, water and air, as Basilisk computed it: the lip, the tube and the splash where the lip lands are the run's own, not drawn. The run so far is the 3D peel of [pool/results.md](pool/results.md) ("The floor in 3D: the peel"): the 1 in 6 floor with its depth lines at 20° to the crest, on a strip 16 m wide between mirror walls, 8 m deep, the cells 6.3 cm around the break and 25 cm elsewhere. It wrote the surface every 0.2 s from 10 to 12.4 s, so it plays as 13 frames, not smoothly.
+
+It is drawn in the studio look, on black with a grid and a glow, but coloured by height above the still water: the surface holds no speeds. Since the walls are mirrors, the water beyond each is the strip's mirror image, and **Width** lays 2 or 4 mirrored copies side by side. At 20° the break line runs at only about 11° to the crest, so the strip closes out within half a second and there is no open barrel to look into from the shoulder: the page opens **End on**, at the frame part way in (11.4 s here) where the lip is in the air, looking along the strip at the last wall, which cuts the tube. **From the shore** and **Above** look at the whole strip. The page states the run's size: for a pool, halve the lengths and divide times by √2.
+
+Converting a run's surface for the page (about half a minute for 13 frames, 90 MB):
+
+```bash
+uv run -q --python 3.12 --with numpy python tools/cfd_surface.py \
+    out/basilisk-pool-peel20-c10at10-6to0.96-L12 out/cfd/peel20-L12
+```
+
+`tools/cfd_surface.py` reads `case.json` and Basilisk's `facets-<t>.txt` (`output_facets`, one polygon per cut cell) and writes `cfd.json` and one mesh per frame: the polygons cut into triangles, corners within an eighth of the finest cell joined so the surface shades smoothly, and normals pointing out of the water. The viewer lists every folder holding a `cfd.json`.
+

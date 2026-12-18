@@ -5,7 +5,7 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 /**
- * Serves finished runs and slices from `../out` (or $WAVESIM_RUNS) under `/runs/<name>/...`, and
+ * Serves finished runs, slices and 3D CFD surfaces from `../out` (or $WAVESIM_RUNS) under `/runs/<name>/...`, and
  * a listing of both at `/runs/index.json`, those in a folder of their own (`pool/`, `export/`)
  * included. Runs are large and git-ignored, so they are never
  * copied into the build.
@@ -32,10 +32,11 @@ function runs(dir: string): Plugin {
           : [];
       const has = (at: string, file: string) => fs.existsSync(path.join(dir, at, file));
       // A folder that is neither a run nor a slice may hold some.
-      const all = folders("").flatMap((d) => (has(d, "run.json") || has(d, "slice.json") ? [d] : folders(d)));
+      const own = (d: string) => has(d, "run.json") || has(d, "slice.json") || has(d, "cfd.json");
+      const all = folders("").flatMap((d) => (own(d) ? [d] : folders(d)));
       const holding = (file: string): string[] => all.filter((d) => has(d, file));
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ runs: holding("run.json"), slices: holding("slice.json") }));
+      res.end(JSON.stringify({ runs: holding("run.json"), slices: holding("slice.json"), cfds: holding("cfd.json") }));
       return;
     }
 
@@ -74,6 +75,7 @@ export default defineConfig({
       input: {
         main: path.join(import.meta.dirname, "index.html"),
         slice: path.join(import.meta.dirname, "slice.html"),
+        cfd: path.join(import.meta.dirname, "cfd.html"),
       },
     },
   },
