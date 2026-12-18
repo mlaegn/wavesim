@@ -1286,6 +1286,9 @@ Points along the way where there is something to show:
   0.2 s, and the viewer's **3D CFD** page now shows it ([viewer.md](../viewer.md)). A computed lip
   and tube, but at 20° on a 16 m strip the wave closes out; a run at basin A's angle would show
   a peeling barrel.
+  The run at basin A big's angle is planned in [cfd-run.md](cfd-run.md) (2026-12-18): a case
+  that can restart and run on many cores, a smoke test and a one-night preview on the laptop, then
+  the full run on a rented machine if the preview is worth it.
 
 ## Honest limits of the whole approach
 
