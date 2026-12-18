@@ -7,9 +7,12 @@ A copy of `adapt_wavelet()` from Basilisk's `src/grid/tree-common.h` (the build 
 cells overlapping x in [BOX_X0, BOX_X1] and BOX_COARSE elsewhere; with BOX_COARSE 0 it is
 `maxlevel` everywhere, and this is `adapt_wavelet()`.
 
-Used by `pool.c` and `pool-peel.c` to put the finest cells only where the wave breaks.
+Used by `pool.c` and `pool-peel.c` to put the finest cells only where the wave breaks. A case
+that defines BOX_MAXLEVEL_GIVEN before including this gives its own `box_maxlevel()` instead
+(`basin-peel.c`: a band along the reef that turns fine as the break reaches it).
 */
 
+#ifndef BOX_MAXLEVEL_GIVEN
 int BOX_COARSE = 0; // the finest level outside the box; 0: no box
 double BOX_X0 = 0., BOX_X1 = 0.;
 
@@ -19,6 +22,7 @@ static inline int box_maxlevel (Point point, int maxlevel)
     return min (BOX_COARSE, maxlevel);
   return maxlevel;
 }
+#endif
 
 astats adapt_wavelet_box (scalar * slist,       // list of scalars
 		      double * max,         // tolerance for each scalar

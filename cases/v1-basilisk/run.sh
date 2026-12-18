@@ -14,6 +14,9 @@
 #                       # the same, 0.252 m cells until 10 s and outside x 165-195 m after
 #   cases/v1-basilisk/run.sh 12 36000 --pool-peel 20 10 12.4 coarse:10:10:165:195 6:0.96
 #                       # pool-peel.c: that floor in 3D, depth lines at 20°, the same coarse cells
+#   cases/v1-basilisk/run.sh 11 50400 --basin-peel 66 7.5 11.5 band:95:130 6:0.92
+#                       # basin-peel.c: basin A big's reef at 66°, the band fine from 7.5 s, to
+#                       # 11.5 s; RESUME=1 in front starts again from the run's last saved state
 #
 # Basilisk must be built in out/basilisk/basilisk/src (see v1.c). The case is compiled and run
 # in Docker on one core, in out/basilisk-v1-L<level>/ (out/basilisk-v1-3d-L<level>/ for --3d,
@@ -50,6 +53,11 @@ elif [ "$dims" = --pool-peel ]; then
     angle=$1
     shift 3
     tag="$angle$(printf -- '-%s' "$@" | sed -E "$tagged")"
+elif [ "$dims" = --basin-peel ]; then
+    shift 3
+    [ $# -ge 5 ] || { echo "--basin-peel ANGLE T0 END_TIME band:S0:S1 run:depth [...]" >&2; exit 1; }
+    src=basin-peel prefix=basin-peel args="$level $*"
+    tag=$1
 elif [ "$dims" = --3d ]; then
     src=v1-3d tag=-3d state_file="$out/basilisk-v1-L$level/state-14.500.bin"
 elif [ "$dims" = --peel ]; then
@@ -87,7 +95,13 @@ if running; then
     exit 1
 fi
 
-rm -rf "$case_dir"
+if [ "${RESUME:-}" = 1 ]; then
+    # Only a case that saves its state can resume (basin-peel.c); its output stays.
+    [ -f "$case_dir/restart" ] || { echo "no saved state in $case_dir to resume from" >&2; exit 1; }
+    rm -f "$case_dir/exit"
+else
+    rm -rf "$case_dir"
+fi
 mkdir -p "$case_dir"
 cp "$here/$src.c" "$here"/*.h "$case_dir/"
 if [ -n "$state_file" ]; then
@@ -97,7 +111,7 @@ fi
 # Memory: 4 GB, but 10 GB for pool-peel.c, whose fine phase may hold 3 million cells or more at
 # about 2 kB each (OrbStack's VM has 16 GB, the Mac 32). Still one core.
 mem=4g
-[ "$src" = pool-peel ] && mem=10g
+[ "$src" = pool-peel ] || [ "$src" = basin-peel ] && mem=10g
 docker run -d --rm --name "$name" --cpus 1 -m $mem \
     -v "$out/basilisk:/bas:ro" -v "$case_dir:/case" "$image" \
     bash -c "export BASILISK=/bas/basilisk/src PATH=/bas/basilisk/src:\$PATH; cd /case &&
