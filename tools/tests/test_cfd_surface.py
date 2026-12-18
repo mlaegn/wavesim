@@ -74,3 +74,30 @@ def test_joins_cuts_and_points_up(tmp_path, facets):
 def test_polygons_fan_from_their_first_corner():
     tris = cfd_surface.triangulate(np.array([3, 5]))
     assert tris.tolist() == [[0, 1, 2], [3, 4, 5], [3, 5, 6], [3, 6, 7]]
+
+
+def test_speeds_and_one_file_per_process(tmp_path):
+    """basin-peel.c under MPI: a speed on every line, each process's cells in a file of its own."""
+    run = tmp_path / "run"
+    run.mkdir()
+    case = {"code": "basilisk", "angle": 66, "width": 256, "dx": 0.125, "profile": [[0, 6], [256, 6]],
+            "turned_to": 40, "wave_speed": 8.97}
+    (run / "case.json").write_text(json.dumps(case))
+    # The first square on process 0, the second on process 1; the shared edge's corners are
+    # written once by each, at speeds 2 and 4.
+    (run / "facets-8.000-0.txt").write_text("0 0 0 1\n0 0 1 1\n1 0 1 2\n1 0 0 2\n\n")
+    (run / "facets-8.000-1.txt").write_text("1 0 0 4\n1 0 1 4\n2 0 1 5\n2 0 0 5\n\n")
+    meta = cfd_surface.convert(run, tmp_path / "out")
+    assert meta["speeds"] and meta["turned_to_m"] == 40 and meta["wave_speed_ms"] == 8.97
+    assert len(meta["frames"]) == 1
+    f = meta["frames"][0]
+    v, t = f["vertices"], f["triangles"]
+    assert (v, t) == (6, 4)
+    raw = (tmp_path / "out" / f["file"]).read_bytes()
+    assert len(raw) == (7 * v + 3 * t) * 4
+    pos = np.frombuffer(raw, "<f4", 3 * v).reshape(v, 3)
+    speed = np.frombuffer(raw, "<f4", v, 24 * v)
+    by_x = {round(float(x)): [] for x in pos[:, 0]}
+    for x, s in zip(pos[:, 0], speed):
+        by_x[round(float(x))].append(float(s))
+    assert by_x == {0: [1, 1], 1: [3, 3], 2: [5, 5]}
