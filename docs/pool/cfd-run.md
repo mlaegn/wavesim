@@ -1,6 +1,6 @@
 # A computed barrel: basin A big's reef in 3D
 
-December 2026. Planned with Max on 2026-12-18; the smoke test ran the same day (step 1 below).
+December 2026. Planned with Max on 2026-12-18; the smoke test and the level-11 preview ran the same day (steps 1 and 2 below).
 
 ## Why
 
@@ -101,6 +101,38 @@ to €20. Max would create it in a project of its own, never on gogo, and delete
 
    If the heat watchdog or the time limit stops it, `RESUME=1` with the same line carries on from
    the last half second.
+
+   **Done 2026-12-18**, 15:09 to 21:44: 6 h 35 min on one core, the Mac at nominal and on power
+   throughout. Cells grew from 0.32 to 1.8 million, memory to 2.4 GB; the splash pulled the time
+   step down to 0.0009 s at its worst, and it recovered each time. The water held to 0.008%.
+   Converted to `out/cfd/basin-peel66-L11` (121 frames, 224 MB).
+   - **It throws a barrel and peels.** On the sections the face goes past vertical and the lip
+     curls over and lands about 5 to 7 m ahead of the face, a closed tube of air under it
+     (z = 2 m: vertical at 9.2 s, landed by 10.4 s). From the surface, per 2 m across:
+
+     | Across the reef | Face vertical | Lip over | Where (s) |
+     |---|---|---|---|
+     | 0 to 2 m | 8.65 s | 9.20 s | 121 m |
+     | 2 to 4 m | 9.15 s | 9.70 s | 120 m |
+     | 4 to 6 m | 9.95 s | 10.65 s | 121 m |
+     | 6 to 8 m | 10.75 s | 11.50 s | 124 m |
+     | 8 to 10 m | 11.45 s | 12.20 s | 124 m |
+     | 10 to 12 m | 12.10 s | — | 126 m |
+
+   - **It peels slower than a straight reef's exact speed.** The face stands up at about 2.8 m/s
+     across, 6.9 m/s along the reef, against 4.0 and 9.8 exact. The break also drifts shoreward,
+     from s = 121 to 126 m, so each part of the crest runs a little farther onto the shelf before
+     it throws. Near the point the wave is focused and higher; along the arm it is lower and needs
+     longer. Between 2 and 10 m the peel is still speeding up (2.5 then 3.1 m/s across), so 12 m
+     of peel may be too short to reach its steady speed. wavesim's pool run peels at 8.5 to
+     9.3 m/s along.
+   - **It breaks 15 to 20 m onto the shelf**, not at its edge (s = 105 m); at 0.5 m cells it was
+     25 to 30 m. Finer cells moved it nearer, so 0.0625 m may move it nearer again.
+
+   What the full run would settle: where on the shelf it really throws, and whether the peel
+   reaches the straight-reef speed farther along the arm (which needs the run to go on to about
+   15 s and the band to reach z = 25 m).
+
 3. **Full run** (rented, if the preview is worth it). Level 12, built for MPI there; a 15-minute
    check that it splits across the cores, then the run. Only the surface and the sections are
    copied back. Then the tubes measured against the slices' and written up in

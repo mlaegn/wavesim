@@ -227,10 +227,13 @@ function shot(which: Shot): void {
     // peel, in front of the wave, looking back into the barrel.
     const [s0, s1] = run.bandM!;
     const breakX = (z: number) => (s0 + s1) / 2 + shiftAt(run!, z);
-    const zMid = 8;
-    const zCam = zMid + 14;
+    // In the level-11 run the lip goes over at s = 121 to 126 m, 2 to 10 m from the point, between
+    // 9.2 and 12.2 s. The camera stands 9 m down the line from the middle of that, shoreward of the
+    // break and above the crest, which passes under it at about 2.5 m.
+    const zMid = 7;
+    const zCam = zMid + 9;
     places = {
-      end: [new THREE.Vector3(breakX(zCam) + 4, 1.3, zCam), new THREE.Vector3(breakX(zMid) - 2, 1.2, zMid), 40],
+      end: [new THREE.Vector3(breakX(zCam) + 9, 3.2, zCam), new THREE.Vector3(breakX(zMid - 2) + 4, 1.2, zMid - 2), 45],
       shore: [new THREE.Vector3(breakX(zMid) + 22, 6, zMid + 4), new THREE.Vector3(breakX(zMid), 1, zMid), 42],
       above: [new THREE.Vector3(breakX(z1) - 30, 30, z1 + 10), new THREE.Vector3(breakX(zMid), 0, (z0 + z1) / 2), 42],
     };
