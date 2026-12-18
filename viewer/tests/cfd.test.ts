@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CfdError, copyAcross, depthAt, floorAt, meshFromBuffer, parseCfd } from "../src/cfd";
+import { CfdError, copyAcross, depthAt, floorAt, meshFromBuffer, parseCfd, shiftAt } from "../src/cfd";
 
 const META = {
   source: "basilisk-pool-peel20",
@@ -54,6 +54,19 @@ describe("meshFromBuffer", () => {
     expect(Array.from(mesh.indices)).toEqual([0, 1, 2]);
   });
 
+  it("reads the speeds between the normals and the triangles when the run has them", () => {
+    const buffer = new ArrayBuffer((9 + 9 + 3 + 3) * 4);
+    new Float32Array(buffer, 0, 9).set([0, 0, 0, 0, 0, 1, 1, 0, 0]);
+    new Float32Array(buffer, 36, 9).set([0, 1, 0, 0, 1, 0, 0, 1, 0]);
+    new Float32Array(buffer, 72, 3).set([1.5, 2.5, 9]);
+    new Uint32Array(buffer, 84, 3).set([2, 1, 0]);
+    const mesh = meshFromBuffer(buffer, frame, true);
+    expect(Array.from(mesh.speeds!)).toEqual([1.5, 2.5, 9]);
+    expect(Array.from(mesh.indices)).toEqual([2, 1, 0]);
+    expect(meshFromBuffer(frameBytes(), frame).speeds).toBeNull();
+    expect(() => meshFromBuffer(frameBytes(), frame, true)).toThrow(CfdError);
+  });
+
   it("refuses a frame of the wrong size or pointing past its corners", () => {
     expect(() => meshFromBuffer(new ArrayBuffer(8), frame)).toThrow(CfdError);
     expect(() => meshFromBuffer(frameBytes([0, 1, 3]), frame)).toThrow(CfdError);
@@ -72,6 +85,15 @@ describe("the floor and the copies", () => {
   it("shifts the floor shoreward by z tan(angle) across the strip", () => {
     const z = 10;
     expect(floorAt(run, 141 + z * Math.tan((20 * Math.PI) / 180), z)).toBeCloseTo(-4.5);
+  });
+
+  it("stops turning the reef where the run says it does", () => {
+    const turned = parseCfd({ ...META, angle_deg: 45, turned_to_m: 40 });
+    expect(turned.turnedToM).toBe(40);
+    expect(shiftAt(turned, 10)).toBeCloseTo(10);
+    expect(shiftAt(turned, 100)).toBeCloseTo(40);
+    expect(floorAt(turned, 141 + 40, 100)).toBeCloseTo(-4.5);
+    expect(shiftAt(run, 100)).toBeCloseTo(100 * Math.tan((20 * Math.PI) / 180));
   });
 
   it("mirrors every other copy about the walls between them", () => {

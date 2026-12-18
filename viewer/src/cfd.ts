@@ -24,12 +24,22 @@ export interface CfdRun {
   finestM: number;
   /** Depth (m) against x (m), before the depth lines are turned. */
   profile: [number, number][];
+  /** How far across the depth lines turn; beyond, the reef runs straight. Null: all the way. */
+  turnedToM: number | null;
+  /** The wave's speed offshore, which the water's speed is shown against. */
+  waveSpeedMs: number | null;
+  /** Where along the reef (x at z = 0) the break happens, if the run says. */
+  bandM: [number, number] | null;
+  /** Whether each frame holds the water's speed at its corners. */
+  speeds: boolean;
   frames: CfdFrame[];
 }
 
 export interface CfdMesh {
   positions: Float32Array;
   normals: Float32Array;
+  /** The water's speed at each corner, m/s, if the run wrote it. */
+  speeds: Float32Array | null;
   indices: Uint32Array;
 }
 
@@ -66,24 +76,36 @@ export function parseCfd(json: unknown): CfdRun {
       if (!Array.isArray(p) || p.length !== 2) throw new CfdError(`cfd.json: profile point ${i}`);
       return [num(p[0], "profile x"), num(p[1], "profile depth")] as [number, number];
     }),
+    turnedToM: o.turned_to_m == null ? null : num(o.turned_to_m, "turned_to_m"),
+    waveSpeedMs: o.wave_speed_ms == null ? null : num(o.wave_speed_ms, "wave_speed_ms"),
+    bandM:
+      Array.isArray(o.band_m) && o.band_m.length === 2
+        ? [num(o.band_m[0], "band_m"), num(o.band_m[1], "band_m")]
+        : null,
+    speeds: o.speeds === true,
     frames,
   };
 }
 
-/** One frame's bytes: positions and normals (3 float32 per corner), then triangles (3 uint32). */
-export function meshFromBuffer(buffer: ArrayBuffer, frame: CfdFrame): CfdMesh {
+/**
+ * One frame's bytes: positions and normals (3 float32 per corner), the speeds (1 float32 per
+ * corner) if the run has them, then triangles (3 uint32).
+ */
+export function meshFromBuffer(buffer: ArrayBuffer, frame: CfdFrame, speeds = false): CfdMesh {
   const v = frame.vertices * 3;
-  const want = (2 * v + frame.triangles * 3) * 4;
+  const s = speeds ? frame.vertices : 0;
+  const want = (2 * v + s + frame.triangles * 3) * 4;
   if (buffer.byteLength !== want) {
     throw new CfdError(`${frame.file}: ${buffer.byteLength} bytes, expected ${want}`);
   }
-  const indices = new Uint32Array(buffer, 8 * v, frame.triangles * 3);
+  const indices = new Uint32Array(buffer, 4 * (2 * v + s), frame.triangles * 3);
   for (let i = 0; i < indices.length; i++) {
     if (indices[i]! >= frame.vertices) throw new CfdError(`${frame.file}: a triangle points past the last corner`);
   }
   return {
     positions: new Float32Array(buffer, 0, v),
     normals: new Float32Array(buffer, 4 * v, v),
+    speeds: speeds ? new Float32Array(buffer, 8 * v, s) : null,
     indices,
   };
 }
@@ -99,12 +121,18 @@ export function depthAt(profile: [number, number][], x: number): number {
   return profile[profile.length - 1]![1];
 }
 
+/** How far shoreward the reef is shifted at z: z tan(angle), up to where it stops turning. */
+export function shiftAt(run: CfdRun, z: number): number {
+  const turned = run.turnedToM == null ? z : Math.min(Math.max(z, 0), run.turnedToM);
+  return turned * Math.tan((run.angleDeg * Math.PI) / 180);
+}
+
 /**
  * The floor's height under (x, z): the profile shifted shoreward by z tan(angle), so its depth
- * lines lie at the angle to the crest (as `pool-peel.c` sets it).
+ * lines lie at the angle to the crest (as `pool-peel.c` and `basin-peel.c` set it).
  */
 export function floorAt(run: CfdRun, x: number, z: number): number {
-  return -depthAt(run.profile, x - z * Math.tan((run.angleDeg * Math.PI) / 180));
+  return -depthAt(run.profile, x - shiftAt(run, z));
 }
 
 /**

@@ -1,7 +1,9 @@
 /**
  * The 3D CFD page: a Basilisk run's water surface, frame by frame, in the studio look of the
  * main viewer (on black, lit from above, a bright rim, a grid, a glow on the brightest parts).
- * The surface has no speeds in it, so it is coloured by its height above the still water.
+ * Coloured by the water's speed against the wave's, as the main viewer's studio look is, when
+ * the run wrote speeds (basin-peel.c); by height above the still water when it did not
+ * (pool-peel.c).
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -9,7 +11,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { type CfdRun, copyAcross, floorAt, meshFromBuffer, parseCfd } from "./cfd";
+import { type CfdRun, copyAcross, floorAt, meshFromBuffer, parseCfd, shiftAt } from "./cfd";
 import { RUNS } from "./load";
 
 function el<T extends HTMLElement>(id: string): T {
@@ -29,15 +31,21 @@ const speedSelect = el<HTMLSelectElement>("speed");
 const copiesSelect = el<HTMLSelectElement>("copies");
 const facts = el("facts");
 const now = el("now");
-const topHeight = el("top-height");
+const legendTitle = el("legend-title");
+const legendTop = el("top-height");
 
 /** The height that gets the brightest colour: a little above the wave's crest. */
 const TOP_M = 3;
+/** The share of the wave's speed that gets the brightest colour, as in the main viewer. */
+const FULL_SHARE = 1.3;
 
 const VERTEX = /* glsl */ `
+attribute float speed;
 varying vec3 vWorld;
 varying vec3 vNormal;
+varying float vSpeed;
 void main() {
+  vSpeed = speed;
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
   // A mirrored copy is a reflection, which is its own inverse transpose.
@@ -51,8 +59,11 @@ uniform vec3 uKey;
 uniform float uTop;
 uniform float uGrid;
 uniform float uFade;
+uniform float uBySpeed;   // 1: colour by speed; 0: by height
+uniform float uFullSpeed; // the speed that gets the brightest colour, m/s
 varying vec3 vWorld;
 varying vec3 vNormal;
+varying float vSpeed;
 vec3 ramp(float t) {
   t = clamp(t, 0.0, 1.0);
   // The main viewer's stops, in linear light.
@@ -77,7 +88,8 @@ void main() {
   float t = smoothstep(0.05, 2.2, h);
   float key = max(dot(n, uKey), 0.0);
   float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
-  vec3 col = ramp(h / uTop) * (0.45 + 0.75 * key) + vec3(0.04, 0.35, 0.6) * rim * t;
+  float shade = uBySpeed > 0.5 ? vSpeed / uFullSpeed : h / uTop;
+  vec3 col = ramp(shade) * (0.45 + 0.75 * key) + vec3(0.04, 0.35, 0.6) * rim * t;
   // Lines across the strip follow each profile round the tube; lines along it are at fixed
   // heights on the face and at fixed distances on the gentle slopes.
   float gentle = smoothstep(0.6, 0.85, n.y);
@@ -110,6 +122,8 @@ const uniforms = {
   uTop: { value: TOP_M },
   uGrid: { value: 0.5 },
   uFade: { value: 200 },
+  uBySpeed: { value: 0 },
+  uFullSpeed: { value: 10 },
 };
 const surfaceMaterial = new THREE.ShaderMaterial({
   vertexShader: VERTEX,
@@ -139,12 +153,13 @@ let token = 0;
 function floorGeometry(r: CfdRun): THREE.BufferGeometry {
   const x1 = r.profile[r.profile.length - 1]![0];
   const nx = Math.ceil(x1);
-  const nz = Math.max(2, Math.ceil(r.widthM / 0.5));
+  const width = r.turnedToM ?? r.widthM;
+  const nz = Math.max(2, Math.ceil(width / 0.5));
   const geometry = new THREE.PlaneGeometry(1, 1, nx, nz);
   const p = geometry.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const x = (p.getX(i) + 0.5) * x1;
-    const z = (p.getY(i) + 0.5) * r.widthM;
+    const z = (p.getY(i) + 0.5) * width;
     p.setXYZ(i, x, floorAt(r, x, z), z);
   }
   geometry.computeVertexNormals();
@@ -166,7 +181,7 @@ function layCopies(): void {
   const first = n === 1 ? 0 : -n / 2;
   const floor = floorGeometry(run);
   for (let k = first; k < first + n; k++) {
-    const { offset, sign } = copyAcross(k, run.widthM);
+    const { offset, sign } = copyAcross(k, run.turnedToM ?? run.widthM);
     const surface = new THREE.Mesh(geometries[frame] ?? new THREE.BufferGeometry(), surfaceMaterial);
     surface.scale.z = sign;
     surface.position.z = offset;
@@ -195,21 +210,41 @@ function showFrame(i: number): void {
 type Shot = "end" | "shore" | "above";
 /** The copies' extent across: from the first wall to the last. */
 function across(): [number, number] {
-  const w = run?.widthM ?? 1;
   const n = Number(copiesSelect.value);
+  // A turned reef's run is as wide as its cube; only the turned part is drawn.
+  const w = run?.turnedToM ?? run?.widthM ?? 1;
   return n === 1 ? [0, w] : [(-n / 2) * w, (n / 2) * w];
 }
+/** Whether the run peels along its strip (a band along a turned reef) or closes out on it. */
+const peels = (r: CfdRun) => r.turnedToM != null && r.bandM != null;
 function shot(which: Shot): void {
   if (!run) return;
-  // The lip lands around x = 176-185 m in this run. The break line runs at only about 11° to the
-  // crest, so the strip closes out within half a second and there is no open barrel to look into
-  // from the shoulder; the tube shows end on, where the last wall cuts it.
   const [z0, z1] = across();
-  const places: Record<Shot, [THREE.Vector3, THREE.Vector3, number]> = {
-    end: [new THREE.Vector3(184, 1.5, z1 + 8), new THREE.Vector3(180.5, 1.2, z1 - 6), 45],
-    shore: [new THREE.Vector3(196, 7, z1 + 8), new THREE.Vector3(178, 0.8, z1 - 18), 42],
-    above: [new THREE.Vector3(150, 26, z1 + 22), new THREE.Vector3(180, 0, (z0 + z1) / 2), 42],
-  };
+  let places: Record<Shot, [THREE.Vector3, THREE.Vector3, number]>;
+  if (peels(run)) {
+    // The break starts at the V's point, z = 0, and peels towards +z; the lip lands within the
+    // band, shifted along the reef. "End on" is the surf photographer's channel shot: ahead of the
+    // peel, in front of the wave, looking back into the barrel.
+    const [s0, s1] = run.bandM!;
+    const breakX = (z: number) => (s0 + s1) / 2 + shiftAt(run!, z);
+    const zMid = 8;
+    const zCam = zMid + 14;
+    places = {
+      end: [new THREE.Vector3(breakX(zCam) + 4, 1.3, zCam), new THREE.Vector3(breakX(zMid) - 2, 1.2, zMid), 40],
+      shore: [new THREE.Vector3(breakX(zMid) + 22, 6, zMid + 4), new THREE.Vector3(breakX(zMid), 1, zMid), 42],
+      above: [new THREE.Vector3(breakX(z1) - 30, 30, z1 + 10), new THREE.Vector3(breakX(zMid), 0, (z0 + z1) / 2), 42],
+    };
+  } else {
+    // The break line runs at only about 11° to the crest in pool-peel.c's run, so the strip
+    // closes out within half a second and there is no open barrel to look into from the
+    // shoulder; the tube shows end on, where the last wall cuts it. Its lip lands around x =
+    // 176-185 m.
+    places = {
+      end: [new THREE.Vector3(184, 1.5, z1 + 8), new THREE.Vector3(180.5, 1.2, z1 - 6), 45],
+      shore: [new THREE.Vector3(196, 7, z1 + 8), new THREE.Vector3(178, 0.8, z1 - 18), 42],
+      above: [new THREE.Vector3(150, 26, z1 + 22), new THREE.Vector3(180, 0, (z0 + z1) / 2), 42],
+    };
+  }
   const [pos, target, fov] = places[which];
   camera.position.copy(pos);
   camera.fov = fov;
@@ -219,14 +254,26 @@ function shot(which: Shot): void {
 }
 
 function writeFacts(r: CfdRun): void {
+  const turned = r.turnedToM != null;
   const rows: [string, string][] = [
     ["Run", r.source || "—"],
     ["Code", `${r.code}, water and air`],
-    ["Depth lines", `${r.angleDeg}° to the crest`],
-    ["Strip", `${r.widthM.toFixed(2)} m wide, mirror walls`],
+    ["Depth lines", `${r.angleDeg}° to the crest${turned ? `, for ${r.turnedToM} m across` : ""}`],
+    turned
+      ? ["Peel", `${r.waveSpeedMs != null ? (r.waveSpeedMs / Math.sin((r.angleDeg * Math.PI) / 180)).toFixed(1) : "?"} m/s along the reef, exact for a straight reef`]
+      : ["Strip", `${r.widthM.toFixed(2)} m wide, mirror walls`],
     ["Finest cell", `${(r.finestM * 100).toFixed(1)} cm, around the break`],
     ["Frames", `${r.frames.length}, ${r.frames[0]!.t.toFixed(1)} to ${r.frames[r.frames.length - 1]!.t.toFixed(1)} s`],
   ];
+  el("run-note").textContent = turned
+    ? "One arm of a V-shaped reef at full size: the wall at its start is the line down the middle " +
+      "of the basin, where the break starts, and it peels away from it. Beyond the turned part " +
+      "the reef runs straight, so the far end of the peel is a soft wall. Channel looks back " +
+      "into the barrel from ahead of the peel."
+    : "At 20° the break line runs at about 11° to the crest, so the strip closes out within half " +
+      "a second: the tube shows best end on, where the last wall cuts it. Lengths are at the " +
+      "run's size, 8 m deep; for a pool, halve them and divide times by √2.";
+  el("shot-end").textContent = peels(r) ? "Channel" : "End on";
   facts.replaceChildren(
     ...rows.flatMap(([k, v]) => {
       const dt = document.createElement("dt");
@@ -255,7 +302,17 @@ async function open(name: string): Promise<void> {
   // Open part way in, where a breaking wave usually has its lip in the air.
   frame = Math.round(0.6 * (r.frames.length - 1));
   scrub.max = String(r.frames.length - 1);
-  topHeight.textContent = `${TOP_M} m`;
+  const bySpeed = r.speeds && r.waveSpeedMs != null;
+  uniforms.uBySpeed.value = bySpeed ? 1 : 0;
+  uniforms.uFullSpeed.value = FULL_SHARE * (r.waveSpeedMs ?? 1);
+  legendTitle.textContent = bySpeed ? "Water speed" : "Height above still water";
+  legendTop.textContent = bySpeed ? `${uniforms.uFullSpeed.value.toFixed(1)} m/s` : `${TOP_M} m`;
+  // A reef that turns only part of the way across is one arm of a V: its own wall at z = 0 is
+  // the V's point, so its mirror is the other arm, and further copies would mean nothing.
+  for (const o of copiesSelect.options) o.hidden = r.turnedToM != null && o.value === "4";
+  const two = copiesSelect.querySelector<HTMLOptionElement>('option[value="2"]')!;
+  two.textContent = r.turnedToM != null ? "both arms of the V" : "2 strips, mirrored";
+  if (r.turnedToM != null && copiesSelect.value === "4") copiesSelect.value = "1";
   writeFacts(r);
   layCopies();
   shot("end");
@@ -268,10 +325,11 @@ async function open(name: string): Promise<void> {
       return res.arrayBuffer();
     });
     if (mine !== token) return;
-    const mesh = meshFromBuffer(bytes, f);
+    const mesh = meshFromBuffer(bytes, f, r.speeds);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
+    g.setAttribute("speed", new THREE.BufferAttribute(mesh.speeds ?? new Float32Array(f.vertices), 1));
     g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     geometries[i] = g;
     if (i === frame) showFrame(frame);

@@ -24,16 +24,14 @@
       <dl id="facts"></dl>
       <p class="legend">
         The surface as Basilisk computed it (two-phase VOF, the air included), not drawn: the lip,
-        the tube and the splash are the run's own. One strip between two mirror walls; the copies
-        beside it are its mirror images, as the walls make the water behave. At 20° the break line
-        runs at about 11° to the crest, so the strip closes out within half a second: the tube
-        shows best end on, where the last wall cuts it. Lengths are at the
-        run's size, 8 m deep; for a pool, halve them and divide times by √2.
+        the tube and the splash are the run's own. The walls across are mirrors, so the copies
+        beside the strip are its mirror images, as the walls make the water behave.
       </p>
+      <p class="legend" id="run-note"></p>
     </aside>
 
-    <div id="speed-legend" title="Height of the surface above the still water. The run's surface has no speeds in it, so the colour is by height">
-      <span>Height above still water</span>
+    <div id="speed-legend" title="By the water's speed against the wave's offshore speed when the run saved speeds; by height above the still water when it did not">
+      <span id="legend-title">Height above still water</span>
       <span class="ramp"></span>
       <span><span>0</span><span id="top-height">3 m</span></span>
     </div>
@@ -58,7 +56,7 @@
           <option value="4">4 strips, mirrored</option>
         </select>
       </label>
-      <button type="button" data-shot="end">End on</button>
+      <button type="button" data-shot="end" id="shot-end">End on</button>
       <button type="button" data-shot="shore">From the shore</button>
       <button type="button" data-shot="above">Above</button>
     </footer>
