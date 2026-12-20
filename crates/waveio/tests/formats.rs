@@ -341,6 +341,8 @@ fn a_slice_round_trips_and_says_how_it_ended() {
         tube_breadth: Some(0.28),
         tube_tilt: Some(-12.0),
         vortex_ratio: Some(0.45 / 0.28),
+        lip_roof: Some(0.09),
+        lip_curtain: Some(0.06),
     };
     w.finish("landed", None, Some(landing)).unwrap();
 
@@ -356,11 +358,19 @@ fn a_slice_round_trips_and_says_how_it_ended() {
     assert_eq!(s.field(1, 1), &[0.0, 0.32, 0.01]);
     assert_eq!(s.field(1, 2), &[0.0, 1.75, 0.1]);
 
-    // A slice written before the tube's ellipse was recorded still reads, without it.
+    // A slice written before the tube's ellipse and the lip's thickness were recorded still
+    // reads, without them.
     let path = dir.join("slice.json");
     let mut header: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    for key in ["tube_length", "tube_breadth", "tube_tilt", "vortex_ratio"] {
+    for key in [
+        "tube_length",
+        "tube_breadth",
+        "tube_tilt",
+        "vortex_ratio",
+        "lip_roof",
+        "lip_curtain",
+    ] {
         header["landing"]
             .as_object_mut()
             .unwrap()
@@ -371,6 +381,7 @@ fn a_slice_round_trips_and_says_how_it_ended() {
     let old = Slice::read(&dir).unwrap().header.landing.unwrap();
     assert_eq!(old.tube_width, 0.4);
     assert_eq!((old.tube_length, old.vortex_ratio), (None, None));
+    assert_eq!((old.lip_roof, old.lip_curtain), (None, None));
 
     // A frames file cut short is caught.
     let frames = dir.join("frames.f32");
