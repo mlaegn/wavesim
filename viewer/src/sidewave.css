@@ -56,3 +56,8 @@ body.sidewave { background: linear-gradient(#9fc3dd 0%, #d7e6ee 60%, #e9eef0 100
 @media (max-width: 640px) {
   #sideinfo { bottom: 120px; }
 }
+
+/* The 3D CFD page shares the side view's panels, on black. */
+body.cfd { background: #000; }
+body.cfd #controls button[data-shot] { white-space: nowrap; }
+body.cfd #sideinfo[hidden] { display: none; }

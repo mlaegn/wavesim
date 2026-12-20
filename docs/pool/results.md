@@ -320,7 +320,7 @@ Limits: one angle, one floor, one cell size (0.063 m; in 2D, halving it moved th
 by 0.04), and a 16 m strip with mirror walls, a peak and a valley rather than a
 reef that peels one way for a long stretch.
 
-Output in `out/basilisk-pool-peel20-c10at10-6to0.96-L12/sec-*/measure.json`.
+Output in `out/basilisk-pool-peel20-c10at10-6to0.96-L12/sec-*/measure.json`. Its surface, every 0.2 s, can be watched in 3D in the viewer's **3D CFD** page ([viewer.md](../viewer.md), "A wave computed in 3D").
 
 ## Basin A, along its break
 
