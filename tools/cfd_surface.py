@@ -1,6 +1,6 @@
 """A 3D Basilisk run's water surface, for the viewer's 3D-run page (docs/viewer.md).
 
-    uv run -q --python 3.12 --with numpy python tools/cfd_surface.py <basilisk run> <out>
+    uv run -q --python 3.12 --with numpy --with scipy python tools/cfd_surface.py <basilisk run> <out>
 
 `cases/v1-basilisk/pool-peel.c` writes the surface every 0.2 s as `facets-<t>.txt`: Basilisk's
 `output_facets`, one polygon per cut cell (three to six corners, one per line, `x y z`, a blank line
@@ -9,17 +9,26 @@ water in that cell, and under MPI one file per process (`facets-<t>-<rank>.txt`)
 together. Each frame becomes a mesh the viewer reads straight into the GPU:
 
 - the polygons are cut into triangles from their first corner;
-- corners closer than an eighth of the finest cell become one, so the mesh is joined where
-  neighbouring cells' facets meet and can be shaded smoothly; triangles that shrink to a line are
+- corners closer than a quarter of the finest cell become one (in chains), so the mesh is joined
+  where neighbouring cells' facets meet and can be shaded smoothly; triangles that shrink to a line are
   dropped; a joined corner's speed is the mean of the speeds written for it;
-- each corner gets the area-weighted mean of its triangles' normals, turned to point out of the
-  water (up, where the water is near its still level).
+- the water is turned to face out (up, where it is near its still level);
+- pieces smaller than a metre across are taken out of the mesh. A piece facing outwards is a drop
+  of spray and is kept as a ball (its centre, the radius of a sphere of its area, its mean speed);
+  one facing inwards is a bubble of air under the water and is left out;
+- the rest is smoothed (Taubin's λ|μ filter, which does not shrink it): the facets are flat per
+  cell, so at a few cells per metre the surface shows the cells as steps. Corners on an open
+  edge stay where they are: the run's walls, and the many seams where neighbouring cells' facets
+  do not quite meet (cells of different sizes), which would open into cracks if moved. The speeds
+  are smoothed the same way;
+- each corner gets the area-weighted mean of its triangles' normals.
 
 `<out>/cfd.json` describes the run (the strip's width, the angle of its depth lines and how far
 along it they turn, the floor's profile along x, the finest cell, the wave's speed offshore) and
 lists the frames; `<out>/surface-<n>.bin` holds one frame: positions (float32, 3 per corner),
-normals (float32, 3 per corner), the speeds (float32, 1 per corner) if the run wrote them, then
-triangles (uint32, 3 each), with the counts in cfd.json. Basilisk's axes are kept: x along the
+normals (float32, 3 per corner), the speeds (float32, 1 per corner) if the run wrote them,
+triangles (uint32, 3 each), then the drops (float32, 5 each: x, y, z, radius, speed), with the
+counts in cfd.json. Basilisk's axes are kept: x along the
 strip towards the shore, y up from the still water, z across the strip.
 """
 
@@ -29,6 +38,9 @@ import re
 from pathlib import Path
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 FRAME = re.compile(r"facets-([0-9.]+?)(?:-(\d+))?\.txt$")
 
@@ -77,10 +89,14 @@ def triangulate(counts: np.ndarray) -> np.ndarray:
 
 def weld(points: np.ndarray, tris: np.ndarray, within: float, speeds: np.ndarray | None = None):
     """Join corners within `within` of each other (their speeds averaged); drop triangles left
-    without area."""
-    keys = np.round(points / within).astype(np.int64)
-    _, first, inverse = np.unique(keys, axis=0, return_index=True, return_inverse=True)
-    inverse = inverse.reshape(-1)
+    without area. Corners are joined by distance, in chains: rounding them to a grid instead
+    leaves two corners a hair apart unjoined whenever a grid line falls between them, which left
+    a quarter of the edges open."""
+    pairs = cKDTree(points).query_pairs(within, output_type="ndarray")
+    n = len(points)
+    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
+    _, inverse = connected_components(graph, directed=False)
+    _, first = np.unique(inverse, return_index=True)
     joined = None
     if speeds is not None:
         joined = np.bincount(inverse, weights=speeds) / np.bincount(inverse)
@@ -101,6 +117,86 @@ def normals(points: np.ndarray, tris: np.ndarray) -> np.ndarray:
     return out
 
 
+#: Pieces of surface smaller than this across are drops or bubbles, not the wave.
+DROP_M = 1.0
+#: Taubin's two steps, and how many times each pair is applied.
+TAUBIN = (0.5, -0.53, 6)
+
+
+def edges_of(tris: np.ndarray) -> np.ndarray:
+    """Every edge once, as (smaller corner, larger corner), and how many triangles share it."""
+    e = np.sort(np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
+    return np.unique(e, axis=0, return_counts=True)
+
+
+def split_drops(points, tris, speeds):
+    """The mesh without the pieces under DROP_M across, its corners renumbered, and the drops
+    among those pieces: x, y, z, radius, speed (0 if the run has no speeds)."""
+    n = len(points)
+    graph = coo_matrix((np.ones(3 * len(tris)), (tris.reshape(-1), np.roll(tris, 1, axis=1).reshape(-1))), shape=(n, n))
+    _, label = connected_components(graph, directed=False)
+    used = np.zeros(n, bool)
+    used[tris] = True
+    lo = np.full((label.max() + 1, 3), np.inf)
+    hi = np.full((label.max() + 1, 3), -np.inf)
+    np.minimum.at(lo, label[used], points[used])
+    np.maximum.at(hi, label[used], points[used])
+    small = (hi - lo).max(axis=1) < DROP_M
+    tri_label = label[tris[:, 0]]
+    in_small = small[tri_label]
+    drops = []
+    if in_small.any():
+        a, b, c = (points[tris[in_small, k]] for k in range(3))
+        cross = np.cross(b - a, c - a)
+        area = 0.5 * np.linalg.norm(cross, axis=1)
+        mid = (a + b + c) / 3
+        lab = tri_label[in_small]
+        for piece in np.unique(lab):
+            m = lab == piece
+            total = area[m].sum()
+            if total <= 0:
+                continue
+            centre = (mid[m] * area[m, None]).sum(axis=0) / total
+            # Facing out of the water: outwards for a drop, inwards for a bubble.
+            if np.einsum("ij,ij->", cross[m], mid[m] - centre) <= 0:
+                continue
+            corners = np.unique(tris[in_small][m])
+            speed = float(speeds[corners].mean()) if speeds is not None else 0.0
+            drops.append([*centre, np.sqrt(total / (4 * np.pi)), speed])
+    keep = tris[~in_small]
+    old = np.unique(keep)
+    new = np.full(n, -1)
+    new[old] = np.arange(len(old))
+    return (
+        points[old],
+        new[keep],
+        speeds[old] if speeds is not None else None,
+        np.asarray(drops, dtype=np.float64).reshape(-1, 5),
+    )
+
+
+def smooth(points, tris, speeds):
+    """Taubin's smoothing of the corners (and the speeds), the mesh's open edges held still."""
+    n = len(points)
+    e, count = edges_of(tris)
+    rows = np.concatenate([e[:, 0], e[:, 1]])
+    cols = np.concatenate([e[:, 1], e[:, 0]])
+    adj = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n)).tocsr()
+    degree = np.asarray(adj.sum(axis=1)).reshape(-1)
+    free = degree > 0
+    free[e[count == 1].reshape(-1)] = False
+    step = np.where(free, 1 / np.maximum(degree, 1), 0)[:, None]
+    p = points.copy()
+    s = speeds[:, None].copy() if speeds is not None else None
+    lam, mu, times = TAUBIN
+    for _ in range(times):
+        for k in (lam, mu):
+            p = p + k * (step * (adj @ p) - np.where(free[:, None], p, 0))
+            if s is not None:
+                s = s + k * (step * (adj @ s) - np.where(free[:, None], s, 0))
+    return p, (s.reshape(-1) if s is not None else None)
+
+
 def convert(run: Path, out: Path) -> dict:
     case = json.loads((run / "case.json").read_text())
     frames_found = frames_in(run)
@@ -117,15 +213,17 @@ def convert(run: Path, out: Path) -> dict:
         elif with_speeds != has_speed:
             raise SystemExit(f"{paths[0].name}: some frames have speeds and some do not")
         points, tris, speeds = weld(
-            corners[:, :3], triangulate(counts), case["dx"] / 8, corners[:, 3] if has_speed else None
+            corners[:, :3], triangulate(counts), case["dx"] / 4, corners[:, 3] if has_speed else None
         )
         norm = normals(points, tris)
         # Basilisk orders each polygon's corners the same way round, but which way depends on how
         # the normal is defined: make the water near its still level face up.
         calm = np.abs(points[:, 1]) < 0.15
         if calm.any() and norm[calm, 1].mean() < 0:
-            norm = -norm
             tris = tris[:, [0, 2, 1]]
+        points, tris, speeds, drops = split_drops(points, tris, speeds)
+        points, speeds = smooth(points, tris, speeds)
+        norm = normals(points, tris)
         name = f"surface-{n:03d}.bin"
         with open(out / name, "wb") as f:
             f.write(points.astype("<f4").tobytes())
@@ -133,8 +231,10 @@ def convert(run: Path, out: Path) -> dict:
             if speeds is not None:
                 f.write(speeds.astype("<f4").tobytes())
             f.write(tris.astype("<u4").tobytes())
-        frames.append({"t": t, "file": name, "vertices": len(points), "triangles": len(tris)})
-        print(f"t {t:.3f}: {len(paths)} file(s), {len(counts)} facets, {len(points)} corners, {len(tris)} triangles")
+            f.write(drops.astype("<f4").tobytes())
+        frames.append({"t": t, "file": name, "vertices": len(points), "triangles": len(tris), "drops": len(drops)})
+        print(f"t {t:.3f}: {len(paths)} file(s), {len(counts)} facets, {len(points)} corners, "
+              f"{len(tris)} triangles, {len(drops)} drops")
     meta = {
         "source": run.name,
         "code": case.get("code", "basilisk"),

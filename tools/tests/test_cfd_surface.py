@@ -3,7 +3,8 @@
 Two flat squares of still water side by side, as two cut cells would write them (a quad each, the
 corners on their shared edge written twice, a hair apart), and a triangle, written either way
 round: the mesh must join the shared corners, cut the quads into triangles, point every normal
-up, and write the bytes the viewer reads (viewer/tests/cfd.test.ts reads the same layout).
+up, and write the bytes the viewer reads (viewer/tests/cfd.test.ts reads the same layout). Small pieces are
+split off as drops, and the rest smoothed with its edges held still.
 """
 
 import json
@@ -101,3 +102,53 @@ def test_speeds_and_one_file_per_process(tmp_path):
     for x, s in zip(pos[:, 0], speed):
         by_x[round(float(x))].append(float(s))
     assert by_x == {0: [1, 1], 1: [3, 3], 2: [5, 5]}
+
+
+def octahedron(centre, r, outward=True):
+    """A closed piece, its triangles facing out (a drop) or in (a bubble)."""
+    c = np.asarray(centre, float)
+    pts = c + r * np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], float)
+    tris = np.array([[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]])
+    return pts, (tris if outward else tris[:, [0, 2, 1]])
+
+
+def sheet(n=9, size=4.0):
+    """A flat square of still water, n by n corners, triangles facing up."""
+    xs = np.linspace(0, size, n)
+    pts = np.array([[x, 0.0, z] for z in xs for x in xs])
+    tris = []
+    for j in range(n - 1):
+        for i in range(n - 1):
+            a = j * n + i
+            tris += [[a, a + n, a + 1], [a + 1, a + n, a + n + 1]]
+    return pts, np.array(tris)
+
+
+def test_drops_are_kept_as_balls_and_bubbles_left_out():
+    sp, st = sheet()
+    dp, dt = octahedron([2, 2, 2], 0.2, outward=True)
+    bp, bt = octahedron([2, -1, 2], 0.2, outward=False)
+    pts = np.concatenate([sp, dp, bp])
+    tris = np.concatenate([st, dt + len(sp), bt + len(sp) + len(dp)])
+    speeds = np.concatenate([np.zeros(len(sp)), np.full(len(dp), 7.0), np.full(len(bp), 3.0)])
+    p, t, s, drops = cfd_surface.split_drops(pts, tris, speeds)
+    assert len(p) == len(sp) and len(t) == len(st) and t.max() == len(p) - 1
+    assert np.allclose(p, sp) and (s == 0).all()
+    assert drops.shape == (1, 5)
+    x, y, z, r, v = drops[0]
+    assert np.allclose([x, y, z], [2, 2, 2]) and v == 7.0
+    # An octahedron of radius 0.2 has area 4√3·0.2²; the ball of that area is a little smaller.
+    assert r == pytest.approx(np.sqrt(4 * np.sqrt(3) * 0.04 / (4 * np.pi)))
+
+
+def test_smoothing_flattens_a_step_and_holds_the_edges():
+    pts, tris = sheet()
+    bumped = pts.copy()
+    middle = 4 * 9 + 4
+    bumped[middle, 1] = 0.5
+    p, s = cfd_surface.smooth(bumped, tris, np.where(np.arange(len(pts)) == middle, 10.0, 0.0))
+    assert p[middle, 1] < 0.2
+    edge = (pts[:, 0] == 0) | (pts[:, 0] == 4) | (pts[:, 2] == 0) | (pts[:, 2] == 4)
+    assert np.array_equal(p[edge], pts[edge])
+    assert s[middle] < 4.0 and np.isclose(s.sum(), 10.0, rtol=0.3)
+
