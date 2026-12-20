@@ -67,6 +67,17 @@ describe("meshFromBuffer", () => {
     expect(() => meshFromBuffer(frameBytes(), frame, true)).toThrow(CfdError);
   });
 
+  it("reads the drops after the triangles, none in a frame converted before them", () => {
+    expect(meshFromBuffer(frameBytes(), frame).drops.length).toBe(0);
+    const buffer = new ArrayBuffer((9 + 9 + 3 + 10) * 4);
+    new Uint8Array(buffer).set(new Uint8Array(frameBytes()));
+    new Float32Array(buffer, 84, 10).set([1, 2, 3, 0.2, 7, 4, 5, 6, 0.1, 8]);
+    const mesh = meshFromBuffer(buffer, { ...frame, drops: 2 });
+    expect(Array.from(mesh.drops)).toEqual([1, 2, 3, Math.fround(0.2), 7, 4, 5, 6, Math.fround(0.1), 8]);
+    expect(parseCfd({ ...META, frames: [{ ...META.frames[0], drops: 2 }] }).frames[0]!.drops).toBe(2);
+    expect(parseCfd(META).frames[0]!.drops).toBe(0);
+  });
+
   it("refuses a frame of the wrong size or pointing past its corners", () => {
     expect(() => meshFromBuffer(new ArrayBuffer(8), frame)).toThrow(CfdError);
     expect(() => meshFromBuffer(frameBytes([0, 1, 3]), frame)).toThrow(CfdError);

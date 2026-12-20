@@ -3,7 +3,9 @@
  * main viewer (on black, lit from above, a bright rim, a grid, a glow on the brightest parts).
  * Coloured by the water's speed against the wave's, as the main viewer's studio look is, when
  * the run wrote speeds (basin-peel.c); by height above the still water when it did not
- * (pool-peel.c).
+ * (pool-peel.c). Around it lies still water to the horizon; where a run saved only a band along
+ * the reef, its surface is let down into that still water over the band's last 8 m, so it shows
+ * no cut edge. Spray the converter split off is drawn as soft round drops.
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -41,16 +43,59 @@ const FULL_SHARE = 1.3;
 
 const VERTEX = /* glsl */ `
 attribute float speed;
+uniform vec4 uCrop; // the band saved: s from, s to, z to, and 1 if there is one
+uniform vec2 uReef; // tan(angle) and how far across the reef turns
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vSpeed;
 void main() {
-  vSpeed = speed;
-  vec4 world = modelMatrix * vec4(position, 1.0);
+  vec3 p = position;
+  vec3 n = normal;
+  float sp = speed;
+  if (uCrop.w > 0.5) {
+    // s: across the reef, from its line. Flatten into the still water near the band's edges.
+    float s = p.x - clamp(p.z, 0.0, uReef.y) * uReef.x;
+    float f = smoothstep(uCrop.x, uCrop.x + 8.0, s) * (1.0 - smoothstep(uCrop.y - 8.0, uCrop.y, s))
+      * (1.0 - smoothstep(uCrop.z - 8.0, uCrop.z, p.z));
+    p.y *= f;
+    n = normalize(mix(vec3(0.0, 1.0, 0.0), n, f));
+    sp *= f;
+  }
+  vSpeed = sp;
+  vec4 world = modelMatrix * vec4(p, 1.0);
   vWorld = world.xyz;
   // A mirrored copy is a reflection, which is its own inverse transpose.
-  vNormal = normalize(mat3(modelMatrix) * normal);
+  vNormal = normalize(mat3(modelMatrix) * n);
   gl_Position = projectionMatrix * viewMatrix * world;
+}
+`;
+
+/** Drops: round, soft-edged, sized by their radius, coloured as the surface is. */
+const DROP_VERTEX = /* glsl */ `
+attribute float radius;
+attribute float speed;
+uniform float uScale; // pixels per metre at one metre away
+varying float vSpeed;
+void main() {
+  vSpeed = speed;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = clamp(2.4 * radius * uScale / max(-mv.z, 0.1), 1.5, 48.0);
+}
+`;
+const DROP_FRAGMENT = /* glsl */ `
+uniform float uBySpeed;
+uniform float uFullSpeed;
+varying float vSpeed;
+void main() {
+  vec2 d = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(d, d);
+  if (r2 > 1.0) discard;
+  float a = (1.0 - r2) * (1.0 - r2);
+  float t = uBySpeed > 0.5 ? clamp(vSpeed / uFullSpeed, 0.0, 1.0) : 0.8;
+  vec3 col = mix(vec3(0.03, 0.38, 0.66), vec3(0.62, 0.9, 1.0), smoothstep(0.3, 1.0, t));
+  gl_FragColor = vec4(col, 0.7 * a);
+  #include <colorspace_fragment>
 }
 `;
 
@@ -80,8 +125,9 @@ float gridLine(float f) {
 }
 void main() {
   vec3 n = normalize(vNormal);
-  // The water's own side, seen through a gap in the surface: dark.
-  float inside = gl_FrontFacing ? 1.0 : 0.25;
+  // The water's own side, seen through a gap in the surface: a little darker. Broken water is
+  // full of such gaps, and much darker reads as holes.
+  float inside = gl_FrontFacing ? 1.0 : 0.75;
   if (!gl_FrontFacing) n = -n;
   vec3 v = normalize(cameraPosition - vWorld);
   float h = vWorld.y;
@@ -94,7 +140,7 @@ void main() {
   // heights on the face and at fixed distances on the gentle slopes.
   float gentle = smoothstep(0.6, 0.85, n.y);
   float lines = max(gridLine(vWorld.z / uGrid), mix(gridLine(h / uGrid), gridLine(vWorld.x / uGrid), gentle));
-  col += vec3(0.1, 0.55, 0.85) * lines * (0.035 + 0.6 * t);
+  col += vec3(0.1, 0.55, 0.85) * lines * (0.02 + 0.28 * t);
   col *= inside * (1.0 - smoothstep(0.55 * uFade, uFade, length(cameraPosition - vWorld)));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -124,6 +170,8 @@ const uniforms = {
   uFade: { value: 200 },
   uBySpeed: { value: 0 },
   uFullSpeed: { value: 10 },
+  uCrop: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uReef: { value: new THREE.Vector2(0, 0) },
 };
 const surfaceMaterial = new THREE.ShaderMaterial({
   vertexShader: VERTEX,
@@ -131,6 +179,24 @@ const surfaceMaterial = new THREE.ShaderMaterial({
   uniforms,
   side: THREE.DoubleSide,
 });
+const dropMaterial = new THREE.ShaderMaterial({
+  vertexShader: DROP_VERTEX,
+  fragmentShader: DROP_FRAGMENT,
+  uniforms: { uScale: { value: 500 }, uBySpeed: uniforms.uBySpeed, uFullSpeed: uniforms.uFullSpeed },
+  transparent: true,
+  depthWrite: false,
+});
+/** Still water to the horizon, just under the computed surface, shaded as it is. */
+const stillWater = (() => {
+  const g = new THREE.PlaneGeometry(1600, 1600, 1, 1);
+  g.rotateX(-Math.PI / 2);
+  g.translate(150, -0.04, 0);
+  g.setAttribute("speed", new THREE.BufferAttribute(new Float32Array(4), 1));
+  const m = new THREE.Mesh(g, surfaceMaterial);
+  m.frustumCulled = false;
+  return m;
+})();
+scene.add(stillWater);
 const floorMaterial = new THREE.MeshLambertMaterial({ color: 0x14181c, side: THREE.DoubleSide });
 scene.add(new THREE.HemisphereLight(0x8fb4cc, 0x101418, 1.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -143,7 +209,9 @@ scene.add(world);
 
 let run: CfdRun | null = null;
 let geometries: (THREE.BufferGeometry | null)[] = [];
+let dropGeometries: (THREE.BufferGeometry | null)[] = [];
 let surfaces: THREE.Mesh[] = [];
+let sprays: THREE.Points[] = [];
 let frame = 0;
 let playing = false;
 let clockTime = 0;
@@ -170,6 +238,8 @@ function floorGeometry(r: CfdRun): THREE.BufferGeometry {
 function layCopies(): void {
   if (!run) return;
   for (const s of surfaces) world.remove(s);
+  for (const s of sprays) world.remove(s);
+  sprays = [];
   world.children
     .filter((c) => c.userData.copy)
     .forEach((c) => {
@@ -188,6 +258,12 @@ function layCopies(): void {
     surface.frustumCulled = false;
     surfaces.push(surface);
     world.add(surface);
+    const spray = new THREE.Points(dropGeometries[frame] ?? new THREE.BufferGeometry(), dropMaterial);
+    spray.scale.z = sign;
+    spray.position.z = offset;
+    spray.frustumCulled = false;
+    sprays.push(spray);
+    world.add(spray);
     const bed = new THREE.Mesh(floor, floorMaterial);
     bed.scale.z = sign;
     bed.position.z = offset;
@@ -201,6 +277,8 @@ function showFrame(i: number): void {
   frame = Math.max(0, Math.min(run.frames.length - 1, i));
   const g = geometries[frame];
   if (g) for (const s of surfaces) s.geometry = g;
+  const d = dropGeometries[frame];
+  if (d) for (const s of sprays) s.geometry = d;
   scrub.value = String(frame);
   const f = run.frames[frame]!;
   clock.textContent = `${f.t.toFixed(1)} s`;
@@ -295,13 +373,21 @@ async function open(name: string): Promise<void> {
   message.hidden = false;
   message.textContent = `Loading ${name}…`;
   for (const g of geometries) g?.dispose();
+  for (const g of dropGeometries) g?.dispose();
   geometries = [];
+  dropGeometries = [];
   const response = await fetch(`${RUNS}/${name}/cfd.json`);
   if (!response.ok) throw new Error(`${name}/cfd.json: HTTP ${response.status}`);
   const r = parseCfd(await response.json());
   if (mine !== token) return;
   run = r;
   geometries = r.frames.map(() => null);
+  dropGeometries = r.frames.map(() => null);
+  const band = r.bandM && r.turnedToM != null;
+  // basin-peel.c saves the surface 5 m either side of the band (by whole cells: up to 6.6 m), and
+  // only where the reef turns.
+  uniforms.uCrop.value.set(band ? r.bandM![0] - 6.5 : 0, band ? r.bandM![1] + 6.5 : 0, r.turnedToM ?? 0, band ? 1 : 0);
+  uniforms.uReef.value.set(Math.tan((r.angleDeg * Math.PI) / 180), r.turnedToM ?? 0);
   // Open part way in, where a breaking wave usually has its lip in the air.
   frame = Math.round(0.6 * (r.frames.length - 1));
   scrub.max = String(r.frames.length - 1);
@@ -315,7 +401,8 @@ async function open(name: string): Promise<void> {
   for (const o of copiesSelect.options) o.hidden = r.turnedToM != null && o.value === "4";
   const two = copiesSelect.querySelector<HTMLOptionElement>('option[value="2"]')!;
   two.textContent = r.turnedToM != null ? "both arms of the V" : "2 strips, mirrored";
-  if (r.turnedToM != null && copiesSelect.value === "4") copiesSelect.value = "1";
+  // Both arms by default, so that the V's point is water, not the edge of the run.
+  copiesSelect.value = r.turnedToM != null ? "2" : "1";
   writeFacts(r);
   layCopies();
   shot("end");
@@ -335,6 +422,12 @@ async function open(name: string): Promise<void> {
     g.setAttribute("speed", new THREE.BufferAttribute(mesh.speeds ?? new Float32Array(f.vertices), 1));
     g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     geometries[i] = g;
+    const drops = new THREE.InterleavedBuffer(mesh.drops, 5);
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute("position", new THREE.InterleavedBufferAttribute(drops, 3, 0));
+    dg.setAttribute("radius", new THREE.InterleavedBufferAttribute(drops, 1, 3));
+    dg.setAttribute("speed", new THREE.InterleavedBufferAttribute(drops, 1, 4));
+    dropGeometries[i] = dg;
     if (i === frame) showFrame(frame);
   }
   message.hidden = true;
@@ -351,6 +444,7 @@ function resize(): void {
   camera.updateProjectionMatrix();
 }
 
+const drawSize = new THREE.Vector2();
 function loop(at: number): void {
   const dt = Math.min((at - last) / 1000, 0.1);
   last = at;
@@ -364,6 +458,8 @@ function loop(at: number): void {
   }
   controls.update();
   uniforms.uFade.value = Math.max(2.5 * camera.position.distanceTo(controls.target), 80);
+  dropMaterial.uniforms.uScale!.value =
+    renderer.getDrawingBufferSize(drawSize).y / (2 * Math.tan((camera.fov * Math.PI) / 360));
   composer.render();
   requestAnimationFrame(loop);
 }

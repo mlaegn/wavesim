@@ -12,6 +12,8 @@ export interface CfdFrame {
   file: string;
   vertices: number;
   triangles: number;
+  /** Drops of spray, written after the triangles; 0 in runs converted before they were split off. */
+  drops: number;
 }
 
 export interface CfdRun {
@@ -41,6 +43,8 @@ export interface CfdMesh {
   /** The water's speed at each corner, m/s, if the run wrote it. */
   speeds: Float32Array | null;
   indices: Uint32Array;
+  /** Five float32 per drop: x, y, z, radius (m), speed (m/s, 0 if the run has none). */
+  drops: Float32Array;
 }
 
 const num = (v: unknown, what: string): number => {
@@ -61,6 +65,7 @@ export function parseCfd(json: unknown): CfdRun {
       file: r.file,
       vertices: num(r.vertices, `frame ${i}'s corners`),
       triangles: num(r.triangles, `frame ${i}'s triangles`),
+      drops: r.drops == null ? 0 : num(r.drops, `frame ${i}'s drops`),
     };
   });
   for (let i = 1; i < frames.length; i++) {
@@ -89,12 +94,12 @@ export function parseCfd(json: unknown): CfdRun {
 
 /**
  * One frame's bytes: positions and normals (3 float32 per corner), the speeds (1 float32 per
- * corner) if the run has them, then triangles (3 uint32).
+ * corner) if the run has them, triangles (3 uint32), then drops (5 float32).
  */
 export function meshFromBuffer(buffer: ArrayBuffer, frame: CfdFrame, speeds = false): CfdMesh {
   const v = frame.vertices * 3;
   const s = speeds ? frame.vertices : 0;
-  const want = (2 * v + s + frame.triangles * 3) * 4;
+  const want = (2 * v + s + frame.triangles * 3 + frame.drops * 5) * 4;
   if (buffer.byteLength !== want) {
     throw new CfdError(`${frame.file}: ${buffer.byteLength} bytes, expected ${want}`);
   }
@@ -107,6 +112,7 @@ export function meshFromBuffer(buffer: ArrayBuffer, frame: CfdFrame, speeds = fa
     normals: new Float32Array(buffer, 4 * v, v),
     speeds: speeds ? new Float32Array(buffer, 8 * v, s) : null,
     indices,
+    drops: new Float32Array(buffer, 4 * (2 * v + s + frame.triangles * 3), frame.drops * 5),
   };
 }
 
