@@ -53,13 +53,17 @@ void main() {
   vec3 n = normal;
   float sp = speed;
   if (uCrop.w > 0.5) {
-    // s: across the reef, from its line. Flatten into the still water near the band's edges.
+    // s: across the reef, from its line. Flatten into the still water near the band's edges,
+    // and fade the colour over a longer way still: the run saved nothing beyond the band, so
+    // the wave stops there, and from far off a quick fade shows the band as a lit wedge.
     float s = p.x - clamp(p.z, 0.0, uReef.y) * uReef.x;
-    float f = smoothstep(uCrop.x, uCrop.x + 8.0, s) * (1.0 - smoothstep(uCrop.y - 8.0, uCrop.y, s))
-      * (1.0 - smoothstep(uCrop.z - 8.0, uCrop.z, p.z));
+    float f = smoothstep(uCrop.x, uCrop.x + 10.0, s) * (1.0 - smoothstep(uCrop.y - 8.0, uCrop.y, s))
+      * (1.0 - smoothstep(uCrop.z - 10.0, uCrop.z, p.z));
+    float fc = smoothstep(uCrop.x, uCrop.x + 20.0, s) * (1.0 - smoothstep(uCrop.y - 12.0, uCrop.y, s))
+      * (1.0 - smoothstep(uCrop.z - 18.0, uCrop.z, p.z));
     p.y *= f;
     n = normalize(mix(vec3(0.0, 1.0, 0.0), n, f));
-    sp *= f;
+    sp *= fc;
   }
   vSpeed = sp;
   vec4 world = modelMatrix * vec4(p, 1.0);
@@ -217,6 +221,11 @@ let playing = false;
 let clockTime = 0;
 let last = 0;
 let token = 0;
+/** Whether the camera has been moved by hand since the run opened. */
+let moved = false;
+controls.addEventListener("start", () => {
+  moved = true;
+});
 
 function floorGeometry(r: CfdRun): THREE.BufferGeometry {
   const x1 = r.profile[r.profile.length - 1]![0];
@@ -285,6 +294,48 @@ function showFrame(i: number): void {
   now.textContent = `frame ${frame + 1} of ${run.frames.length}${g ? "" : " (loading)"}`;
 }
 
+/**
+ * Where the barrel is in the frame shown: the front of the fast water. Of the strip's corners
+ * whose water moves at least 80% as fast as the fastest, the mean of those within 2 m of the
+ * farthest along the peel (the 95th percentile of z, so a stray drop does not count): the lip at
+ * the leading edge of the break, not the splash behind it. Null when the run saved no speeds or
+ * the frame has not loaded.
+ */
+function breakingAt(): THREE.Vector3 | null {
+  const g = geometries[frame];
+  if (!g || !run?.speeds) return null;
+  const speed = g.getAttribute("speed");
+  const pos = g.getAttribute("position");
+  let top = 0;
+  for (let i = 0; i < speed.count; i++) top = Math.max(top, speed.getX(i));
+  if (top <= 0) return null;
+  const fast: number[] = [];
+  for (let i = 0; i < speed.count; i++) if (speed.getX(i) >= 0.8 * top) fast.push(i);
+  const zs = fast.map((i) => pos.getZ(i)).sort((p, q) => p - q);
+  const lead = zs[Math.floor(0.95 * (zs.length - 1))]!;
+  const sum = new THREE.Vector3();
+  let n = 0;
+  for (const i of fast) {
+    const z = pos.getZ(i);
+    if (z >= lead - 2 && z <= lead + 0.5) {
+      sum.add(new THREE.Vector3(pos.getX(i), pos.getY(i), z));
+      n++;
+    }
+  }
+  return sum.divideScalar(Math.max(n, 1));
+}
+
+/**
+ * A shot's lens is set for a window at least 1.2 times as wide as it is tall; a narrower window
+ * widens it, so the shot keeps its width and does not crop the barrel.
+ */
+let shotFov = 42;
+function fitFov(): void {
+  const a = Math.max(camera.aspect, 0.01);
+  camera.fov = a >= 1.2 ? shotFov : (2 * Math.atan((Math.tan((shotFov * Math.PI) / 360) * 1.2) / a) * 180) / Math.PI;
+  camera.updateProjectionMatrix();
+}
+
 type Shot = "end" | "shore" | "above";
 /** The copies' extent across: from the first wall to the last. */
 function across(): [number, number] {
@@ -300,20 +351,17 @@ function shot(which: Shot): void {
   const [z0, z1] = across();
   let places: Record<Shot, [THREE.Vector3, THREE.Vector3, number]>;
   if (peels(run)) {
-    // The break starts at the V's point, z = 0, and peels towards +z; the lip lands within the
-    // band, shifted along the reef. "End on" is the surf photographer's channel shot: ahead of the
-    // peel, in front of the wave, looking back into the barrel.
+    // The break starts at the V's point, z = 0, and peels towards +z. Each shot is placed from
+    // where the barrel is in the frame shown (the front of the fast water: the lip, once
+    // thrown), and stays put as the run plays. "Channel" is the surf photographer's shot: ahead of the
+    // peel, shoreward of the break and above the crest, which passes under it at about 2.5 m,
+    // looking back into the barrel; it aims a few metres behind the lip, into the tube.
     const [s0, s1] = run.bandM!;
-    const breakX = (z: number) => (s0 + s1) / 2 + shiftAt(run!, z);
-    // In the level-11 run the lip goes over at s = 121 to 126 m, 2 to 10 m from the point, between
-    // 9.2 and 12.2 s. The camera stands 9 m down the line from the middle of that, shoreward of the
-    // break and above the crest, which passes under it at about 2.5 m.
-    const zMid = 7;
-    const zCam = zMid + 9;
+    const b = breakingAt() ?? new THREE.Vector3((s0 + s1) / 2 + shiftAt(run, 6) + 6, 1.5, 6);
     places = {
-      end: [new THREE.Vector3(breakX(zCam) + 9, 3.2, zCam), new THREE.Vector3(breakX(zMid - 2) + 4, 1.2, zMid - 2), 45],
-      shore: [new THREE.Vector3(breakX(zMid) + 22, 6, zMid + 4), new THREE.Vector3(breakX(zMid), 1, zMid), 42],
-      above: [new THREE.Vector3(breakX(z1) - 30, 30, z1 + 10), new THREE.Vector3(breakX(zMid), 0, (z0 + z1) / 2), 42],
+      end: [new THREE.Vector3(b.x + 15, 3, b.z + 8), new THREE.Vector3(b.x - 4, 1.2, b.z - 1), 45],
+      shore: [new THREE.Vector3(b.x + 13, 5, b.z + 4), new THREE.Vector3(b.x - 3, 1, b.z), 42],
+      above: [new THREE.Vector3(b.x - 22, 24, b.z + 16), new THREE.Vector3(b.x, 0, b.z - 2), 42],
     };
   } else {
     // The break line runs at only about 11° to the crest in pool-peel.c's run, so the strip
@@ -328,8 +376,8 @@ function shot(which: Shot): void {
   }
   const [pos, target, fov] = places[which];
   camera.position.copy(pos);
-  camera.fov = fov;
-  camera.updateProjectionMatrix();
+  shotFov = fov;
+  fitFov();
   controls.target.copy(target);
   controls.update();
 }
@@ -406,6 +454,7 @@ async function open(name: string): Promise<void> {
   writeFacts(r);
   layCopies();
   shot("end");
+  moved = false;
   controlsBar.hidden = false;
   for (let i = 0; i < r.frames.length; i++) {
     const f = r.frames[i]!;
@@ -428,7 +477,12 @@ async function open(name: string): Promise<void> {
     dg.setAttribute("radius", new THREE.InterleavedBufferAttribute(drops, 1, 3));
     dg.setAttribute("speed", new THREE.InterleavedBufferAttribute(drops, 1, 4));
     dropGeometries[i] = dg;
-    if (i === frame) showFrame(frame);
+    if (i === frame) {
+      showFrame(frame);
+      // The first shot was placed before this frame had loaded: aim it at the break now, unless
+      // the camera has been moved meanwhile.
+      if (!moved) shot("end");
+    }
   }
   message.hidden = true;
   showFrame(frame);
@@ -441,7 +495,7 @@ function resize(): void {
   composer.setSize(w, h);
   bloom.resolution.set(w, h);
   camera.aspect = w / Math.max(h, 1);
-  camera.updateProjectionMatrix();
+  fitFov();
 }
 
 const drawSize = new THREE.Vector2();
