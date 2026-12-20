@@ -106,7 +106,8 @@ for each menu wave.
 
 Each of the four floors at basin A big's size (2.2 m in 6 m) as a pool file, its reef's angle set
 from its own wave speed over the shelf so the peel lands in the band wanted (the peel is the
-crest's speed over the sine of the angle, which step 5 found right within 5%). A pool run each,
+crest's speed over the sine of the angle: within 1% on a long reef in step 5, about 6% slow
+in basin A, so the angle is set for 6% more). A pool run each,
 about 30 minutes at basin A big's size, and three slices along its break line through the
 existing hand-off (`wavesim slice --pool`), 5 minutes each. Writes `pools/menu-mellow.json`,
 `menu-barrel.json` (basin A big's), `menu-heavy.json`; then the numbers against the targets, and
