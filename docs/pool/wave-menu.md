@@ -213,6 +213,7 @@ curtain; 1 in 10: 0.40 and 0.38 m, 0.20 and 0.21 m):
   (`out/slice-basin-a-big-y*`, a 2.2 m wave in 6 m, 0.37 of the depth) have a curtain of 0.17 to
   0.18 H, basin A's (`out/slice-basin-a-y*`, 1.2 m in 4 m, 0.30) 0.12 to 0.13 H, with 0.25 to 0.29 H
   over the roof in both. Their floors differ too, so this is a hint for step 3, not a finding.
+  (Step 3 tested it and did not bear it out.)
 - **A longer wave may be what a heavy one needs.** The thickest lips measured are not pool waves:
   a 12 s swell on plane slopes (`out/slice-plane-s0.151-2m12s`, `-s0.208-`), breaking into the
   trough the wave before it left, gives 0.43 to 0.67 H over the roof and some of the roundest tubes
@@ -220,14 +221,45 @@ curtain; 1 in 10: 0.40 and 0.38 m, 0.20 and 0.21 m):
   so only the roof is a hint. The pool's modules make one solitary wave with no trough ahead of
   it, so this is out of reach until they can make other waves ("What it cannot say").
 
-### 3. Wave height on basin A big's floor (slices, about 1 hour)
+### 3. Wave height on basin A big's floor
 
-Basin A big's floor as it is, 1 in 6 to a shelf of 0.92 m in 6 m, under waves of 1.0, 1.4, 1.8,
-2.2 and 2.6 m (run at slice scale under 4 m, as Froude's rule allows): the shelf from 0.35 to 0.9
-times the wave's height as made (a little less against the height when the face stands vertical,
-as the table above counts it), and `H₀/h₀` from 0.17 to 0.43. Five slices, the 2.2 m one a check on the existing run. The first
-map of what the wave-maker's height alone does on one floor, and the first look at a shelf deeper
-than half the wave.
+*Run 2026-12-20: five slices, one at a time on one efficiency core, 30 minutes in all (4.9 to 8.0
+minutes each), the thermal state nominal throughout, on battery (74% to 70%).* Basin A big's floor
+as it is, 1 in 6 to a shelf of 0.92 m in 6 m, under waves of 1.0, 1.4, 1.8, 2.2 and 2.6 m as
+made, run at slice scale under 4 m (1 in 6 to 0.613 m, waves 0.667 to 1.733 m), as Froude's rule
+allows. Output in `out/pool/abig-h*`; the numbers below are at pool scale, H the crest above still
+water when the face stands vertical:
+
+| Wave as made | H | Shelf / H | Face vertical, past the shelf's edge | How the run ended | Tube area / H² | Vortex ratio | Lip over the roof | Lip's curtain |
+|---|---|---|---|---|---|---|---|---|
+| 1.0 m | 1.40 m | 0.66 | 19.7 m | the lip's end pinched, 0.6 to 0.75 m (slice scale) above still water | none: a tube forming, not closed | | | |
+| 1.4 m | 1.62 m | 0.57 | 14.0 m | the lip's end pinched, 0.5 m up | none | | | |
+| 1.8 m | 1.83 m | 0.50 | 10.6 m | the lip's end pinched, 0.3 m up | none | | | |
+| 2.2 m | 2.16 m | 0.43 | 8.7 m | landed | 0.31 | 2.14 | 0.24 H | 0.11 H |
+| 2.6 m | 2.58 m | 0.36 | 7.4 m | landed | 0.29 | 2.13 | 0.29 H | 0.12 H |
+
+- **Every wave plunges.** From the shelf at 0.36 H to 0.66 H, each wave throws a lip forward over a
+  tube; none spills. At 1.0 m the lip is smaller against the wave, and still high on the face when
+  the run ends, but it is the same kind of break.
+- **The three smaller waves were not followed to the end.** Their runs stopped when the end of the
+  lip grew thinner than the spacing of the surface nodes (0.2 m at slice scale) and the slice took
+  it for a landing on the lip itself: the sliver its rule from step 2 leaves without a lip. Their
+  tubes and lips are not measured, so the slices' own "0.01 m² of air" is that sliver, not a
+  tube. A thinner lip than the barrels' is itself the finding: at 1 in 6, the 1.2 m wave in 4 m
+  landed over a shelf 0.39 H deep (step 2's table), and pinched over one 0.50 H deep here.
+- **A smaller wave breaks further onto the shelf**: 7.4 m past its edge at 2.6 m, 19.7 m at 1.0 m.
+  In the box that matters: near the side wall, basin A big's shelf ends a few metres after the ramp,
+  before the beach (the gentlest-ramp table above).
+- **The wave's height against the depth does not thicken the lip by itself.** The 2.2 m and 2.6 m
+  waves (0.37 and 0.43 of the depth) give a curtain of 0.11 and 0.12 H, as the 1.2 m wave in 4 m
+  does over the slices' floors. Basin A big's pool sections had 0.17 to 0.18 H (step 2), so that
+  thicker curtain comes from the pool run (its floor along the wave's path, its hand-off), not from
+  the height. Step 2's hint is not borne out.
+- **What it means for the menu.** On this floor the wave-maker's height moves the wave from a
+  barrel (2.2 to 2.6 m) to a smaller break with a thin lip further in (1.0 to 1.8 m), but not to a
+  spilling wave. Whether the small ones are gentle enough to call mellow needs their lips measured:
+  the three run again with nodes 0.14 m apart (`--finest 0.14`), as two floors were in step 2,
+  which took 14 to 25 minutes each there.
 
 ### 4. The cross-section map (slices, about 3 hours in batches)
 
@@ -294,7 +326,7 @@ side by side, or a switch between them on one page, is a later choice.
 |---|---|---|---|
 | 1. Check against Grilli | done from the existing checks | | |
 | 2. The lip's thickness | done: code and tests only | | |
-| 3. Wave height on one floor | 5 slices | laptop, one efficiency core | 1 h |
+| 3. Wave height on one floor | done: 5 slices | laptop, one efficiency core | 30 min; 3 finer reruns, about 1 h |
 | 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
 | 5. The menu as pools | 3 pool runs and 9 slices | laptop, up to 4 efficiency cores | 3 h |
 | 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
