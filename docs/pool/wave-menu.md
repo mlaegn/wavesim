@@ -41,8 +41,8 @@ firing are levers to try here, not only the floor.
 Grilli, Svendsen and Subramanya (1997) sorted solitary waves on plane slopes by
 `S₀ = 1.521 s / √(H₀/h₀)`, with `s` the slope and `H₀/h₀` the wave's height against the depth it
 starts in: spilling below 0.025, plunging from 0.025 to 0.30, surging from 0.30 to 0.37, no
-breaking above (thresholds as the papers citing it give them; to be read from the paper itself in
-step 1). For the slices' wave, `H₀/h₀` = 0.3:
+breaking above (thresholds as the papers citing it, and the slice's own tests, give them; the paper's
+posted copy did not load, step 1). For the slices' wave, `H₀/h₀` = 0.3:
 
 | Slope | 1 in 30 | 1 in 20 | 1 in 15 | 1 in 10 | 1 in 8 | 1 in 6 |
 |---|---|---|---|---|---|---|
@@ -152,14 +152,36 @@ not a pool designer's numbers.
 
 ## The steps
 
-### 1. Check the slice against Grilli (no new code, about 1 to 2 hours)
+### 1. Check the slice against Grilli
 
-Four plane slopes to the shore, no shelf, `H₀/h₀` = 0.3: 1 in 8 (surging), 1 in 15 and 1 in 35
-(plunging), and one spilling case near 1 in 120. They should land in Grilli's classes, read from
-the paper itself before running, with their exact `S₀`. This says whether the slice can tell a
-spilling wave from a plunging one at all, before it is trusted with the mellow end. The spilling
-slope is long, 480 m of ramp from 4 m: if the slice's first steps say it would pass 30 minutes, it
-refuses, and then the check covers plunging and surging only and the slice's spilling is unknown.
+*Done 2026-12-20, from checks the repo already had; no new runs.* This step was planned as four new
+plane-slope slices. Before running them, it turned out the slice was checked against Grilli et al.
+when it was built, and what is left could not be settled by more slices:
+
+- **Plunging, three times.** `wavesim slice gentle`, `steep` and `reef` ([usage.md](../usage.md)):
+  `S₀` of 0.13, 0.19 and 0.28, all plunging, as Grilli's classes say (0.025 to 0.30). Their height
+  against the depth where they break, 1.85, 2.77 and 2.77, comes within 2% of the fit
+  `0.841 exp(6.421 S₀)` that later papers give for Grilli et al. on plane slopes.
+- **Not breaking.** `crates/waveslice/tests/breaking.rs`, a slow test: on 1 in 15, a wave 0.07 of
+  the depth (`S₀` = 0.38, above 0.37) does not overturn before 0.1 m of water; its face never
+  passes 3°. The same file checks Grilli's own plunging case (0.3 of the depth, `S₀` = 0.19): it
+  overturns, throws a lip over an open tube and lands, with energy within 0.5%.
+- **Spilling cannot be checked.** A solitary wave spills only on slopes gentler than about
+  1 in 100 to 1 in 150. A 1 in 30 slope already takes hours at the slice's node spacing (the
+  solve grows with the cube of the number of nodes, [slice.rs](../../crates/wavesim/src/slice.rs)),
+  and 1 in 120 would be 480 m of slope from 4 m. So the slice is not checked on a spilling wave,
+  and it stays an open question whether it can show one.
+- **Surging cannot be checked well.** Surging waves break at the shoreline, and the slice ends
+  in a fixed wall in shallow water, with no shoreline for the wave to run up. A slope of 1 in 8
+  or 1 in 9 (`S₀` of 0.35 and 0.31) would break against that wall or the shelf in front of it, and
+  the run would say more about the wall than about surging.
+
+What this means for the menu: the slice is trusted for plunging waves, which covers the barrel,
+the heavy wave and the wedge. For the mellow wave, the test is step 3 itself: as the shelf
+deepens against the wave, does the break become a small jet at the crest with a thin lip and a
+tube near nothing, or do the nodes fail first? The breaking thresholds are still from the papers
+citing Grilli et al.: the paper's posted copy did not load on 2026-12-20 (server errors and
+timeouts).
 
 ### 2. The lip's thickness (small new code, then no runs)
 
@@ -239,7 +261,7 @@ side by side, or a switch between them on one page, is a later choice.
 
 | Step | What runs | Where | About |
 |---|---|---|---|
-| 1. Check against Grilli | 4 slices | laptop, one efficiency core | 1 to 2 h |
+| 1. Check against Grilli | done from the existing checks | | |
 | 2. The lip's thickness | code and tests only | | half a day's code |
 | 3. Wave height on one floor | 5 slices | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
@@ -255,8 +277,9 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
 - **The slice stops when the lip lands.** It says how a wave breaks, not how the broken wave
   rolls on; a mellow wave's long whitewater, which is what learners in real pools mostly ride, is
   past its end. The pool run carries the broken wave, but only as a depth-averaged bore.
-- **A spilling crest is small.** The slice resolves it only as finely as its nodes; step 1 says
-  whether that is fine enough.
+- **A spilling crest is small, and unchecked.** The slice resolves it only as finely as its nodes,
+  and no affordable slope lets it be checked against Grilli (step 1); step 3 shows whether a deep
+  shelf gives a gentle break the slice can follow.
 - **One kind of wave.** The modules push a solitary wave, so its length follows from its height. A
   real wave-maker sets the length too, and a longer wave breaks harder; that lever is out of reach
   until the modules can push other shapes.
@@ -279,8 +302,8 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
 
 - S. T. Grilli, I. A. Svendsen and R. Subramanya (1997), Breaking criterion and characteristics
   for solitary waves on slopes, *Journal of Waterway, Port, Coastal, and Ocean Engineering* 123(3),
-  102–112. The thresholds above are as the papers citing it give them; step 1 reads them from the
-  paper.
+  102–112. The thresholds above are as the papers citing it give them; its posted copy did not load
+  on 2026-12-20.
 - J. A. Hutt, K. P. Black and S. T. Mead (2001), Classification of surf breaks in relation to
   surfing skill, *Journal of Coastal Research* SI 29, 66–81 (peel angle by skill; table not yet read).
 - The tube measures, the vortex ratio and the Surf Ranch numbers: [results.md](results.md) ("What
