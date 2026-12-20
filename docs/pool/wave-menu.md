@@ -1,141 +1,236 @@
-# A wave menu: mellow, barrel, heavy and wedge from one pool
+# A wave menu: mellow, barrel, heavy and wedge in one pool's box
 
-December 2026. Planned with Max on 2026-12-20; nothing has run yet.
+December 2026. Planned with Max on 2026-12-20 and rewritten the same day after a review against
+the slices already run, the literature and how real pools make their menus; nothing has run yet.
 
 Basin A big makes one wave: a 2.2 m plunging barrel that peels at about 9 m/s
 ([results.md](results.md), [cfd-run.md](cfd-run.md)). A pool sells a menu: soft waves for
-learners, a barrel, something heavier, and a peaky "wedge". This plan finds the floors that make
-each, measures them the way every pool wave here is measured, and writes each as a pool file.
+learners, a barrel, something heavier, and a peaky "wedge". This plan designs each of the four on
+its own, measures it the way every pool wave here is measured, and writes it as a pool file.
 
-## What makes the difference
+**One box, a free floor.** Every wave is designed in basin A big's box: 270 m long, a half 60 m
+wide, 6 m deep, the same 12 modules and the same beach 30 m wide. Inside it, the floor (the reef's
+angle, its ramps, the shelf's depth) and the wave's height are free for each wave. This is the
+design stage: how the four would share one floor, as a built pool's must, is a later question.
 
-The wave-maker trims a wave; the reef makes it. Step 11 of [plan.md](plan.md) showed it on
-basin A: over every firing delay the peel stayed within 8.3 to 8.8 m/s, and the reef's angle set
-it. So the menu is a menu of reefs, under the same wave-maker:
+## What changes a wave's shape
 
-| Lever | Softer | Harder |
+Two sets of levers: the floor, and the wave-maker. Each row says what is known and where it comes
+from: *measured* here, from the *literature*, or still a *guess*.
+
+| Lever | What it does | Known from |
 |---|---|---|
-| **The last ramp's slope** | gentle (1 in 20 or more): the crest steepens slowly and spills | steep (1 in 4 to 1 in 8): the lip throws and plunges; at 1 in 3 it lands on its own face, with no tube |
-| **The shelf's depth against the wave** | deep (near the depth at which the wave just breaks, about 1.2 its height): a thin lip, or a crumbling crest | shallow (0.3 to 0.5 its height): a thick lip thrown far, a heavy wave |
-| **The wave's height against the pool's depth** | smaller | bigger: more of everything |
-| **The reef's angle** | wider: a slower peel, longer to catch | narrower: faster, towards a close-out past 10 m/s |
-| **The reef's line in plan** | straight arms: the wave the same all along | a bend that focuses the crest: a taller, peakier section, the wedge |
+| **The shelf's depth against the wave's height** (shelf / H) | From 0.28 to 0.47, a deeper shelf gave a *bigger* tube and a *longer* throw: at 1 in 6, 0.28 H gave A/H² 0.20 and a throw of 2.9 H, 0.39 H gave 0.27 and 3.4 H. Every wave broke on the shelf, 3 to 8 m past its edge (slice scale). Below 0.28 and above 0.5: not run. Deeper should break later and further onto the shelf, more gently, until the wave reaches the beach unbroken | measured in 0.28 to 0.47; a guess outside |
+| **The last ramp's slope** | From 1 in 10 to 1 in 4, a steeper ramp makes a rounder tube (vortex ratio 2.31 to 2.04) at about the same A/H²; at 1 in 3 the lip lands on its own face, with no tube. A gentle ramp does **not** make a spilling wave: see below | measured; literature |
+| **The reef's angle** | Sets the peel: `c / sin θ` along a straight reef, the model about 6% slower. The peel is never slower than `c`, the wave's speed in the basin's depth (below). In the box it also sets how gentle a ramp fits (below) | measured, step 11 |
+| **The reef's line in plan** | A bend that focuses the crest makes a taller, peakier section: the wedge. The 3D preview showed one at the V's point, where the two arms' crests meet: 3.5 m against 3.0 m along the arm | measured once, 3D preview |
+| **The wave's height** | Changes the size, and shelf / H with it: on one floor, a smaller wave meets a relatively deeper shelf. The dial a real pool turns most. Tried here only from 1.2 to 1.3 m (basin A, step 11), as 0.5 m cells allow nothing lower in a pool run at basin A's size; the slice has no such floor | literature; not measured here |
+| **The firing pattern** | A steady delay turns the wave. On basin A's reef it barely moved the peel (8.3 to 8.8 m/s over every delay tried, step 11), but it changed the height along the reef: 1.30 m where the turned crest converged, 0.88 m where it spread. A pattern made to converge on one place is a way to make a wedge | measured, step 11 |
+| **The wave's length** | Real wave-makers set it apart from the height (Wavegarden's makers say the number of modules sets the wave's length and power), and a longer wave plunges harder. Here the modules push a solitary wave, whose length follows from its height, so this lever is **not in the model** | literature |
 
-The first four change the wave's cross-section and are what a slice measures. The last needs the
-whole pool. A wedge in the ocean comes from two crests meeting: a wave and its reflection off a
-jetty (The Wedge, Newport), or refraction round a shoal that focuses onto one point. The 3D
-preview already showed a small one: at the V's point the two arms' crests meet, and the wave stood
-3.5 m against 3.0 m along the arm.
+How real pools make their menu: from one floor, by the wave-maker and by zones of the floor.
+Wavegarden's Cove has more than 20 settings in six groups (bays, Waikiki, Malibu, turns,
+barrels, airs), each in 3 or 4 sizes and 2 or 3 peel speeds, with an expert take-off at the point
+and a whitewater "bay" for beginners. Surfloch, American Wave Machines and Endless Surf make their
+wave types, A-frame and point-break modes among them, from the order and timing in which their
+chambers fire. Surf Lakes sends its swells over four different breaks. So the wave's height and the
+firing are levers to try here, not only the floor.
+
+### What a spilling wave needs
+
+Grilli, Svendsen and Subramanya (1997) sorted solitary waves on plane slopes by
+`S₀ = 1.521 s / √(H₀/h₀)`, with `s` the slope and `H₀/h₀` the wave's height against the depth it
+starts in: spilling below 0.025, plunging from 0.025 to 0.30, surging from 0.30 to 0.37, no
+breaking above (thresholds as the papers citing it give them; to be read from the paper itself in
+step 1). For the slices' wave, `H₀/h₀` = 0.3:
+
+| Slope | 1 in 30 | 1 in 20 | 1 in 15 | 1 in 10 | 1 in 8 | 1 in 6 |
+|---|---|---|---|---|---|---|
+| `S₀` | 0.093 | 0.139 | 0.185 | 0.278 | 0.347 | 0.463 |
+| On a plane slope | plunges | plunges | plunges | plunges | surges | does not break |
+
+A solitary wave spills only on slopes gentler than about 1 in 100 (1 in 96 to 1 in 136 for
+`H₀/h₀` from 0.4 to 0.2), far too long for a pool. Two readings: a mellow wave here has to come
+from a deep shelf and a smaller wave, not from a gentle ramp; and on a reef the shelf, not the
+ramp, decides the break (at 1 in 6 the plane slope would not break the wave at all, and every
+slice at 1 in 6 broke on the shelf).
+
+### What the box allows
+
+**The slowest peel.** Along a straight reef the peel is `c / sin θ ≥ c`, with
+`c = √(g (depth + H))` the wave's speed in the basin's 6 m. However the reef is turned, no wave in
+the box peels slower than that:
+
+| Wave | 0 (the limit) | 1.2 m | 1.6 m | 2.2 m |
+|---|---|---|---|---|
+| `c` | 7.7 m/s | 8.4 m/s | 8.6 m/s | 9.0 m/s |
+| The model, about 6% slower | 7.2 m/s | 7.9 m/s | 8.1 m/s | 8.4 m/s |
+
+So a mellow wave cannot be a slow green wave peeling at 5 to 7 m/s in this box. Learner waves in
+real pools are slow because they are small and break in shallow water near the shore, where they
+are mostly ridden straight ahead as whitewater. Its peel angle can be wide; its peel speed stays
+near the limit above.
+
+**The gentlest ramp.** The reef's foot runs back from its point (25 m from the modules) at the
+reef's angle, so a wider angle leaves less of the pool for the ramp before the beach. The gentlest
+last ramp that ends before the beach at the side wall, from 6 m (with no room left for the shelf
+the wave breaks on, so the real limit is a little steeper):
+
+| Reef angle | Peel by `c / sin θ`, 2.2 m | Shelf 0.6 m | Shelf 0.92 m | Shelf 1.5 m | Shelf 2.2 m |
+|---|---|---|---|---|---|
+| 50° | 11.7 m/s | 1 in 17 | 1 in 18 | 1 in 20 | 1 in 24 |
+| 55° | 10.9 m/s | 1 in 14 | 1 in 15 | 1 in 16 | 1 in 19 |
+| 60° | 10.4 m/s | 1 in 10 | 1 in 11 | 1 in 12 | 1 in 15 |
+| 66° (basin A big) | 9.8 m/s | 1 in 6.0 | 1 in 6.4 | 1 in 7.3 | 1 in 8.6 |
+| 70° | 9.5 m/s | 1 in 3.2 | 1 in 3.4 | 1 in 3.8 | 1 in 4.5 |
+
+Basin A big's 1 in 6 at 66° nearly fills its box already. A gentler ramp needs a narrower angle
+and so a faster peel, a reef point nearer the modules, or a longer box (a decision below). Slices
+are not limited by this: they are a strip, as long as the ramp needs.
 
 ## What is there already
 
-Ten slices of one 1.2 m solitary wave over 4 m of water (Froude's rule makes them every size:
-basin A big is this at 1.8 times), all on one efficiency core in 6 to 9 minutes each:
+Ten slices of one 1.2 m solitary wave over 4 m of water, on eight floors (two run again with finer
+nodes, which moved nothing that matters here). Froude's rule makes them every size. Basin A big,
+scaled to 4 m of water, is 1 in 6 to a shelf of 0.61 m under a 1.47 m wave: near the 1 in 6 to
+0.48 m floor, with a deeper shelf and a wave higher against the depth, so not one of them. All ran
+on one efficiency core in 6 to 25 minutes each:
 
-| Floor | Shelf / H | Tube area / H² | Vortex ratio | Lip thrown |
-|---|---|---|---|---|
-| 1 in 3 to 0.48 m | 0.40 | 0.01: lands on its own face | 3.02 | 4.0 m |
-| 1 in 4 to 0.48 m | 0.40 | 0.25 | 2.04 | 4.2 m |
-| 1 in 5 to 0.40 m | 0.31 | 0.21 | 2.01 | 4.0 m |
-| 1 in 6 to 0.36 m | 0.28 | 0.20 | 2.00 | 3.8 m |
-| 1 in 6 to 0.48 m | 0.39 | 0.27 | 2.09 | 4.2 m |
-| 1 in 8 to 0.60 m | 0.47 | 0.30 | 2.18 | 4.7 m |
-| 1 in 10 to 0.48 m | 0.36 | 0.30 | 2.31 | 4.6 m |
-| 1 in 15 to 1.6 m, 1 in 6 to 0.5 m | 0.37 | 0.31 | 2.17 | 4.6 m |
+| Floor | Shelf / H | Breaks past the shelf's edge | Tube area / H² | Vortex ratio | Lip thrown |
+|---|---|---|---|---|---|
+| 1 in 3 to 0.48 m | 0.40 | 8.1 m | 0.01: lands on its own face | 3.02 | 3.3 H |
+| 1 in 4 to 0.48 m | 0.40 | 7.2 m | 0.25 | 2.04 | 3.4 H |
+| 1 in 5 to 0.40 m | 0.31 | 5.4 m | 0.20 | 2.01 | 3.0 H |
+| 1 in 6 to 0.36 m | 0.28 | 4.2 m | 0.20 | 2.00 | 2.9 H |
+| 1 in 6 to 0.48 m | 0.39 | 5.6 m | 0.27 | 2.09 | 3.4 H |
+| 1 in 8 to 0.60 m | 0.47 | 5.4 m | 0.30 | 2.18 | 3.7 H |
+| 1 in 10 to 0.48 m | 0.36 | 2.8 m | 0.30 | 2.31 | 3.4 H |
+| 1 in 15 to 1.6 m, 1 in 6 to 0.5 m | 0.37 | 4.1 m | 0.31 | 2.17 | 3.5 H |
 
-(H is the crest above still water when the face stands vertical; out/pool/r*.) All but the 1 in 3
-are barrels inside the Surf Ranch's measured 0.20 to 0.42. The map is filled only in its barrel
-corner: nothing gentler than 1 in 15, no shelf deeper than half the wave, no other wave height,
-and no reef that is not a straight V.
+(H is the crest above still water when the face stands vertical, 1.20 to 1.34 m here; the break is
+where the face stands vertical; out/pool/r*.) All but the 1 in 3 are barrels inside the Surf
+Ranch's measured 0.20 to 0.42. The map is filled only in its barrel corner: shelves from 0.28 to
+0.47 H, one wave height against the depth, and no reef that is not a straight V. The lip's
+*thickness* has not been measured on any of them.
 
 ## How each wave is told apart
 
-From the slice, as it already measures every break (no new code):
+From the slice, as it already measures every break:
 
-- **Whether it breaks**, and where against the shelf's edge (on the ramp, at the edge, or on the
-  shelf, and how far on).
-- **The tube**: its area against the height squared (A/H²), and its shape, the vortex ratio.
-- **The lip**: how far it is thrown, and how thick it is where it leaves the crest (from the
-  frames; a short addition to the slice's measures if the frames are not enough).
+- **Whether it breaks**, and where: on the ramp, at the shelf's edge, or on the shelf and how far on.
+- **The tube**: its area against the height squared (A/H²), and its shape, the vortex ratio
+  ([results.md](results.md) found the ratio a weak measure; it is reported, not aimed at).
+- **The lip**: how far it is thrown, in heights.
 - **The face**: its steepest angle, and how long it stays steeper than 30° before the lip leaves,
   which is the time a surfer has on it.
 
-From the pool run, as it already measures: the peel speed, the ride's length, the height along
-the break line, and how long the pool takes to calm.
+New, and needed for the heavy wave: **the lip's thickness** where it leaves the crest, against the
+height. A short addition to the slice's measures (step 2).
 
-The menu, as numbers to aim at (pool scale, the 2.2 m wave):
+From the pool run, as it already measures: the peel speed and the **peel angle**
+(`peel_angle_deg`), the ride's length, the height along the break line, and how long the pool
+takes to calm. Surf science ranks waves by skill from the peel angle and the height (Hutt, Black
+and Mead 2001; their table is still to be read: summaries put beginners at 70° to 90° and good
+surfers at 30° to 50°). The peel angle does not change with size, as the peel speed does, so the
+menu's targets use it alongside the speed.
 
-| Wave | Breaks | A/H² | Lip | Peel | For |
-|---|---|---|---|---|---|
-| **Mellow** | on the shelf, softly; a lip under a fifth of the height thick, or none | under 0.1, or no tube | short | 5 to 7 m/s | learners, turns |
-| **Barrel** | at the shelf's edge | 0.25 to 0.35 | 4 to 5 heights | 8 to 9.5 m/s | basin A big as it is |
-| **Heavy** | at the shelf's edge, over a shallow shelf | 0.3 to 0.42, round (vortex ratio under 2) | thick, thrown far | 8 to 9.5 m/s | experts |
-| **Wedge** | a section 20 to 40% taller than the rest of the arm, on a bend of the reef | as the barrel or more | | the peak in a few metres, then the arm's peel | a take-off peak |
+The menu, as numbers to aim at (pool scale):
 
-These are a starting point for Max to change, not a pool designer's numbers.
+| Wave | Height | Breaks | A/H² | Lip | Peel | For |
+|---|---|---|---|---|---|---|
+| **Mellow** | smaller: 1.2 to 1.6 m | late, well onto a deep shelf (about 0.8 to 1.2 H) | under 0.15, or no tube | thin, thrown under 2.5 H | as slow as the box allows (about 8 to 9 m/s); a wide peel angle | learners, turns |
+| **Barrel** | 2.2 m | on the shelf, a few metres past its edge | 0.25 to 0.35 | thrown 3 to 3.7 H | 8 to 9.5 m/s | basin A big as it is |
+| **Heavy** | 2.2 m or more | over a shallow shelf (0.3 H or less) | 0.25 or more | thick (a guess: over 0.3 H where it leaves the crest) | 8 to 9.5 m/s | experts |
+| **Wedge** | 2.2 m | a section 20 to 40% taller than the rest of the arm | as the barrel or more | | the peak in a few metres, then the arm's peel | a take-off peak |
+
+Two of these are uncertain on the evidence already in hand. **Heavy:** the slices say a shallower
+shelf gives a *smaller* tube and a *shorter* throw, so a shallow shelf alone may not make a heavier
+wave by these measures; a heavy wave may show only in the lip's thickness, which is why it is
+measured first. **Mellow:** its peel cannot be slow in this box (above), so it is gentle in how it
+breaks and in its size, not in its speed. These targets are a starting point for Max to change,
+not a pool designer's numbers.
 
 ## The steps
 
-### 1. Check the slice against a published map (no new code, about 1 hour)
+### 1. Check the slice against Grilli (no new code, about 1 to 2 hours)
 
-Grilli, Svendsen and Subramanya (1997) ran solitary waves up plane slopes with a fully nonlinear
-potential-flow model, the physics waveslice solves, and gave which slopes and heights spill,
-plunge or surge, by one slope parameter. Four of their cases rerun as slices (a plane slope to
-the shore, no shelf) should land in the same classes. This is the check that the slice can tell
-a spilling wave from a plunging one at all, before trusting it with the mellow end. (Their exact
-parameter and its limits are to be read from the paper before running, not taken from memory.)
+Four plane slopes to the shore, no shelf, `H₀/h₀` = 0.3: 1 in 8 (surging), 1 in 15 and 1 in 35
+(plunging), and one spilling case near 1 in 120. They should land in Grilli's classes, read from
+the paper itself before running, with their exact `S₀`. This says whether the slice can tell a
+spilling wave from a plunging one at all, before it is trusted with the mellow end. The spilling
+slope is long, 480 m of ramp from 4 m: if the slice's first steps say it would pass 30 minutes, it
+refuses, and then the check covers plunging and surging only and the slice's spilling is unknown.
 
-### 2. The cross-section map (slices, about 3 to 4 hours in batches)
+### 2. The lip's thickness (small new code, then no runs)
 
-A grid over the two main levers, under the same 1.2 m wave in 4 m as the ten slices above:
+The lip's thickness where it leaves the crest, against the height: a new measure in the slice's
+results, with a test on a frame of known shape, then read from the ten slices already run (their
+frames are saved). Before step 3, so every new slice has it.
 
-- the last ramp: 1 in 4, 6, 10, 15, 20, 30;
-- the shelf: 0.3, 0.5, 0.75, 1.0 and 1.2 times the wave's height.
+### 3. Wave height on basin A big's floor (slices, about 1 hour)
 
-24 floors, of which 5 are run already, so about 19 slices, then the wave's height at 0.2 and 0.4
-of the depth on the three floors nearest each menu wave (6 more). The gentle ramps are longer runs:
-6 to 9 minutes at 1 in 6 to 1 in 15, probably 10 to 20 at 1 in 20 and 1 in 30 (the slice refuses
-any its first steps say would pass 30 minutes). Each batch of about an hour starts only with
-Max's go-ahead, at a nominal thermal state, one at a time as every slice runs.
+Basin A big's floor as it is, 1 in 6 to a shelf of 0.92 m in 6 m, under waves of 1.0, 1.4, 1.8,
+2.2 and 2.6 m (run at slice scale under 4 m, as Froude's rule allows): the shelf from 0.35 to 0.9
+times the wave's height as made (a little less against the height when the face stands vertical,
+as the table above counts it), and `H₀/h₀` from 0.17 to 0.43. Five slices, the 2.2 m one a check on the existing run. The first
+map of what the wave-maker's height alone does on one floor, and the first look at a shelf deeper
+than half the wave.
 
-Out of it: a chart of A/H², lip and break position over slope and shelf depth (in the repo's
-chart style), the edges between spilling, plunging and landing on the face, and a first floor
-for each menu wave.
+### 4. The cross-section map (slices, about 3 hours in batches)
 
-### 3. The menu as pools (pool runs, about 3 hours in batches)
+A grid over the floor's two levers, under the 1.2 m wave in 4 m:
 
-Each of the four floors at basin A big's size (2.2 m in 6 m) as a pool file, its reef's angle set
-from its own wave speed over the shelf so the peel lands in the band wanted (the peel is the
-crest's speed over the sine of the angle: within 1% on a long reef in step 5, about 6% slow
-in basin A, so the angle is set for 6% more). A pool run each,
-about 30 minutes at basin A big's size, and three slices along its break line through the
-existing hand-off (`wavesim slice --pool`), 5 minutes each. Writes `pools/menu-mellow.json`,
-`menu-barrel.json` (basin A big's), `menu-heavy.json`; then the numbers against the targets, and
-a floor moved and run again where one misses.
+- the last ramp: 1 in 3.5, 4, 6, 8, 10 (gentler ones plunge on a plane slope anyway, and from 1 in
+  10 on fit the box only at reef angles of 60° or less);
+- the shelf: 0.2, 0.3, 0.5, 0.75, 1.0 and 1.2 times the wave's height.
 
-### 4. The wedge (new code, then about 2 hours of runs)
+30 floors, of which about 6 are run already or by step 3, so about 24 slices, 6 to 15 minutes each.
+Each batch of about an hour starts only with Max's go-ahead, at a nominal thermal state, one at a
+time as every slice runs.
 
-The reef today is a straight foot, or two meeting in a point (`reef.point_m`, `angle_deg`). A
-wedge needs a reef that focuses part of the crest: a **bulge** in the foot, a short stretch where
-it steps out towards the wave-maker and back (its place along the arm, how far out, how long).
-The crest slows first over the bulge, turns in round it, and its two sides meet behind its tip,
-the same refraction that makes ocean peaks over a shoal. In code: an optional `reef.bulges` list
-in `pools/*.json`, the floor's depth found from the distance to the bent foot, checks that the
-bulge stays inside the pool, and tests on the floor it gives. The depth-averaged pool model
-carries refraction and the meeting of crests, which is what makes the peak; the slice through it
-gives the peak's shape. Two or three bulges (how far out and how long) against the plain arm,
-then `pools/menu-wedge.json`.
+Out of it: a chart of A/H², the lip's throw and thickness and where it breaks, over slope and shelf
+depth (in the repo's chart style); the edges between plunging, landing on the face, and not
+breaking before the shelf's end; and a first floor and height for each menu wave.
 
-The V's own point is a wedge already; a second, cheaper way is a sharper V near the point. Both
-are tried before the bulge is built, in case either alone gives the peak wanted.
+### 5. The menu as pools (pool runs, about 3 hours in batches)
 
-### 5. A 3D check of the one that matters most (laptop, one night)
+Each wave in the box as a pool file: its floor, its height, and a reef angle set from its own
+wave's speed so the peel lands in its band (the peel is `c / sin θ`, about 6% slow in basin A, so
+the angle is set for 6% more), checked against the gentlest-ramp table above. A pool run each,
+about 30 minutes at basin A big's size, and three slices along its break line through the existing
+hand-off (`wavesim slice --pool`), 5 minutes each. Writes `pools/menu-mellow.json`,
+`menu-barrel.json` (basin A big's), `menu-heavy.json`; then the numbers against the targets, and a
+floor moved and run again where one misses. A mellow wave of 1.2 m is the smallest a pool run at
+0.5 m cells can make (2.4 cells per height).
+
+### 6. The wedge (small new code first, then about 2 hours of runs)
+
+Three ways, cheapest first, each run against the plain arm:
+
+1. **The V's point, sharper.** A narrower angle near the point, where the arms' crests meet. A
+   second ramp of the reef, no new code.
+2. **Firing to a focus.** Each module fires so its wave reaches one chosen place on the arm at the
+   same time as its neighbours': a converging crest, taller where it meets, the effect step 11
+   found by accident. New: an optional `modules.focus_m` (the place, `x` and `y`) in
+   `pools/*.json`, the delays from the distances, checks that the place is inside the half and
+   that the tallest wave stays clear of breaking where it is made, and tests on the delays. Step 11
+   found a turn fades over long distances in a half 60 m wide, so the focus is tried near the
+   modules' end of the arm first. The half is mirrored, so one focus is a wedge on each arm.
+3. **A bulge in the reef**, only if neither gives the peak wanted: a short stretch where the foot
+   steps out towards the modules and back, so the crest bends round it and its two sides meet
+   behind its tip, the same refraction that makes ocean peaks over a shoal. An optional
+   `reef.bulges` list, the floor's depth from the distance to the bent foot, checks, and tests.
+
+The depth-averaged pool model carries refraction and the meeting of crests, which is what makes
+the peak; the slice through it gives the peak's shape. Then `pools/menu-wedge.json`.
+
+### 7. A 3D check of the one that matters most (laptop, one night)
 
 The barrel has its 3D run. Of the others, the one Max picks runs as `basin-peel.c` runs (level 11,
-one night, on power), to see its lip and splash computed with air. A bulge needs the case to
-build the bent foot too, a small change.
+one night, on power), to see its lip and splash computed with air. A bulge or a focused firing
+needs the case to build it too, a small change.
 
-### 6. In the viewer
+### 8. In the viewer
 
 Every menu pool opens in the viewer as any pool does, with its slices' tubes. A row of the four
 side by side, or a switch between them on one page, is a later choice.
@@ -144,11 +239,13 @@ side by side, or a switch between them on one page, is a later choice.
 
 | Step | What runs | Where | About |
 |---|---|---|---|
-| 1. Check against Grilli | 4 slices | laptop, one efficiency core | 1 h |
-| 2. Cross-section map | about 25 slices | laptop, one efficiency core, batches of 1 h | 3 to 4 h |
-| 3. The menu as pools | 3 pool runs and 9 slices | laptop, up to 4 efficiency cores | 3 h |
-| 4. The wedge | code, then 3 to 4 pool runs and slices | laptop | a day's code, 2 h of runs |
-| 5. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
+| 1. Check against Grilli | 4 slices | laptop, one efficiency core | 1 to 2 h |
+| 2. The lip's thickness | code and tests only | | half a day's code |
+| 3. Wave height on one floor | 5 slices | laptop, one efficiency core | 1 h |
+| 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
+| 5. The menu as pools | 3 pool runs and 9 slices | laptop, up to 4 efficiency cores | 3 h |
+| 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
+| 7. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
 
 Every run is heavy by the laptop's rules: each batch is asked for first, at nominal, one at a
 time, through `wavesim slice` and `wavesim pool` with their defaults.
@@ -156,27 +253,41 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
 ## What it cannot say
 
 - **The slice stops when the lip lands.** It says how a wave breaks, not how the broken wave
-  rolls on; a mellow wave's long crumbling white water is past its end. The pool run carries
-  the broken wave, but only as a depth-averaged bore.
+  rolls on; a mellow wave's long whitewater, which is what learners in real pools mostly ride, is
+  past its end. The pool run carries the broken wave, but only as a depth-averaged bore.
 - **A spilling crest is small.** The slice resolves it only as finely as its nodes; step 1 says
   whether that is fine enough.
+- **One kind of wave.** The modules push a solitary wave, so its length follows from its height. A
+  real wave-maker sets the length too, and a longer wave breaks harder; that lever is out of reach
+  until the modules can push other shapes.
+- **No slow peel in this box.** Along a straight reef nothing peels slower than the wave's own
+  speed in 6 m of water, about 8 m/s in the model.
 - **No wind, no current, no second wave.** One wave into still water, as every pool run here.
 - **The menu's targets are first guesses.** What counts as mellow or heavy is a pool designer's
   call and a surfer's; the numbers above are there to be changed.
 
 ## Decisions for Max
 
-1. **The targets.** Are the four waves and their numbers the menu wanted, or is it, say, two
-   levels of barrel and a mellow one?
-2. **One wave size, or the mellow one smaller.** Real pools make their learner waves smaller as
-   well as softer. The plan keeps 2.2 m for all so the reef alone is compared; a smaller mellow
-   wave is one more pool run.
-3. **The wedge's code** (step 4): worth building, or the V's point and a sharper V only?
-4. **One PR for steps 1 to 3**, and the wedge in a second, or all in one.
+1. **The targets.** Are the four waves and their numbers the menu wanted?
+2. **The box.** Keep basin A big's 270 m, which allows a ramp gentler than 1 in 6 only with a
+   narrower reef angle and a faster peel, or let a wave's box grow longer where its floor needs it.
+3. **The lip's thickness** (step 2) before the map, as the heavy wave rests on it.
+4. **The wedge's order** (step 6): all three ways, or stop at the first that gives the peak.
+5. **The PRs.** One PR for steps 1 to 5 and the wedge in a second, or all in one.
 
 ## References
 
 - S. T. Grilli, I. A. Svendsen and R. Subramanya (1997), Breaking criterion and characteristics
   for solitary waves on slopes, *Journal of Waterway, Port, Coastal, and Ocean Engineering* 123(3),
-  102–112.
-- The tube measures and the Surf Ranch numbers: [results.md](results.md) ("What to aim at").
+  102–112. The thresholds above are as the papers citing it give them; step 1 reads them from the
+  paper.
+- J. A. Hutt, K. P. Black and S. T. Mead (2001), Classification of surf breaks in relation to
+  surfing skill, *Journal of Coastal Research* SI 29, 66–81 (peel angle by skill; table not yet read).
+- The tube measures, the vortex ratio and the Surf Ranch numbers: [results.md](results.md) ("What
+  to aim at").
+- How real pools make their menus, from Wave Pool Magazine: [How the Wavegarden Cove
+  works](https://wavepoolmag.com/how-the-wavegarden-cove-works/) (2025), [Wavegarden opens up about
+  wave menu](https://wavepoolmag.com/?p=11974) (2022), [How do wave pools work? 20+ wave
+  technology companies](https://wavepoolmag.com/how-wave-pools-work-20-wave-technology-companies/)
+  (2025); and [Blooloop on Wavegarden's wave
+  menu](https://blooloop.com/water-parks/news/wavegarden-wave-menu/) (2022).
