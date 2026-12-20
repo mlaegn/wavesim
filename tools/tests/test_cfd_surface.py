@@ -152,3 +152,31 @@ def test_smoothing_flattens_a_step_and_holds_the_edges():
     assert np.array_equal(p[edge], pts[edge])
     assert s[middle] < 4.0 and np.isclose(s.sum(), 10.0, rtol=0.3)
 
+
+
+def test_small_gaps_are_closed_facing_up_and_the_outer_edge_is_not():
+    pts, tris = sheet(size=0.8)  # corners 10 cm apart: the gap is 0.68 m round
+    middle = 4 * 9 + 4
+    holed = tris[~(tris == middle).any(axis=1)]
+    closed = cfd_surface.close_gaps(pts, holed)
+    # The six triangles round the middle corner went; its ring of six open edges gets four.
+    assert len(closed) == len(holed) + 4
+    _, count = cfd_surface.edges_of(closed)
+    assert (count == 1).sum() == 4 * 8  # only the sheet's own outer edge is open
+    a, b, c = pts[closed[:, 0]], pts[closed[:, 1]], pts[closed[:, 2]]
+    assert (np.cross(b - a, c - a)[:, 1] > 0).all()
+    # The same gap at 50 cm spacing is 3.4 m round: too big to be a seam, left open.
+    big, big_tris = sheet()
+    big_holed = big_tris[~(big_tris == middle).any(axis=1)]
+    assert len(cfd_surface.close_gaps(big, big_holed)) == len(big_holed)
+
+
+def test_a_crack_between_two_cells_is_stitched():
+    """Two cells' facets whose shared edge's corners came out 6 cm apart (finest cell 12.5 cm)."""
+    pts = np.array([[0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 0, 0],
+                    [1.06, 0, 0], [1.06, 0, 1], [2, 0, 1], [2, 0, 0]], float)
+    tris = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+    first, label, t = cfd_surface.stitch(pts, tris, 0.7 * 0.125)
+    assert len(first) == 6 and len(t) == 4
+    _, count = cfd_surface.edges_of(t)
+    assert (count == 2).sum() == 3  # each square's diagonal, and the edge they now share

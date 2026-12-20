@@ -12,7 +12,12 @@ together. Each frame becomes a mesh the viewer reads straight into the GPU:
 - corners closer than a quarter of the finest cell become one (in chains), so the mesh is joined
   where neighbouring cells' facets meet and can be shaded smoothly; triangles that shrink to a line are
   dropped; a joined corner's speed is the mean of the speeds written for it;
+- cracks are stitched: neighbouring cells' facets are cut separately and do not always meet, by
+  up to about half a cell, so corners on open edges within 0.7 of the finest cell of each other
+  are joined too. Through those cracks the lip showed the black sky behind it as dark specks;
 - the water is turned to face out (up, where it is near its still level);
+- small gaps left are closed: a loop of at most 16 open edges, under a metre round, is filled
+  with triangles;
 - pieces smaller than a metre across are taken out of the mesh. A piece facing outwards is a drop
   of spray and is kept as a ball (its centre, the radius of a sphere of its area, its mean speed);
   one facing inwards is a bubble of air under the water and is left out;
@@ -129,6 +134,69 @@ def edges_of(tris: np.ndarray) -> np.ndarray:
     return np.unique(e, axis=0, return_counts=True)
 
 
+#: Corners on open edges this close, as a share of the finest cell, are stitched together.
+STITCH = 0.7
+
+
+def stitch(points: np.ndarray, tris: np.ndarray, within: float):
+    """Join corners on open edges within `within` of each other (in chains), and drop the
+    triangles left without area. Returns the corners kept and, for every corner, its new number."""
+    n = len(points)
+    e, count = edges_of(tris)
+    rim = np.unique(e[count == 1].reshape(-1))
+    pairs = cKDTree(points[rim]).query_pairs(within, output_type="ndarray")
+    graph = coo_matrix((np.ones(len(pairs)), (rim[pairs[:, 0]], rim[pairs[:, 1]])), shape=(n, n))
+    _, label = connected_components(graph, directed=False)
+    _, first = np.unique(label, return_index=True)
+    t = label[tris]
+    whole = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
+    return first, label, t[whole]
+
+
+#: The largest gap closed: its open edges, and its length round.
+GAP_EDGES = 16
+GAP_M = 1.0
+
+
+def close_gaps(points, tris):
+    """The triangles with every small gap filled: each loop of open edges (followed the way the
+    triangles beside it run) of at most GAP_EDGES edges and GAP_M round, fanned from its first
+    corner and wound to face the way its neighbours do. Loops through a corner where two open
+    edges leave are left alone."""
+    directed = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    e, count = edges_of(tris)
+    open_set = {(int(a), int(b)) for a, b in e[count == 1]}
+    nxt: dict[int, int] = {}
+    branching: set[int] = set()
+    for a, b in directed:
+        a, b = int(a), int(b)
+        if (min(a, b), max(a, b)) in open_set:
+            if a in nxt:
+                branching.add(a)
+            nxt[a] = b
+    seen: set[int] = set()
+    fill = []
+    for start in nxt:
+        if start in seen or start in branching:
+            continue
+        loop = [start]
+        v = nxt[start]
+        while v != start and v in nxt and v not in branching and v not in seen and len(loop) <= GAP_EDGES:
+            loop.append(v)
+            v = nxt[v]
+        seen.update(loop)
+        if v != start or len(loop) < 3 or len(loop) > GAP_EDGES:
+            continue
+        ring = points[loop]
+        if np.linalg.norm(ring - np.roll(ring, -1, axis=0), axis=1).sum() > GAP_M:
+            continue
+        # The loop runs as the triangles beside it do, so a triangle filling it runs backwards.
+        fill += [[loop[0], loop[i + 1], loop[i]] for i in range(1, len(loop) - 1)]
+    if not fill:
+        return tris
+    return np.concatenate([tris, np.asarray(fill, dtype=tris.dtype)])
+
+
 def split_drops(points, tris, speeds):
     """The mesh without the pieces under DROP_M across, its corners renumbered, and the drops
     among those pieces: x, y, z, radius, speed (0 if the run has no speeds)."""
@@ -215,12 +283,17 @@ def convert(run: Path, out: Path) -> dict:
         points, tris, speeds = weld(
             corners[:, :3], triangulate(counts), case["dx"] / 4, corners[:, 3] if has_speed else None
         )
+        first, label, tris = stitch(points, tris, STITCH * case["dx"])
+        if speeds is not None:
+            speeds = np.bincount(label, weights=speeds) / np.bincount(label)
+        points = points[first]
         norm = normals(points, tris)
         # Basilisk orders each polygon's corners the same way round, but which way depends on how
         # the normal is defined: make the water near its still level face up.
         calm = np.abs(points[:, 1]) < 0.15
         if calm.any() and norm[calm, 1].mean() < 0:
             tris = tris[:, [0, 2, 1]]
+        tris = close_gaps(points, tris)
         points, tris, speeds, drops = split_drops(points, tris, speeds)
         points, speeds = smooth(points, tris, speeds)
         norm = normals(points, tris)
