@@ -96,22 +96,22 @@ scaled to 4 m of water, is 1 in 6 to a shelf of 0.61 m under a 1.47 m wave: near
 0.48 m floor, with a deeper shelf and a wave higher against the depth, so not one of them. All ran
 on one efficiency core in 6 to 25 minutes each:
 
-| Floor | Shelf / H | Breaks past the shelf's edge | Tube area / H² | Vortex ratio | Lip thrown |
-|---|---|---|---|---|---|
-| 1 in 3 to 0.48 m | 0.40 | 8.1 m | 0.01: lands on its own face | 3.02 | 3.3 H |
-| 1 in 4 to 0.48 m | 0.40 | 7.2 m | 0.25 | 2.04 | 3.4 H |
-| 1 in 5 to 0.40 m | 0.31 | 5.4 m | 0.20 | 2.01 | 3.0 H |
-| 1 in 6 to 0.36 m | 0.28 | 4.2 m | 0.20 | 2.00 | 2.9 H |
-| 1 in 6 to 0.48 m | 0.39 | 5.6 m | 0.27 | 2.09 | 3.4 H |
-| 1 in 8 to 0.60 m | 0.47 | 5.4 m | 0.30 | 2.18 | 3.7 H |
-| 1 in 10 to 0.48 m | 0.36 | 2.8 m | 0.30 | 2.31 | 3.4 H |
-| 1 in 15 to 1.6 m, 1 in 6 to 0.5 m | 0.37 | 4.1 m | 0.31 | 2.17 | 3.5 H |
+| Floor | Shelf / H | Breaks past the shelf's edge | Tube area / H² | Vortex ratio | Lip thrown | Lip over the roof | Lip's curtain |
+|---|---|---|---|---|---|---|---|
+| 1 in 3 to 0.48 m | 0.40 | 8.1 m | 0.01: lands on its own face | 3.02 | 3.3 H | none: no tube | none |
+| 1 in 4 to 0.48 m | 0.40 | 7.2 m | 0.25 | 2.04 | 3.4 H | 0.23 H | 0.09 H |
+| 1 in 5 to 0.40 m | 0.31 | 5.4 m | 0.20 | 2.01 | 3.0 H | 0.21 H | 0.10 H |
+| 1 in 6 to 0.36 m | 0.28 | 4.2 m | 0.20 | 2.00 | 2.9 H | 0.24 H | 0.10 H |
+| 1 in 6 to 0.48 m | 0.39 | 5.6 m | 0.27 | 2.09 | 3.4 H | 0.25 H | 0.10 H |
+| 1 in 8 to 0.60 m | 0.47 | 5.4 m | 0.30 | 2.18 | 3.7 H | 0.24 H | 0.11 H |
+| 1 in 10 to 0.48 m | 0.36 | 2.8 m | 0.30 | 2.31 | 3.4 H | 0.30 H | 0.15 H |
+| 1 in 15 to 1.6 m, 1 in 6 to 0.5 m | 0.37 | 4.1 m | 0.31 | 2.17 | 3.5 H | 0.29 H | 0.13 H |
 
 (H is the crest above still water when the face stands vertical, 1.20 to 1.34 m here; the break is
 where the face stands vertical; out/pool/r*.) All but the 1 in 3 are barrels inside the Surf
 Ranch's measured 0.20 to 0.42. The map is filled only in its barrel corner: shelves from 0.28 to
-0.47 H, one wave height against the depth, and no reef that is not a straight V. The lip's
-*thickness* has not been measured on any of them.
+0.47 H, one wave height against the depth, and no reef that is not a straight V. The lip's two
+thicknesses were measured from their saved last frames in step 2.
 
 ## How each wave is told apart
 
@@ -120,12 +120,10 @@ From the slice, as it already measures every break:
 - **Whether it breaks**, and where: on the ramp, at the shelf's edge, or on the shelf and how far on.
 - **The tube**: its area against the height squared (A/H²), and its shape, the vortex ratio
   ([results.md](results.md) found the ratio a weak measure; it is reported, not aimed at).
-- **The lip**: how far it is thrown, in heights.
+- **The lip**: how far it is thrown, and how thick it is over the tube's roof and down its
+  front (step 2), in heights.
 - **The face**: its steepest angle, and how long it stays steeper than 30° before the lip leaves,
   which is the time a surfer has on it.
-
-New, and needed for the heavy wave: **the lip's thickness** where it leaves the crest, against the
-height. A short addition to the slice's measures (step 2).
 
 From the pool run, as it already measures: the peel speed and the **peel angle**
 (`peel_angle_deg`), the ride's length, the height along the break line, and how long the pool
@@ -138,15 +136,16 @@ The menu, as numbers to aim at (pool scale):
 
 | Wave | Height | Breaks | A/H² | Lip | Peel | For |
 |---|---|---|---|---|---|---|
-| **Mellow** | smaller: 1.2 to 1.6 m | late, well onto a deep shelf (about 0.8 to 1.2 H) | under 0.15, or no tube | thin, thrown under 2.5 H | as slow as the box allows (about 8 to 9 m/s); a wide peel angle | learners, turns |
-| **Barrel** | 2.2 m | on the shelf, a few metres past its edge | 0.25 to 0.35 | thrown 3 to 3.7 H | 8 to 9.5 m/s | basin A big as it is |
-| **Heavy** | 2.2 m or more | over a shallow shelf (0.3 H or less) | 0.25 or more | thick (a guess: over 0.3 H where it leaves the crest) | 8 to 9.5 m/s | experts |
+| **Mellow** | smaller: 1.2 to 1.6 m | late, well onto a deep shelf (about 0.8 to 1.2 H) | under 0.15, or no tube | thin (a guess: curtain under 0.07 H), thrown under 2.5 H | as slow as the box allows (about 8 to 9 m/s); a wide peel angle | learners, turns |
+| **Barrel** | 2.2 m | on the shelf, a few metres past its edge | 0.25 to 0.35 | thrown 3 to 3.7 H; 0.2 to 0.3 H over the roof, a curtain of 0.1 to 0.18 H | 8 to 9.5 m/s | basin A big as it is |
+| **Heavy** | 2.2 m or more | to be found: the shelf alone did not thicken the lip (step 2) | 0.25 or more | thicker than any barrel so far (a guess: over 0.35 H over the roof, a curtain over 0.2 H) | 8 to 9.5 m/s | experts |
 | **Wedge** | 2.2 m | a section 20 to 40% taller than the rest of the arm | as the barrel or more | | the peak in a few metres, then the arm's peel | a take-off peak |
 
 Two of these are uncertain on the evidence already in hand. **Heavy:** the slices say a shallower
-shelf gives a *smaller* tube and a *shorter* throw, so a shallow shelf alone may not make a heavier
-wave by these measures; a heavy wave may show only in the lip's thickness, which is why it is
-measured first. **Mellow:** its peel cannot be slow in this box (above), so it is gentle in how it
+shelf gives a *smaller* tube and a *shorter* throw, and step 2 found it leaves the lip as thick as
+it was, so a shallow shelf alone does not make a heavier wave by any measure here. Step 2's hints
+for what might (a gentler last ramp, a wave higher against the depth, a longer wave) are what step
+3 and step 4 test. **Mellow:** its peel cannot be slow in this box (above), so it is gentle in how it
 breaks and in its size, not in its speed. These targets are a starting point for Max to change,
 not a pool designer's numbers.
 
@@ -183,11 +182,43 @@ tube near nothing, or do the nodes fail first? The breaking thresholds are still
 citing Grilli et al.: the paper's posted copy did not load on 2026-12-20 (server errors and
 timeouts).
 
-### 2. The lip's thickness (small new code, then no runs)
+### 2. The lip's thickness
 
-The lip's thickness where it leaves the crest, against the height: a new measure in the slice's
-results, with a test on a frame of known shape, then read from the ten slices already run (their
-frames are saved). Before step 3, so every new slice has it.
+*Done 2026-12-20: new code, no new runs.* Every slice now records two thicknesses of the lip at
+the moment it lands (`lip_roof` and `lip_curtain` in its `landing`, [data-format.md](../data-format.md)),
+and `wavesim tube` measures them again from the last frame of a slice written before them:
+
+- **Over the roof**: from the tube's highest point up to the wave's outer surface, where the lip
+  leaves the crest.
+- **The curtain**: across the falling lip halfway between where it lands and the tube's roof.
+
+Each is the shortest distance from the lip's underside to its outer side
+(`waveslice::Lip`, `crates/waveslice/src/tank.rs`). Tested on drawn lips: one of even thickness,
+0.2 m at both places within 5 mm, one thicker over the roof than down the front, each within 5 mm
+of the drawn value, and a loop whose highest point is one of its ends, which gives none. That
+last case is real: on some swells at Pipeline the landing the slice finds is the lip's end folding
+onto the lip, a sliver and not the tube, and on the 1 in 3 floor the lip lands on its own face. An
+earlier version measured such a sliver as a lip; the rule now leaves it out.
+
+From the ten pool slices (the table above), the two run again with nodes 0.14 m apart instead of
+0.2 m within 0.02 m of their first runs (1 in 6: 0.31 and 0.30 m over the roof, 0.12 and 0.12 m
+curtain; 1 in 10: 0.40 and 0.38 m, 0.20 and 0.21 m):
+
+- **The shelf's depth does not change the lip.** At 1 in 6, a shelf 0.28 H deep and one 0.39 H deep
+  give 0.24 and 0.25 H over the roof, and the same 0.10 H curtain.
+- **A gentler last ramp thickens it.** 1 in 10 gives 0.30 H and 0.15 H, against 0.21 to 0.25 H and
+  0.09 to 0.11 H from 1 in 4 to 1 in 8. So the two ways of calling a wave heavy disagree: the
+  steeper ramp makes the rounder tube (vortex ratio 2.0 against 2.3) and the thinner lip.
+- **A wave higher against the depth may thicken it.** Basin A big's three sections
+  (`out/slice-basin-a-big-y*`, a 2.2 m wave in 6 m, 0.37 of the depth) have a curtain of 0.17 to
+  0.18 H, basin A's (`out/slice-basin-a-y*`, 1.2 m in 4 m, 0.30) 0.12 to 0.13 H, with 0.25 to 0.29 H
+  over the roof in both. Their floors differ too, so this is a hint for step 3, not a finding.
+- **A longer wave may be what a heavy one needs.** The thickest lips measured are not pool waves:
+  a 12 s swell on plane slopes (`out/slice-plane-s0.151-2m12s`, `-s0.208-`), breaking into the
+  trough the wave before it left, gives 0.43 to 0.67 H over the roof and some of the roundest tubes
+  run here (vortex ratio 1.9 to 2.4). Their curtain moved from 0.29 to 0.78 m with the hand-off,
+  so only the roof is a hint. The pool's modules make one solitary wave with no trough ahead of
+  it, so this is out of reach until they can make other waves ("What it cannot say").
 
 ### 3. Wave height on basin A big's floor (slices, about 1 hour)
 
@@ -262,7 +293,7 @@ side by side, or a switch between them on one page, is a later choice.
 | Step | What runs | Where | About |
 |---|---|---|---|
 | 1. Check against Grilli | done from the existing checks | | |
-| 2. The lip's thickness | code and tests only | | half a day's code |
+| 2. The lip's thickness | done: code and tests only | | |
 | 3. Wave height on one floor | 5 slices | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
 | 5. The menu as pools | 3 pool runs and 9 slices | laptop, up to 4 efficiency cores | 3 h |
@@ -294,7 +325,8 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
 1. **The targets.** Are the four waves and their numbers the menu wanted?
 2. **The box.** Keep basin A big's 270 m, which allows a ramp gentler than 1 in 6 only with a
    narrower reef angle and a faster peel, or let a wave's box grow longer where its floor needs it.
-3. **The lip's thickness** (step 2) before the map, as the heavy wave rests on it.
+3. **The heavy wave.** Keep it on the menu, knowing the floor alone has not made a thicker lip so
+   far, or wait for steps 3 and 4.
 4. **The wedge's order** (step 6): all three ways, or stop at the first that gives the peak.
 5. **The PRs.** One PR for steps 1 to 5 and the wedge in a second, or all in one.
 
