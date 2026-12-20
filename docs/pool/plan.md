@@ -1288,7 +1288,12 @@ Points along the way where there is something to show:
   a peeling barrel.
   The run at basin A big's angle is planned in [cfd-run.md](cfd-run.md) (2026-12-18): a case
   that can restart and run on many cores, a smoke test and a one-night preview on the laptop, then
-  the full run on a rented machine if the preview is worth it.
+  the full run on a rented machine if the preview is worth it. The smoke test and the preview ran
+  the same day: the preview throws a barrel and peels.
+- **A wave menu** (planned 2026-12-20, [wave-menu.md](wave-menu.md)): the floors that make a
+  mellow wave, a barrel, a heavy one and a wedge from the same wave-maker, mapped with slices over
+  the last ramp's slope and the shelf's depth, then run as pools; the wedge needs a reef that
+  bends to focus the crest.
 
 ## Honest limits of the whole approach
 
