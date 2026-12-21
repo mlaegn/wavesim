@@ -138,7 +138,7 @@ The menu, as numbers to aim at (pool scale):
 |---|---|---|---|---|---|---|
 | **Mellow** | smaller: 1.2 to 1.6 m | late, well onto a deep shelf (about 0.8 to 1.2 H) | under 0.15, or no tube | thin (a guess: curtain under 0.07 H), thrown under 2.5 H | as slow as the box allows (about 8 to 9 m/s); a wide peel angle | learners, turns |
 | **Barrel** | 2.2 m | on the shelf, a few metres past its edge | 0.25 to 0.35 | thrown 3 to 3.7 H; 0.2 to 0.3 H over the roof, a curtain of 0.1 to 0.18 H | 8 to 9.5 m/s | basin A big as it is |
-| **Heavy** | 2.2 m or more | to be found: the shelf alone did not thicken the lip (step 2) | 0.25 or more | thicker than any barrel so far (a guess: over 0.35 H over the roof, a curtain over 0.2 H) | 8 to 9.5 m/s | experts |
+| **Heavy** | 2.2 m or more | at the edge of a shallow shelf (0.2 to 0.3 H) behind a gentle ramp (1 in 10), step 4 | 0.25 or more | thicker than any barrel so far (a guess: over 0.35 H over the roof, a curtain over 0.2 H) | 8 to 9.5 m/s | experts |
 | **Wedge** | 2.2 m | a section 20 to 40% taller than the rest of the arm | as the barrel or more | | the peak in a few metres, then the arm's peel | a take-off peak |
 
 Two of these are uncertain on the evidence already in hand. **Heavy:** the slices say a shallower
@@ -387,6 +387,57 @@ stopped:
   to three times as far onto the shelf). The ramp then sets where on the shelf it breaks. The
   heavy wave is not on this side of the map; batch 3, the shallow shelves (0.2 and 0.3 H), is
   where it could be.
+
+**Batch 3, the shallow shelves** (*run 2026-12-21: nine slices, one at a time on one efficiency
+core, 44 minutes in all (2.5 to 8.3 minutes each), nominal throughout, on battery from 99% to
+94%*). Shelves of 0.24 m (0.2 H) behind all five ramps and 0.36 m (0.3 H) behind 1 in 3.5, 4, 8
+and 10; 1 in 6 to 0.36 m was run before. Output in `out/pool/r{3.5,4,6,8,10}-0.24` and
+`out/pool/r{3.5,4,8,10}-0.36`. Every run landed for real (the contact below the lip's end) except
+1 in 4 to 0.36 m, which pinched just above the water, and is read from its last frame. With step
+2's slices at 0.4 H this completes the map. The lip over the roof / its curtain in H, the tube's
+A/H², and where the face stood vertical past the shelf's edge (slice scale):
+
+| Shelf | 1 in 3.5 | 1 in 4 | 1 in 6 | 1 in 8 | 1 in 10 |
+|---|---|---|---|---|---|
+| 0.2 H | 0.15 / 0.07, 0.09, 4.6 m | 0.15 / 0.08, 0.10, 4.2 m | 0.22 / 0.11, 0.14, 2.9 m | 0.29 / 0.17, 0.18, 1.7 m | **0.39 / 0.28**, 0.16, 0.7 m |
+| 0.3 H | 0.18 / 0.08, 0.16, 6.1 m | 0.18 / 0.09, pinched, 5.8 m | 0.24 / 0.10, 0.20, 4.2 m | 0.30 / 0.14, 0.25, 2.8 m | **0.33 / 0.21**, 0.25, 1.7 m |
+| 0.4 H (step 2) | | 0.23 / 0.09, 0.25 | 0.25 / 0.10, 0.27 | | 0.30 / 0.15, 0.30 |
+| 0.5 H (batch 2) | 0.21 / 0.09, 9.2 m | 0.23 / 0.10, 8.7 m | 0.22 / 0.09, 0.31 with finer nodes, 7.1 m | 0.24 / 0.11, 0.30, 5.4 m | 0.25 / 0.12, 0.30, 4.0 m |
+| 0.75 to 1.2 H (batches 1, 2) | lip 0.10 to 0.16 / 0.04 to 0.08 on every ramp, no tube closed, 8 to 22 m | | | | |
+
+(The repo has no chart tooling or chart style, so the map stays a table here; a chart is left for
+the viewer, step 8.)
+
+- **The heavy wave is a gentle ramp onto a shallow shelf.** 1 in 10 to 0.2 H throws a lip 0.39 H
+  thick over the roof with a curtain of 0.28 H, thicker than every slice so far and past the heavy
+  wave's guessed target (over 0.35 and 0.2 H). 1 in 10 to 0.3 H meets the curtain's target (0.21 H)
+  and nearly the roof's (0.33 H). 1 in 8 is short of both (0.29 to 0.30 / 0.14 to 0.17 H). Drawn
+  at the landing, the 1 in 10 to 0.2 H lip is a round, blunt lobe where the others are a tapering
+  tongue. It breaks at the shelf's edge, 0.7 m on.
+- **On a shallow shelf the ramp is the lever, the other way round from the deep shelves.** At 0.2 H,
+  from 1 in 3.5 to 1 in 10, the lip goes from 0.15 to 0.39 H over the roof and the curtain from 0.07
+  to 0.28 H. A steep ramp onto a shallow shelf gives the thinnest lip and the smallest tube on the
+  map (A/H² 0.09): the wave climbs onto the shelf before it has steepened and breaks 4 to 6 m on,
+  in water a fifth of its height. Step 2's hint, a gentler ramp thickens the lip, holds and is
+  strongest here.
+- **The biggest tube is not the heaviest lip.** The tube is largest at 0.3 to 0.5 H behind a gentle
+  ramp (A/H² 0.25 to 0.30) and smaller at 0.2 H (0.14 to 0.18), where the shelf flattens it: wide
+  and low, 0.46 m tall at slice scale. The throw is shorter there too, 2.1 to 2.7 H against 2.8 to
+  3.2 H at 0.3 H. So the heavy wave is a thick lip over a squat tube, not a bigger barrel.
+- **The heavy wave does not fit basin A big's angle.** 1 in 10 fits the box only at a reef angle of
+  60° or less ("What the box allows"), which peels the 2.2 m wave at about 10.4 m/s by `c / sin θ`
+  instead of 9.8 m/s at 66°; 1 in 8 fits at about 63°. A faster peel is in keeping with a heavy
+  wave. Its shelf at pool scale is shallow: 0.2 to 0.3 of a 2.2 m wave is 0.45 to 0.65 m of water
+  where it breaks, against basin A big's 0.92 m.
+
+**The map in one line each, as first floors for step 5** (pool scale, 1.5 times the slices):
+
+| Wave | Floor | Lip over the roof / curtain | Tube A/H² | Breaks past the shelf's edge | In the box |
+|---|---|---|---|---|---|
+| **Mellow** | 1 in 6 to 0.75 H | 0.16 / 0.07 H, still high on the face | none closed | about 17 m | fits at 66° where the shelf is long enough |
+| **Barrel** | 1 in 6 to 0.3 to 0.5 H (basin A big: 0.5 H) | 0.22 to 0.25 / 0.09 to 0.10 H | 0.20 to 0.31 | 6 to 11 m | basin A big as it is |
+| **Heavy** | 1 in 10 to 0.2 to 0.3 H | 0.33 to 0.39 / 0.21 to 0.28 H | 0.16 to 0.25 | 1 to 2.5 m | a reef angle of 60° or less (about 10.4 m/s) |
+| **Wedge** | step 6 | | | | |
 
 ### 5. The menu as pools (pool runs, about 3 hours in batches)
 
