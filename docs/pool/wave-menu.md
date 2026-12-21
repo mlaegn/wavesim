@@ -293,6 +293,59 @@ Out of it: a chart of A/H², the lip's throw and thickness and where it breaks, 
 depth (in the repo's chart style); the edges between plunging, landing on the face, and not
 breaking before the shelf's end; and a first floor and height for each menu wave.
 
+**Batch 1, the deep shelves** (*run 2026-12-21: nine slices, one at a time on one efficiency core,
+65 minutes in all (2.5 to 11.7 minutes each), the thermal state nominal throughout, on mains
+power*). The 1.2 m wave in 4 m over shelves of 0.9, 1.2 and 1.44 m (0.75, 1.0 and 1.2 H) behind
+ramps of 1 in 4, 6 and 10, the shelf 24 m long before the wall as in every slice. Output in
+`out/pool/r{4,6,10}-{0.9,1.2,1.44}`. Slice scale; H is the crest above still water when the face
+stands vertical, and pool scale is 1.5 times every length:
+
+| Ramp | Shelf | H | Face vertical, past the shelf's edge | How the run ended | Lip's end when it stopped, above still water | Lip over the roof | Lip's curtain |
+|---|---|---|---|---|---|---|---|
+| 1 in 4 | 0.9 m (0.75 H) | 1.44 m | 13.0 m | the lip's end pinched | 0.51 m | 0.14 H | 0.06 H |
+| 1 in 4 | 1.2 m (1.0 H) | 1.66 m | 18.1 m | pinched, 1 m from the wall | 0.84 m | 0.11 H | 0.05 H |
+| 1 in 4 | 1.44 m (1.2 H) | | | reached the wall unbroken: the face never stood vertical | | | |
+| 1 in 6 | 0.9 m | 1.46 m | 11.1 m | pinched | 0.43 m | 0.16 H | 0.07 H |
+| 1 in 6 | 1.2 m | 1.67 m | 16.3 m | pinched | 0.92 m | 0.11 H | 0.05 H |
+| 1 in 6 | 1.44 m | 1.82 m | 21.6 m | reached the wall just as the face stood vertical | | | |
+| 1 in 10 | 0.9 m | 1.52 m | 7.7 m | pinched | 0.25 m | 0.16 H | 0.08 H |
+| 1 in 10 | 1.2 m | 1.69 m | 12.6 m | pinched | 0.75 m | 0.12 H | 0.05 H |
+| 1 in 10 | 1.44 m | 1.82 m | 17.9 m | pinched, 1 m from the wall | 1.18 m | 0.10 H | 0.04 H |
+
+For comparison, the barrels on the shallower shelves: 1 in 6 to 0.36 m (0.3 H) stood vertical
+4.2 m past the edge with H 1.31 m, landed 0.04 m above still water and closed a tube of 0.35 m²;
+1 in 8 to 0.6 m (0.5 H), 5.4 m past, H 1.28 m, a tube of 0.50 m².
+
+- **None of them closed a tube.** Every "landed" in the slices' own reports is the lip's end
+  pinching on itself, as with step 3's smaller waves. The contact the slice finds sits 0.1 to 0.2 m
+  *above* the lip's end, up the lip, not on the face below it, and the "0.01 m² of air" is that
+  sliver. A real landing (the barrels above) touches below the lip's end. The lips are read instead
+  from the frame where each run stopped, by step 3's rule. Their curtains, 7 to 12 cm, are under the
+  node spacing of 0.2 m. Step 3 found the two spacings agree on such lips within 0.03 H, so they
+  are a fair reading and not a fine one.
+- **They are still plunging**, with a tube forming and the lip high on the face: a quarter to two
+  thirds of the way up the wave (0.25 to 1.18 m of 1.44 to 1.82 m) when it pinched, against the
+  barrels' lips, which reach the water in front. Nothing here spills, as Grilli says for these
+  slopes.
+- **The shelf's depth is the lever; the ramp barely matters.** From 0.75 H to 1.2 H of shelf the
+  lip over the roof goes from 0.14 to 0.16 H down to 0.10 to 0.11 H, the curtain from 0.06 to
+  0.08 H down to 0.04 to 0.05 H, and the lip's end is still higher on the face when it stops. At one
+  shelf depth the three ramps differ by 0.02 H or less. The barrels' lips were 0.21 to 0.30 H over
+  the roof, so a deep shelf halves the lip.
+- **The deeper the shelf, the bigger the wave grows and the later it breaks**: H from 1.3 m on the
+  barrels' shelves to 1.45 to 1.5 m at 0.75 H and 1.8 m at 1.2 H. At pool scale it stands
+  vertical 12 to 20 m past the shelf's edge at 0.75 H, 19 to 27 m at 1.0 H, and 27 m or more at
+  1.2 H, which on 1 in 4 and 1 in 6 is past the 36 m (pool scale) the slices give it. In basin A
+  big's box the shelf is long only away from the side wall ("What the box allows"), so a wave this
+  late needs the beach moved back or a shorter ramp, or it breaks on the beach.
+- **What it means for the menu.** The mellow wave's guessed lip (a curtain under 0.07 H) is met by
+  any shelf from 0.75 H down, with a plunging break and a thin lip landing high on the face: a
+  wave that crumbles over rather than throws, at the price of breaking 12 to 30 m onto the shelf.
+  A shelf of 0.75 H, 1 in 6 or 1 in 10, is the first floor to take to the mellow pool run. The
+  edge between the barrel and this thin-lipped break lies between 0.5 H (a tube of A/H² about 0.3)
+  and 0.75 H; batch 2 has the 0.5 H shelves on three more ramps. One more slice at about 0.6 H
+  would place the edge.
+
 ### 5. The menu as pools (pool runs, about 3 hours in batches)
 
 Each wave in the box as a pool file: its floor, its height, and a reef angle set from its own
