@@ -339,12 +339,54 @@ For comparison, the barrels on the shallower shelves: 1 in 6 to 0.36 m (0.3 H) s
   big's box the shelf is long only away from the side wall ("What the box allows"), so a wave this
   late needs the beach moved back or a shorter ramp, or it breaks on the beach.
 - **What it means for the menu.** The mellow wave's guessed lip (a curtain under 0.07 H) is met by
-  any shelf from 0.75 H down, with a plunging break and a thin lip landing high on the face: a
+  any shelf 0.75 H deep or deeper, with a plunging break and a thin lip landing high on the face: a
   wave that crumbles over rather than throws, at the price of breaking 12 to 30 m onto the shelf.
-  A shelf of 0.75 H, 1 in 6 or 1 in 10, is the first floor to take to the mellow pool run. The
-  edge between the barrel and this thin-lipped break lies between 0.5 H (a tube of A/H² about 0.3)
-  and 0.75 H; batch 2 has the 0.5 H shelves on three more ramps. One more slice at about 0.6 H
-  would place the edge.
+  A shelf of 0.75 H, 1 in 6 or 1 in 10, is the first floor to take to the mellow pool run. Batch
+  2 below finds no sharp edge between the barrel and this break: the lip thins steadily as the
+  shelf deepens.
+
+**Batch 2, the rest of the deep shelves and the 0.5 H row** (*run 2026-12-21: ten slices, one at a
+time on one efficiency core, 53 minutes in all (2.0 to 8.6 minutes each), nominal throughout, on
+mains power*). The deep shelves (0.9, 1.2, 1.44 m) behind 1 in 3.5 and 1 in 8; the 0.6 m shelf
+(0.5 H) behind 1 in 3.5, 4 and 10; and one added slice, 1 in 6 to 0.72 m (0.6 H), to look for the
+edge batch 1 left open. Output in `out/pool/r{3.5,8}-{0.9,1.2,1.44}`, `out/pool/r{3.5,4,10}-0.6`
+and `out/pool/r6-0.72`. With batch 1 and the slices already run, the map from 0.5 H down is whole.
+Each cell gives the lip over the roof / its curtain, in H, and where the face stood vertical past
+the shelf's edge (slice scale; 1.5 times at pool scale). "Lands" marks a real landing; every other
+run ended in the pinch described under batch 1, and its lip is read from the frame where it
+stopped:
+
+| Shelf | 1 in 3.5 | 1 in 4 | 1 in 6 | 1 in 8 | 1 in 10 |
+|---|---|---|---|---|---|
+| 0.5 H | 0.21 / 0.09, 9.2 m | 0.23 / 0.10, 8.7 m | 0.22 / 0.09, 7.1 m, lands with finer nodes (step 3's 1.8 m wave, shelf 0.51 H) | 0.24 / 0.11, 5.4 m, lands | 0.25 / 0.12, 4.0 m, lands, A/H² 0.30 |
+| 0.6 H | | | 0.20 / 0.08, 8.5 m | | |
+| 0.75 H | 0.14 / 0.07, 13.4 m | 0.14 / 0.06, 13.0 m | 0.16 / 0.07, 11.1 m | 0.16 / 0.07, 9.3 m | 0.16 / 0.08, 7.7 m |
+| 1.0 H | 0.11 / 0.05, 18.6 m, 1 m from the wall | 0.11 / 0.05, 18.1 m, 1 m from the wall | 0.11 / 0.05, 16.3 m | 0.11 / 0.05, 14.4 m | 0.12 / 0.05, 12.6 m |
+| 1.2 H | unbroken at the wall | unbroken at the wall | vertical at the wall, 21.6 m | vertical at the wall, 19.7 m | 0.10 / 0.04, 17.9 m, 1 m from the wall |
+
+- **The lip thins steadily with the shelf's depth; there is no edge.** Over the roof: about 0.22 H
+  at 0.5 H, 0.20 H at 0.6 H, 0.15 H at 0.75 H, 0.11 H at 1.0 H, 0.10 H at 1.2 H; the curtain from
+  about 0.10 H to 0.04 H. Batch 1's "no tube closed" against the barrels' tubes is not that edge:
+  at 0.5 H the 1 in 3.5, 4 and 6 lips pinch at 0.2 m nodes while those of 1 in 8 and 10 land, with
+  lips within 0.03 H of each other, and the 1 in 6 one lands with finer nodes. Whether a run ends
+  in a landing or a pinch says how thin the lip's end is against the nodes, not what kind of wave
+  it is.
+- **A gentler ramp thickens the lip a little on a shallow shelf and not at all on a deep one.** At
+  0.5 H, from 1 in 3.5 to 1 in 10, the lip over the roof goes from 0.21 to 0.25 H and the curtain
+  from 0.09 to 0.12 H, as step 2 found. From 0.75 H deeper the five ramps agree within 0.02 H.
+- **A gentler ramp breaks the wave sooner onto the shelf**, at every depth: at 0.5 H, 9.2 m past the
+  edge behind 1 in 3.5 and 4.0 m behind 1 in 10. The steep ramp brings the wave onto the shelf
+  before it has steepened, so it breaks later on the flat. For the box this cuts the other way from
+  the ramp's own length: a gentle ramp needs more room before the shelf, a steep one more after it.
+- **At 1.2 H the wave mostly does not break on 24 m of shelf** (36 m at pool scale): only 1 in 10,
+  which steepens it most on the way in, gets it over in time. A shelf this deep is past the mellow
+  wave's use in this box.
+- **What it means for the menu.** One lever, the shelf's depth, slides the wave from the barrel
+  (0.5 H and shallower: a lip over 0.2 H thick, landing in the water in front) to the mellow wave
+  (0.75 to 1.0 H: a lip about half as thick, still high on the face when it pinches, breaking two
+  to three times as far onto the shelf). The ramp then sets where on the shelf it breaks. The
+  heavy wave is not on this side of the map; batch 3, the shallow shelves (0.2 and 0.3 H), is
+  where it could be.
 
 ### 5. The menu as pools (pool runs, about 3 hours in batches)
 
