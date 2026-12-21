@@ -232,9 +232,9 @@ water when the face stands vertical:
 
 | Wave as made | H | Shelf / H | Face vertical, past the shelf's edge | How the run ended | Tube area / H² | Vortex ratio | Lip over the roof | Lip's curtain |
 |---|---|---|---|---|---|---|---|---|
-| 1.0 m | 1.40 m | 0.66 | 19.7 m | the lip's end pinched, 0.6 to 0.75 m (slice scale) above still water | none: a tube forming, not closed | | | |
-| 1.4 m | 1.62 m | 0.57 | 14.0 m | the lip's end pinched, 0.5 m up | none | | | |
-| 1.8 m | 1.83 m | 0.50 | 10.6 m | the lip's end pinched, 0.3 m up | none | | | |
+| 1.0 m | 1.40 m | 0.66 | 19.7 m | the lip's end pinched, 0.6 to 0.75 m (slice scale) above still water, at both node spacings | none: a tube forming, not closed | | about 0.11 to 0.14 H (when it stopped) | about 0.06 to 0.07 H (when it stopped) |
+| 1.4 m | 1.62 m | 0.57 | 14.0 m | the lip's end pinched, 0.5 m up (0.4 m with finer nodes) | none | | about 0.17 to 0.18 H (when it stopped) | about 0.07 to 0.08 H (when it stopped) |
+| 1.8 m | 1.83 m | 0.50 | 10.6 m | pinched 0.3 m up; landed with finer nodes | 0.31 (finer nodes) | 2.20 | 0.22 H | 0.09 H |
 | 2.2 m | 2.16 m | 0.43 | 8.7 m | landed | 0.31 | 2.14 | 0.24 H | 0.11 H |
 | 2.6 m | 2.58 m | 0.36 | 7.4 m | landed | 0.29 | 2.13 | 0.29 H | 0.12 H |
 
@@ -255,11 +255,27 @@ water when the face stands vertical:
   does over the slices' floors. Basin A big's pool sections had 0.17 to 0.18 H (step 2), so that
   thicker curtain comes from the pool run (its floor along the wave's path, its hand-off), not from
   the height. Step 2's hint is not borne out.
-- **What it means for the menu.** On this floor the wave-maker's height moves the wave from a
-  barrel (2.2 to 2.6 m) to a smaller break with a thin lip further in (1.0 to 1.8 m), but not to a
-  spilling wave. Whether the small ones are gentle enough to call mellow needs their lips measured:
-  the three run again with nodes 0.14 m apart (`--finest 0.14`), as two floors were in step 2,
-  which took 14 to 25 minutes each there.
+- **Finer nodes** (2026-12-21: the three smaller waves again with nodes 0.14 m apart instead of
+  0.2 m, `out/pool/abig-h*-f0.14`, 9.7 to 11.0 minutes each, one efficiency core, nominal
+  throughout, on battery from 62% to 57%). The 1.8 m wave now lands, with a barrel like the bigger
+  ones. The 1.0 m and 1.4 m lips get further down before they pinch, but still pinch: their ends are
+  thinner than even these nodes resolve. Their lips are read instead from the frame where the run
+  stopped, by the same rule as step 2's measure. That reading was checked on the two waves that
+  land: on the 1.8 m and 2.2 m frames it gives the measure's own numbers to 0.01 m. The two node
+  spacings give the same thickness within 0.03 H.
+- **The lip thins as the wave gets smaller.** Against the wave's height, over the roof: 0.29 H at
+  2.6 m, 0.24 H at 2.2 m, 0.22 H at 1.8 m, 0.17 H at 1.4 m, 0.11 to 0.14 H at 1.0 m; the curtain
+  from 0.12 H down to 0.06 H. At pool scale the 1.0 m wave's curtain is about 8 cm, the 2.2 m
+  barrel's about 24 cm. The tube keeps the same size against the height where it closes (0.29 to
+  0.31 from 1.8 to 2.6 m).
+- **What it means for the menu.** On one floor, the wave-maker's height alone gives a ladder: a
+  barrel with a thick lip at 2.2 to 2.6 m, the same shape with a thinner lip at 1.8 m, and at 1.0
+  to 1.4 m a small plunging wave with a lip half as thick against its height, breaking 14 to 20 m
+  onto the shelf. The 1.0 m wave meets the mellow wave's guessed curtain (under 0.07 H), but it is
+  still a plunger with a tube forming, not a spilling wave, and its pool-scale peel stays near
+  8 m/s ("What the box allows"). It is the gentlest this floor gives. A softer one needs a deeper
+  shelf, which step 4 maps; a wave smaller than 1.0 m goes below what the pool run can make on
+  0.5 m cells.
 
 ### 4. The cross-section map (slices, about 3 hours in batches)
 
@@ -326,7 +342,7 @@ side by side, or a switch between them on one page, is a later choice.
 |---|---|---|---|
 | 1. Check against Grilli | done from the existing checks | | |
 | 2. The lip's thickness | done: code and tests only | | |
-| 3. Wave height on one floor | done: 5 slices | laptop, one efficiency core | 30 min; 3 finer reruns, about 1 h |
+| 3. Wave height on one floor | done: 5 slices and 3 finer reruns | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
 | 5. The menu as pools | 3 pool runs and 9 slices | laptop, up to 4 efficiency cores | 3 h |
 | 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
