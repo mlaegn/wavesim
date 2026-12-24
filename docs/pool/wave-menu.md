@@ -448,7 +448,8 @@ the viewer, step 8.)
 
 ### 5. The menu as pools (pool runs, about 3 hours in batches)
 
-*The pool files were written 2026-12-24; not run yet.* Each wave in basin A big's box, with its
+*Run 2026-12-24: two pools and six slices, 87 minutes in all, nominal throughout, on battery from
+74% to 64%.* Each wave in basin A big's box, with its
 reef's point and its 66°, so the three differ only in the wave and the floor:
 
 | Pool | Wave | Reef | Shelf / wave | Beach |
@@ -464,9 +465,41 @@ reef's point and its 66°, so the three differ only in the wave and the floor:
 - **The heavy reef is 1 in 5.9** because 1 in 6 to 0.5 m ends 1 m into the beach at the side wall.
   There the shelf is only 0.5 m long, so the break in the last few metres is lost to the beach.
 
-Two pool runs, about 9 to 11 minutes each on 4 efficiency cores (basin A big took 10.8), then
-three slices each at basin A big's rows (`wavesim slice --pool`), 7 to 10 minutes each on one. Then
-the numbers against the targets, and a floor moved and run again where one misses.
+The pools took 11.8 and 12.0 minutes on 4 efficiency cores; the heavy one stopped at its time limit
+after 117 of its 120 s, long after its ride ended. The slices took 6.7 to 11.7 minutes each on one
+core, after 2 to 3 minutes of running the pool again. Output in `out/pool/menu-*` and
+`out/slice-menu-*-y{27,35,50}`. Peel, angle and height are medians between y = 5 and 54 m, with the
+middle 80% in brackets; the rest is the range over the three slices, H the crest when the face
+stands vertical:
+
+| | Mellow | Barrel (basin A big) | Heavy |
+|---|---|---|---|
+| Ride, each way | 132 m in 15.9 s | 132 m in 14.7 s | 134 m in 14.9 s |
+| Peel | 8.4 m/s (8.1 to 8.6) | 9.1 m/s (8.6 to 9.3) | 9.1 m/s (8.5 to 9.3) |
+| Peel angle | 44° (42 to 53) | 49° (47 to 53) | 48° (46 to 54) |
+| Height along the break | 1.8 m (1.5 to 2.2) | 2.0 m (1.8 to 2.8) | 2.3 m (2.0 to 2.8) |
+| H in the slices | 1.99 to 2.01 m | 2.51 to 2.65 m | 2.51 to 2.65 m |
+| Ramp along the wave's path, whole | 1 in 9 to 11 | 1 in 11 to 13 | 1 in 10 to 12 |
+| Face vertical, past the shelf's edge | 11 to 14 m | 3 to 5 m | 1 m before it to 2 m past |
+| Lip over the roof | 0.16 to 0.18 H, when it stopped | 0.28 to 0.29 H | 0.36 to 0.38 H |
+| Lip's curtain | 0.07 H (14 cm), when it stopped | 0.17 to 0.18 H (42 to 48 cm) | 0.27 to 0.28 H (69 to 72 cm) |
+| Tube | not followed to its closing | 1.3 m tall, A/H² 0.26 to 0.29 | 0.9 m tall, A/H² 0.18 to 0.19 |
+
+- **One box and one reef line give three different waves.** Only the wave's height, the shelf and
+  the ramp (1 in 5 to 6) changed. The lips came out where step 4's map put them.
+- **The heavy wave meets its lip target** (over 0.35 and 0.2 H), at all three rows: its curtain is
+  1.6 times the barrel's. Its tube misses the target (0.25 or more) and is 0.9 m tall against 1.3 m:
+  a thick lip over a squat tube, in 0.5 m of water. A surfer has less room in it than in the barrel.
+- **The mellow wave is softer than the barrel, not a learner's wave.** Its lip is less than half as
+  thick against the height and it peels 0.7 m/s slower. But it still plunges, from a crest 2 m up;
+  its peel angle is *narrower* than the barrel's, where the target was a wide one; and its lip is
+  thrown 3.0 to 3.1 H, against a target under 2.5 H.
+- **Whether the mellow wave closes a tube is not known.** All three slices stopped at the pinch
+  (step 4), the lip's end still 0.6 to 0.7 m up, with a tube forming under it. Their own "0.03 m² of
+  air" is the sliver.
+- **What would make it mellower:** a smaller wave (1.2 m, the least a pool run can make at 0.5 m
+  cells) and a reef turned further, to about 70°, for a wider peel angle. That leaves room only for
+  a steep ramp, which on a deep shelf hardly matters (step 4).
 
 ### 6. The wedge (small new code first, then about 2 hours of runs)
 
@@ -508,7 +541,7 @@ side by side, or a switch between them on one page, is a later choice.
 | 2. The lip's thickness | done: code and tests only | | |
 | 3. Wave height on one floor | done: 5 slices and 3 finer reruns | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
-| 5. The menu as pools | 2 pool runs and 6 slices (the barrel is run) | laptop, up to 4 efficiency cores | 1 h 20 min |
+| 5. The menu as pools | done: 2 pool runs and 6 slices (the barrel was run) | laptop, up to 4 efficiency cores | 1 h 27 min |
 | 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
 | 7. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
 
