@@ -490,8 +490,8 @@ stands vertical:
 - **The heavy wave meets its lip target** (over 0.35 and 0.2 H), at all three rows: its curtain is
   1.6 times the barrel's. Its tube misses the target (0.25 or more) and is 0.9 m tall against 1.3 m:
   a thick lip over a squat tube, in 0.5 m of water. A surfer has less room in it than in the barrel.
-- **The mellow wave is softer than the barrel, not a learner's wave.** Its lip is less than half as
-  thick against the height and it peels 0.7 m/s slower. But it still plunges, from a crest 2 m up;
+- **The mellow wave is softer than the barrel, not a learner's wave.** Against the height, its
+  curtain is 0.4 times the barrel's and its lip over the roof 0.6 times, and it peels 0.7 m/s slower. But it still plunges, from a crest 2 m up;
   its peel angle is *narrower* than the barrel's, where the target was a wide one; and its lip is
   thrown 3.0 to 3.1 H, against a target under 2.5 H.
 - **Whether the mellow wave closes a tube is not known.** All three slices stopped at the pinch
