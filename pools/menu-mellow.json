@@ -1,0 +1,17 @@
+{
+  "format": "wavesim-pool",
+  "version": 1,
+  "name": "menu-mellow",
+  "description": "The mellow wave of docs/pool/wave-menu.md in basin A big's box: a 1.6 m wave over a shelf 1.2 m deep, 0.75 of its height, where the slices throw a lip about half as thick against the wave as the barrel's. The reef rises 1 in 5 rather than 1 in 6 to leave more shelf before the beach, as this wave breaks well onto it; on a shelf this deep the ramp hardly changes the lip. The beach is 38 m wide, as the longer wave over this deeper shelf needs. This is one half.",
+  "length_m": 270,
+  "width_m": 60,
+  "cell_m": 0.5,
+  "depth_m": 6,
+  "mirrored": true,
+  "wave": { "height_m": 1.6 },
+  "modules": { "count": 12 },
+  "reef": { "point_m": [25, 0], "angle_deg": 66, "ramps": [[5, 1.2]] },
+  "beach": { "width_m": 38, "strength": 1.5 },
+  "max_duration_s": 120,
+  "frame_interval_s": 0.2
+}

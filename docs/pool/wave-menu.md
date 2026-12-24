@@ -86,7 +86,9 @@ the wave breaks on, so the real limit is a little steeper):
 
 Basin A big's 1 in 6 at 66° nearly fills its box already. A gentler ramp needs a narrower angle
 and so a faster peel, a reef point nearer the modules, or a longer box (a decision below). Slices
-are not limited by this: they are a strip, as long as the ramp needs.
+are not limited by this: they are a strip, as long as the ramp needs. The slopes in this table are
+the reef's own, square on to it; the wave meets them at an angle and so gentler, 1 in 6 at 66° as
+about 1 in 10 (step 4).
 
 ## What is there already
 
@@ -282,7 +284,8 @@ water when the face stands vertical:
 A grid over the floor's two levers, under the 1.2 m wave in 4 m:
 
 - the last ramp: 1 in 3.5, 4, 6, 8, 10 (gentler ones plunge on a plane slope anyway, and from 1 in
-  10 on fit the box only at reef angles of 60° or less);
+  10 on fit the box square on only at reef angles of 60° or less, though the wave meets a turned reef
+  gentler than that: batch 3);
 - the shelf: 0.2, 0.3, 0.5, 0.75, 1.0 and 1.2 times the wave's height.
 
 30 floors, of which about 6 are run already or by step 3, so about 24 slices, 6 to 15 minutes each.
@@ -424,31 +427,46 @@ the viewer, step 8.)
   ramp (A/H² 0.25 to 0.30) and smaller at 0.2 H (0.14 to 0.18), where the shelf flattens it: wide
   and low, 0.46 m tall at slice scale. The throw is shorter there too, 2.1 to 2.7 H against 2.8 to
   3.2 H at 0.3 H. So the heavy wave is a thick lip over a squat tube, not a bigger barrel.
-- **The heavy wave does not fit basin A big's angle.** 1 in 10 fits the box only at a reef angle of
-  60° or less ("What the box allows"), which peels the 2.2 m wave at about 10.4 m/s by `c / sin θ`
-  instead of 9.8 m/s at 66°; 1 in 8 fits at about 63°. A faster peel is in keeping with a heavy
-  wave. Its shelf at pool scale is shallow: 0.2 to 0.3 of a 2.2 m wave is 0.45 to 0.65 m of water
-  where it breaks, against basin A big's 0.92 m.
+- **The heavy wave fits basin A big's box at 66°** (corrected 2026-12-24: this first said it needed
+  a reef angle of 60° or less). A slice's ramp is the one the wave meets along its own path, and the
+  wave crosses a turned reef at an angle, so it meets a gentler slope than the reef's own. Along the
+  paths of basin A big's three sections its 1 in 6 reef rises 1 in 9 to 11 over the last metre or so
+  and 1 in 11 to 13 over the whole ramp; basin A's at 55°, 1 in 8 and 1 in 9. That
+  accounts for most of the thick curtain step 3 could not explain in basin A big's sections: 0.17 to
+  0.18 H, near the 0.15 H of the 1 in 10 slice at 0.4 H and far from the 0.10 H of the 1 in 6 one. So the heavy wave needs only a
+  shallower shelf on the reef there is. At 0.2 to 0.3 of a 2.2 m wave that shelf is 0.45 to 0.65 m
+  of water, against basin A big's 0.92 m.
 
 **The map in one line each, as first floors for step 5** (pool scale, 1.5 times the slices):
 
 | Wave | Floor | Lip over the roof / curtain | Tube A/H² | Breaks past the shelf's edge | In the box |
 |---|---|---|---|---|---|
 | **Mellow** | 1 in 6 to 0.75 H | 0.16 / 0.07 H, still high on the face | none closed | about 17 m | fits at 66° where the shelf is long enough |
-| **Barrel** | 1 in 6 to 0.3 to 0.5 H (basin A big: 0.5 H) | 0.22 to 0.25 / 0.09 to 0.10 H | 0.20 to 0.31 | 6 to 11 m | basin A big as it is |
-| **Heavy** | 1 in 10 to 0.2 to 0.3 H | 0.33 to 0.39 / 0.21 to 0.28 H | 0.16 to 0.25 | 1 to 2.5 m | a reef angle of 60° or less (about 10.4 m/s) |
+| **Barrel** | 1 in 6 to 0.3 to 0.5 H (basin A big: 0.42 H, met as about 1 in 10) | 0.22 to 0.25 / 0.09 to 0.10 H | 0.20 to 0.31 | 6 to 11 m | basin A big as it is |
+| **Heavy** | 1 in 10 to 0.2 to 0.3 H | 0.33 to 0.39 / 0.21 to 0.28 H | 0.16 to 0.25 | 1 to 2.5 m | a reef of about 1 in 6 at 66° is met as about 1 in 10 |
 | **Wedge** | step 6 | | | | |
 
 ### 5. The menu as pools (pool runs, about 3 hours in batches)
 
-Each wave in the box as a pool file: its floor, its height, and a reef angle set from its own
-wave's speed so the peel lands in its band (the peel is `c / sin θ`, about 6% slow in basin A, so
-the angle is set for 6% more), checked against the gentlest-ramp table above. A pool run each,
-about 30 minutes at basin A big's size, and three slices along its break line through the existing
-hand-off (`wavesim slice --pool`), 5 minutes each. Writes `pools/menu-mellow.json`,
-`menu-barrel.json` (basin A big's), `menu-heavy.json`; then the numbers against the targets, and a
-floor moved and run again where one misses. A mellow wave of 1.2 m is the smallest a pool run at
-0.5 m cells can make (2.4 cells per height).
+*The pool files were written 2026-12-24; not run yet.* Each wave in basin A big's box, with its
+reef's point and its 66°, so the three differ only in the wave and the floor:
+
+| Pool | Wave | Reef | Shelf / wave | Beach |
+|---|---|---|---|---|
+| `pools/menu-mellow.json` | 1.6 m | 1 in 5 to 1.2 m | 0.75 | 38 m |
+| Barrel: `pools/basin-a-big.json` | 2.2 m | 1 in 6 to 0.92 m | 0.42 | 30 m |
+| `pools/menu-heavy.json` | 2.2 m | 1 in 5.9 to 0.5 m | 0.23 | 30 m |
+
+- **The barrel is done:** basin A big ran on 2026-12-17 with slices at y = 27, 35 and 50 m.
+- **The mellow reef is steeper** to leave more shelf before the beach, since this wave breaks well
+  onto it; on a shelf this deep the ramp hardly changes the lip (step 4). Its beach is wider because
+  the design check wants it as wide as the wave is long over the shelf, 37.7 m.
+- **The heavy reef is 1 in 5.9** because 1 in 6 to 0.5 m ends 1 m into the beach at the side wall.
+  There the shelf is only 0.5 m long, so the break in the last few metres is lost to the beach.
+
+Two pool runs, about 9 to 11 minutes each on 4 efficiency cores (basin A big took 10.8), then
+three slices each at basin A big's rows (`wavesim slice --pool`), 7 to 10 minutes each on one. Then
+the numbers against the targets, and a floor moved and run again where one misses.
 
 ### 6. The wedge (small new code first, then about 2 hours of runs)
 
@@ -490,7 +508,7 @@ side by side, or a switch between them on one page, is a later choice.
 | 2. The lip's thickness | done: code and tests only | | |
 | 3. Wave height on one floor | done: 5 slices and 3 finer reruns | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
-| 5. The menu as pools | 3 pool runs and 9 slices | laptop, up to 4 efficiency cores | 3 h |
+| 5. The menu as pools | 2 pool runs and 6 slices (the barrel is run) | laptop, up to 4 efficiency cores | 1 h 20 min |
 | 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
 | 7. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
 
