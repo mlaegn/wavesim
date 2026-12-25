@@ -1,0 +1,17 @@
+{
+  "format": "wavesim-pool",
+  "version": 1,
+  "name": "menu-mellow-small",
+  "description": "A softer try at the mellow wave of docs/pool/wave-menu.md, in basin A big's box: a 1.2 m wave, the smallest 0.5 m cells can make, over a shelf 0.9 m deep, 0.75 of its height as in menu-mellow. The reef is turned to 70 degrees in the hope of a wider peel angle (it came out narrower, 38 degrees against 44), and has to rise 1 in 2.5 to leave a shelf before the beach, which is 42 m wide for the longer wave. This is one half.",
+  "length_m": 270,
+  "width_m": 60,
+  "cell_m": 0.5,
+  "depth_m": 6,
+  "mirrored": true,
+  "wave": { "height_m": 1.2 },
+  "modules": { "count": 12 },
+  "reef": { "point_m": [25, 0], "angle_deg": 70, "ramps": [[2.5, 0.9]] },
+  "beach": { "width_m": 42, "strength": 1.5 },
+  "max_duration_s": 120,
+  "frame_interval_s": 0.2
+}

@@ -1,7 +1,8 @@
 # A wave menu: mellow, barrel, heavy and wedge in one pool's box
 
 December 2026. Planned with Max on 2026-12-20 and rewritten the same day after a review against
-the slices already run, the literature and how real pools make their menus; nothing has run yet.
+the slices already run, the literature and how real pools make their menus. Steps 1 to 5 were done by
+2026-12-25: the barrel and the heavy wave are there, the mellow one is only part of the way.
 
 Basin A big makes one wave: a 2.2 m plunging barrel that peels at about 9 m/s
 ([results.md](results.md), [cfd-run.md](cfd-run.md)). A pool sells a menu: soft waves for
@@ -497,9 +498,35 @@ stands vertical:
 - **Whether the mellow wave closes a tube is not known.** All three slices stopped at the pinch
   (step 4), the lip's end still 0.6 to 0.7 m up, with a tube forming under it. Their own "0.03 m² of
   air" is the sliver.
-- **What would make it mellower:** a smaller wave (1.2 m, the least a pool run can make at 0.5 m
-  cells) and a reef turned further, to about 70°, for a wider peel angle. That leaves room only for
-  a steep ramp, which on a deep shelf hardly matters (step 4).
+**A softer try at the mellow wave** (*run 2026-12-25: one pool and two slices, 22 minutes, nominal
+throughout, on battery from 57% to 53%*). `pools/menu-mellow-small.json`: a 1.2 m wave, the smallest
+0.5 m cells can make, over a 0.9 m shelf (0.75 of the wave, as before), with the reef turned to 70°
+in the hope of a wider peel angle, and so as steep as 1 in 2.5 to fit the box. Medians over the rows
+from y = 16 to 46 m, the long clean stretch of both:
+
+| | First mellow | Softer mellow |
+|---|---|---|
+| Height along the break | 1.7 m | 1.2 m |
+| Peel | 8.5 m/s | 8.0 m/s |
+| Peel angle | 44° | 38° |
+| Rides over 30 m | 132 m | 51 m, then 86 m, with a jump in the break line between |
+| Breaks | on every row | not on the last 13 m before the side wall |
+| Face vertical, past the shelf's edge | 11 to 14 m | 18 m |
+| Lip over the roof / curtain, when it stopped | 0.16 to 0.18 / 0.07 H | 0.12 to 0.14 / 0.07 H |
+
+- **Smaller, slower and thinner-lipped, but not easier.** It still plunges, and the peel angle came
+  out narrower, not wider: turning the reef was the wrong lever.
+- **Why the angle narrows.** Along a straight reef the peel's speed is set by the wave's speed in the
+  6 m basin, whatever the reef's floor. The front slows over the shelf and swings round towards the
+  break line, and the angle left between them is about `asin(front's speed on the shelf / peel's
+  speed)`. A small wave on a shallow shelf has a slow front, so a narrow angle: by the formula 35°
+  here and 38° for the first mellow wave, against 38° and 44° measured. Reef angle hardly enters.
+- **The steep reef costs the ride.** The wave breaks 18 m onto the shelf, so near the side wall it
+  meets the beach first. The slice at y = 50 m had no break to cut.
+- **The first mellow wave stays the menu's mellow**, as the better ride. What could widen the angle is
+  a slower wave in the basin, which means shallower water in front of the modules: in 4 m the 1.2 m
+  wave travels at 7.1 m/s, not 8.4, and by the same formula its angle would be some 3 to 4° wider and
+  its peel about 7.3 m/s. That changes the box's depth, a decision below.
 
 ### 6. The wedge (small new code first, then about 2 hours of runs)
 
@@ -540,8 +567,8 @@ side by side, or a switch between them on one page, is a later choice.
 | 1. Check against Grilli | done from the existing checks | | |
 | 2. The lip's thickness | done: code and tests only | | |
 | 3. Wave height on one floor | done: 5 slices and 3 finer reruns | laptop, one efficiency core | 1 h |
-| 4. Cross-section map | about 24 slices | laptop, one efficiency core, batches of 1 h | 3 h |
-| 5. The menu as pools | done: 2 pool runs and 6 slices (the barrel was run) | laptop, up to 4 efficiency cores | 1 h 27 min |
+| 4. Cross-section map | done: 28 slices in three batches | laptop, one efficiency core | 2 h 42 min |
+| 5. The menu as pools | done: 3 pool runs and 8 slices (the barrel was run) | laptop, up to 4 efficiency cores | 1 h 49 min |
 | 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
 | 7. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
 
@@ -568,10 +595,11 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
 ## Decisions for Max
 
 1. **The targets.** Are the four waves and their numbers the menu wanted?
-2. **The box.** Keep basin A big's 270 m, which allows a ramp gentler than 1 in 6 only with a
-   narrower reef angle and a faster peel, or let a wave's box grow longer where its floor needs it.
-3. **The heavy wave.** Keep it on the menu, knowing the floor alone has not made a thicker lip so
-   far, or wait for steps 3 and 4.
+2. **The box.** Its 270 m are enough for the barrel and the heavy wave. Its 6 m of depth keeps the
+   mellow wave fast: let the mellow wave have a basin floor 4 m deep in the same box, or keep 6 m and
+   take the mellow wave as it is (step 5).
+3. **The heavy wave.** It works (step 5), in about 0.5 m of water and with a lower tube than the
+   barrel's. Is that the heavy wave wanted?
 4. **The wedge's order** (step 6): all three ways, or stop at the first that gives the peak.
 5. **The PRs.** One PR for steps 1 to 5 and the wedge in a second, or all in one.
 
