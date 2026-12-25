@@ -1,0 +1,17 @@
+{
+  "format": "wavesim-pool",
+  "version": 1,
+  "name": "menu-mellow-4m",
+  "description": "The mellow wave of docs/pool/wave-menu.md in basin A big's box with its floor raised to 4 m deep: a 1.2 m wave over a shelf 0.9 m deep, 0.75 of its height, up the reef of menu-mellow, 1 in 5 at 66 degrees. The wave travels slower in 4 m of water than in 6, so it peels slower along the same reef: 7.4 m/s, over a ride of 146 m. This is one half.",
+  "length_m": 270,
+  "width_m": 60,
+  "cell_m": 0.5,
+  "depth_m": 4,
+  "mirrored": true,
+  "wave": { "height_m": 1.2 },
+  "modules": { "count": 12 },
+  "reef": { "point_m": [25, 0], "angle_deg": 66, "ramps": [[5, 0.9]] },
+  "beach": { "width_m": 38, "strength": 1.5 },
+  "max_duration_s": 120,
+  "frame_interval_s": 0.2
+}

@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use waveio::{Curl, Landing, SliceWriter};
-use waveslice::{Solitary, Tank, Tube};
+use waveslice::{Lip, Solitary, Tank, Tube};
 
 use crate::approach::approach;
 use crate::{Error, human};
@@ -322,6 +322,7 @@ pub fn run_slice(start: Start, opts: &SliceOptions) -> Result<SliceSummary, Erro
             let Some(tube) = tank.tube() else {
                 break "failed: the lip landed but closed no tube".to_string();
             };
+            let lip = tank.lip();
             landing = Some(Landing {
                 time: tank.time,
                 x,
@@ -334,6 +335,8 @@ pub fn run_slice(start: Start, opts: &SliceOptions) -> Result<SliceSummary, Erro
                 tube_breadth: Some(tube.breadth),
                 tube_tilt: Some(tube.tilt),
                 vortex_ratio: Some(tube.vortex_ratio()),
+                lip_roof: lip.map(|l| l.roof),
+                lip_curtain: lip.map(|l| l.curtain),
             });
             out.write_frame(tank.time, &tank.surface, &speeds(&tank))?;
             // A lip that lands against the wall at the shallow end was shaped by the wall.
@@ -415,6 +418,27 @@ pub fn run_slice(start: Start, opts: &SliceOptions) -> Result<SliceSummary, Erro
 /// the lip never landed. The frames are single precision, so the box and area come back within a
 /// hair of the header's.
 pub fn landed_tube(slice: &waveio::Slice) -> Result<Option<Tube>, Error> {
+    let Some(tank) = landed_tank(slice)? else {
+        return Ok(None);
+    };
+    tank.tube().map(Some).ok_or_else(|| {
+        Error::Setup(format!(
+            "slice {} says its lip landed, but its last frame shows no landing",
+            slice.header.name
+        ))
+    })
+}
+
+/// How thick a finished slice's lip was when it landed, measured again from its last frame: for
+/// slices written before the lip's thickness was recorded. `None` if the lip never landed, or
+/// closed too small a tube to have a roof (see [`Lip::of`]).
+pub fn landed_lip(slice: &waveio::Slice) -> Result<Option<Lip>, Error> {
+    Ok(landed_tank(slice)?.and_then(|t| t.lip()))
+}
+
+/// A tank holding a finished slice's last frame, the moment its lip landed; `None` if it never
+/// landed. Only the surface's shape is kept: the potential is left at zero.
+fn landed_tank(slice: &waveio::Slice) -> Result<Option<Tank>, Error> {
     let h = &slice.header;
     if h.landing.is_none() {
         return Ok(None);
@@ -438,13 +462,7 @@ pub fn landed_tube(slice: &waveio::Slice) -> Result<Option<Tube>, Error> {
     surface[h.nodes - 1].0 = h.bed[h.bed.len() - 1][0];
     let g = h.wave.get("g").and_then(|v| v.as_f64()).unwrap_or(G);
     let bed = h.bed.iter().map(|p| (p[0], p[1])).collect();
-    let tank = Tank::new(g, bed, 3, surface, vec![0.0; h.nodes]);
-    tank.tube().map(Some).ok_or_else(|| {
-        Error::Setup(format!(
-            "slice {} says its lip landed, but its last frame shows no landing",
-            h.name
-        ))
-    })
+    Ok(Some(Tank::new(g, bed, 3, surface, vec![0.0; h.nodes])))
 }
 
 #[cfg(test)]
@@ -487,6 +505,8 @@ mod tests {
             tube_breadth: None,
             tube_tilt: None,
             vortex_ratio: None,
+            lip_roof: None,
+            lip_curtain: None,
         };
         w.finish("landed", None, Some(landing)).unwrap();
         let slice = waveio::Slice::read(&dir).unwrap();

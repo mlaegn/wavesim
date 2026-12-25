@@ -1,0 +1,17 @@
+{
+  "format": "wavesim-pool",
+  "version": 1,
+  "name": "menu-heavy",
+  "description": "The heavy wave of docs/pool/wave-menu.md in basin A big's box: its 2.2 m wave and its reef, raised to a shelf 0.5 m deep, 0.23 of the wave's height. The wave crosses the turned reef at an angle, so it meets the 1 in 5.9 slope as about 1 in 10, where the slices throw their thickest lip onto a shelf this shallow. This is one half.",
+  "length_m": 270,
+  "width_m": 60,
+  "cell_m": 0.5,
+  "depth_m": 6,
+  "mirrored": true,
+  "wave": { "height_m": 2.2 },
+  "modules": { "count": 12 },
+  "reef": { "point_m": [25, 0], "angle_deg": 66, "ramps": [[5.9, 0.5]] },
+  "beach": { "width_m": 30, "strength": 1.5 },
+  "max_duration_s": 120,
+  "frame_interval_s": 0.2
+}

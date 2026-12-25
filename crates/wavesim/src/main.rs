@@ -226,7 +226,8 @@ enum Command {
         out: Option<PathBuf>,
     },
     /// Measure again the tube each finished slice's lip closed, from its last frame, with its
-    /// leaning ellipse and Mead & Black's vortex ratio (nothing is simulated or written)
+    /// leaning ellipse, Mead & Black's vortex ratio and the lip's thickness (nothing is simulated
+    /// or written)
     Tube {
         /// Slice directories, e.g. out/slice-steep
         #[arg(required = true)]
@@ -1121,6 +1122,19 @@ fn tubes(slices: &[PathBuf]) -> Result<(), Error> {
                 t.vortex_ratio(),
                 intensity(t.vortex_ratio())
             ),
+        }
+        if let Some(lip) = wavesim::slice::landed_lip(&s)? {
+            // Against the crest's height when the face stood vertical, where the slice has it.
+            let height = s.header.curl.map(|c| c.crest);
+            let share = |m: f64| height.map_or(String::new(), |h| format!(" ({:.2} H)", m / h));
+            println!(
+                "{name}: lip {:.2} m thick over the tube's roof{}, {:.2} m across halfway down its \
+                 front{}",
+                lip.roof,
+                share(lip.roof),
+                lip.curtain,
+                share(lip.curtain)
+            );
         }
     }
     Ok(())

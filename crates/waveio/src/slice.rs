@@ -83,6 +83,13 @@ pub struct Landing {
     /// Mead & Black's (2001) vortex ratio, `tube_length / tube_breadth`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vortex_ratio: Option<f64>,
+    /// How thick the lip is, m: from the tube's highest point up to the outer surface (the roof,
+    /// where the lip leaves the crest), and across the falling lip halfway up the tube (the
+    /// curtain). Absent from slices written before they were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lip_roof: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lip_curtain: Option<f64>,
 }
 
 /// Writes a slice directory: `slice.json` and `frames.f32`.

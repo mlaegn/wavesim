@@ -138,6 +138,61 @@ impl Tube {
     }
 }
 
+/// How thick a landed lip is, seen side-on: the water between the tube and the wave's outer
+/// surface, at two places.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lip {
+    /// Across the lip from the tube's highest point to the outer surface, m: the water over the
+    /// tube's roof, where the lip leaves the crest.
+    pub roof: f64,
+    /// Across the falling lip halfway between where it lands and the tube's roof, from the
+    /// tube's front wall to the outer surface, m: the curtain a surfer in the tube sees.
+    pub curtain: f64,
+}
+
+impl Lip {
+    /// The lip of a surface whose lip has landed, `surface[tip..=end]` being the loop of air it
+    /// closed (see [`Tank::tube`]): the lip's underside runs from `tip` up to the loop's highest
+    /// point, and its outer side from the surface's highest point before `tip` down to `tip`.
+    /// Each thickness is the shortest distance from a point of the underside to the outer side.
+    ///
+    /// `None` if the loop's highest point is one of its ends: then the loop is not a tube under
+    /// a lip but a sliver where the lip's end has folded onto the lip itself, as on some swells
+    /// at Pipeline, or the lip landed on its own face.
+    pub fn of(surface: &[(f64, f64)], tip: usize, end: usize) -> Option<Lip> {
+        let highest = |range: std::ops::RangeInclusive<usize>| {
+            range.max_by(|&a, &b| surface[a].1.total_cmp(&surface[b].1))
+        };
+        let roof_at = highest(tip..=end)?;
+        let crest = highest(0..=tip)?;
+        if roof_at <= tip || roof_at >= end || crest >= tip {
+            return None;
+        }
+        // Halfway from the tip, not from the tube's floor: on a beach the lip can land on the
+        // backwash, its tip already halfway up the tube.
+        let mid = 0.5 * (surface[tip].1 + surface[roof_at].1);
+        let outer = &surface[crest..=tip];
+        let across = |p: (f64, f64)| {
+            outer
+                .windows(2)
+                .map(|w| distance_to_segment(p, w[0], w[1]))
+                .fold(f64::INFINITY, f64::min)
+        };
+        // The first place the underside, followed up from the tip, reaches that height.
+        let front = surface[tip..=roof_at].windows(2).find_map(|w| {
+            let (a, b) = (w[0], w[1]);
+            ((a.1 - mid) * (b.1 - mid) <= 0.0 && a.1 != b.1).then(|| {
+                let t = (mid - a.1) / (b.1 - a.1);
+                (a.0 + t * (b.0 - a.0), mid)
+            })
+        })?;
+        Some(Lip {
+            roof: across(surface[roof_at]),
+            curtain: across(front),
+        })
+    }
+}
+
 impl Energy {
     pub fn total(&self) -> f64 {
         self.kinetic + self.potential
@@ -464,6 +519,13 @@ impl Tank {
         Some(Tube::of_loop(&self.surface[lo..=hi]))
     }
 
+    /// How thick the landed lip is over the tube's roof and halfway down its front (see
+    /// [`Lip::of`]). `None` before it lands, or if the tube is too small to have a roof.
+    pub fn lip(&self) -> Option<Lip> {
+        let (i, j) = self.landing()?;
+        Lip::of(&self.surface, i.min(j + 1), i.max(j))
+    }
+
     /// Whether neighbouring segments of the surface cross: the nodes have folded over each other,
     /// a numerical failure, not water.
     pub fn tangled(&self) -> bool {
@@ -738,6 +800,94 @@ mod tests {
             (tube.vortex_ratio() - 1.0).abs() < 0.1,
             "a round tube has a vortex ratio near 1: {tube:?}"
         );
+    }
+
+    /// A wave whose lip has landed, drawn: a crest 1.05 m up, the lip's outer side a circle of
+    /// radius 0.5 round `(2, 0.5 + lift)` from its top down to a tip at -80 degrees, its
+    /// underside a circle of radius 0.3 round `(2, 0.5)` from -80 degrees up over the top to the
+    /// back, the back wall straight down, and the water ahead passing 1 cm under the tip.
+    fn landed_hook(lift: f64) -> Tank {
+        let (outer, inner, r_out, r_in) = ((2.0, 0.5 + lift), (2.0, 0.5), 0.5, 0.3);
+        let on = |c: (f64, f64), r: f64, deg: f64| {
+            let (s, k) = deg.to_radians().sin_cos();
+            (c.0 + r * k, c.1 + r * s)
+        };
+        let top = outer.1 + r_out;
+        let mut surface: Vec<(f64, f64)> = (0..=20).map(|k| (0.1 * k as f64, top)).collect();
+        surface.extend((1..=50).map(|k| on(outer, r_out, 90.0 - 170.0 * k as f64 / 50.0)));
+        let tip = surface[surface.len() - 1];
+        surface.extend((0..=45).map(|k| on(inner, r_in, -80.0 + 260.0 * k as f64 / 45.0)));
+        let water = tip.1 - 0.01;
+        surface.extend((1..=8).map(|k| (1.7, 0.5 - (0.5 - water - 0.05) * k as f64 / 8.0)));
+        surface.extend((0..=23).map(|k| (1.75 + 0.1 * k as f64, water)));
+        if surface.len().is_multiple_of(2) {
+            surface.push((4.15, water));
+        }
+        let end = surface[surface.len() - 1].0;
+        let phi = vec![0.0; surface.len()];
+        Tank::new(
+            9.81,
+            vec![(0.0, -1.0), (end / 2.0, -1.0), (end, -1.0)],
+            3,
+            surface,
+            phi,
+        )
+    }
+
+    #[test]
+    fn a_landed_lip_of_even_thickness_is_that_thick_over_the_roof_and_down_the_front() {
+        let lip = landed_hook(0.0).lip().expect("the lip has landed");
+        assert!((lip.roof - 0.2).abs() < 0.005, "{lip:?}");
+        assert!((lip.curtain - 0.2).abs() < 0.005, "{lip:?}");
+    }
+
+    #[test]
+    fn a_lip_thicker_at_the_roof_than_at_the_front_is_measured_at_each() {
+        // The outer circle raised 5 cm: 25 cm of water over the tube's highest point, and less
+        // halfway down the front, where the underside is further from the outer circle's centre.
+        let t = landed_hook(0.05);
+        let lip = t.lip().expect("the lip has landed");
+        let outer = (2.0, 0.55);
+        let tip = 0.55 + 0.5 * (-80f64).to_radians().sin();
+        let mid = 0.5 * (tip + 0.8);
+        let front = (2.0 + (0.3f64.powi(2) - (mid - 0.5f64).powi(2)).sqrt(), mid);
+        let curtain = 0.5 - (front.0 - outer.0).hypot(front.1 - outer.1);
+        assert!((lip.roof - 0.25).abs() < 0.005, "{lip:?}");
+        assert!(
+            (lip.curtain - curtain).abs() < 0.005,
+            "{lip:?} against {curtain}"
+        );
+        assert!(lip.curtain < lip.roof - 0.05, "{lip:?}");
+    }
+
+    #[test]
+    fn a_loop_whose_highest_point_is_an_end_is_a_folded_lip_with_no_thickness() {
+        // A crest, the lip's end at node 2, and a small loop below it closing at node 6, its
+        // highest point the lip's end: the lip folded onto itself, not a tube.
+        let surface = [
+            (0.0, 1.0),
+            (0.5, 1.2),
+            (1.0, 1.0),
+            (1.1, 0.8),
+            (1.0, 0.6),
+            (0.9, 0.8),
+            (0.95, 0.95),
+        ];
+        assert_eq!(Lip::of(&surface, 2, 6), None);
+    }
+
+    #[test]
+    fn a_lip_that_has_not_landed_has_no_thickness() {
+        let surface: Vec<(f64, f64)> = (0..=20).map(|k| (0.1 * k as f64, 0.0)).collect();
+        let phi = vec![0.0; surface.len()];
+        let t = Tank::new(
+            9.81,
+            vec![(0.0, -1.0), (1.0, -1.0), (2.0, -1.0)],
+            3,
+            surface,
+            phi,
+        );
+        assert!(t.lip().is_none());
     }
 
     /// An ellipse with semi-axes `p` along and `q` across, its long axis at `tilt` degrees, centred
