@@ -2,7 +2,7 @@
 
 December 2026. Planned with Max on 2026-12-20 and rewritten the same day after a review against
 the slices already run, the literature and how real pools make their menus. Steps 1 to 5 were done by
-2026-12-25: the barrel and the heavy wave are there, the mellow one is only part of the way.
+2026-12-25: a pool each for the barrel, the heavy wave and the mellow one, whose lip still throws.
 
 Basin A big makes one wave: a 2.2 m plunging barrel that peels at about 9 m/s
 ([results.md](results.md), [cfd-run.md](cfd-run.md)). A pool sells a menu: soft waves for
@@ -523,10 +523,34 @@ from y = 16 to 46 m, the long clean stretch of both:
   here and 38° for the first mellow wave, against 38° and 44° measured. Reef angle hardly enters.
 - **The steep reef costs the ride.** The wave breaks 18 m onto the shelf, so near the side wall it
   meets the beach first. The slice at y = 50 m had no break to cut.
-- **The first mellow wave stays the menu's mellow**, as the better ride. What could widen the angle is
-  a slower wave in the basin, which means shallower water in front of the modules: in 4 m the 1.2 m
-  wave travels at 7.1 m/s, not 8.4, and by the same formula its angle would be some 3 to 4° wider and
-  its peel about 7.3 m/s. That changes the box's depth, a decision below.
+- **What could widen the angle** is a slower wave in the basin, which means shallower water in front
+  of the modules: in 4 m the 1.2 m wave travels at 7.1 m/s, not 8.4.
+
+**The mellow wave in 4 m of water** (*run 2026-12-25: one pool and three slices, 37 minutes, nominal
+throughout, on battery from 52% to 49%*). `pools/menu-mellow-4m.json`: the same 270 by 60 m box with
+its floor raised to 4 m, the 1.2 m wave and 0.9 m shelf of the softer try, and the first mellow
+wave's reef, 1 in 5 at 66°. Speeds, angles and heights are medians over y = 16 to 46 m:
+
+| | First mellow | Softer mellow | In 4 m of water |
+|---|---|---|---|
+| Height along the break | 1.7 m | 1.2 m | 1.3 m |
+| Peel | 8.5 m/s | 8.0 m/s | 7.4 m/s |
+| Peel angle | 44° | 38° | 44° |
+| Longest ride | 132 m in 15.9 s | 86 m in 10.9 s | 146 m in 21.0 s |
+| Face vertical, past the shelf's edge | 11 to 14 m | 18 m | 9 m |
+| Lip over the roof / curtain, when it stopped | 0.16 to 0.18 / 0.07 H | 0.12 to 0.14 / 0.07 H | 0.15 to 0.18 / 0.07 H |
+| Lip thrown | 3.0 to 3.1 H | 3.0 to 3.2 H | 3.0 to 3.4 H |
+| The wave holds (one half) | 9.1 kWh | 5.6 kWh | 3.3 kWh |
+
+- **This is the menu's mellow wave.** It is the slowest here, gives the longest ride in one piece, and
+  takes about a third of the first one's energy to make. The peel came out as the formula said
+  (7.3 m/s), and the angle 5° wider than the same wave's in 6 m.
+- **It is still not a learner's wave.** The angle only regains the first mellow wave's 44°, short of
+  the barrel's 49° and of the wide angle wanted, and the lip is thrown as far as before. All three
+  slices stopped at the pinch with a tube forming, so whether one closes is still not known.
+- **What sets the limit.** Every shelf tried makes the solitary wave plunge, and a slow peel and a
+  wide angle pull against each other over a shallow shelf. A learner's wave in a real pool is mostly
+  the broken wave rolling in, which the slice cannot follow ("What it cannot say").
 
 ### 6. The wedge (small new code first, then about 2 hours of runs)
 
@@ -568,7 +592,7 @@ side by side, or a switch between them on one page, is a later choice.
 | 2. The lip's thickness | done: code and tests only | | |
 | 3. Wave height on one floor | done: 5 slices and 3 finer reruns | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | done: 28 slices in three batches | laptop, one efficiency core | 2 h 42 min |
-| 5. The menu as pools | done: 3 pool runs and 8 slices (the barrel was run) | laptop, up to 4 efficiency cores | 1 h 49 min |
+| 5. The menu as pools | done: 4 pool runs and 11 slices (the barrel was run) | laptop, up to 4 efficiency cores | 2 h 26 min |
 | 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
 | 7. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
 
@@ -595,9 +619,9 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
 ## Decisions for Max
 
 1. **The targets.** Are the four waves and their numbers the menu wanted?
-2. **The box.** Its 270 m are enough for the barrel and the heavy wave. Its 6 m of depth keeps the
-   mellow wave fast: let the mellow wave have a basin floor 4 m deep in the same box, or keep 6 m and
-   take the mellow wave as it is (step 5).
+2. **The mellow wave.** In 4 m of water it peels at 7.4 m/s over a 146 m ride but still throws a lip
+   (step 5). Is that mellow enough? It also needs a basin 2 m shallower than the other two, which
+   matters once the waves are to share one pool.
 3. **The heavy wave.** It works (step 5), in about 0.5 m of water and with a lower tube than the
    barrel's. Is that the heavy wave wanted?
 4. **The wedge's order** (step 6): all three ways, or stop at the first that gives the peak.
