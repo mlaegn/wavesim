@@ -552,26 +552,46 @@ wave's reef, 1 in 5 at 66°. Speeds, angles and heights are medians over y = 16 
   wide angle pull against each other over a shallow shelf. A learner's wave in a real pool is mostly
   the broken wave rolling in, which the slice cannot follow ("What it cannot say").
 
-### 6. The wedge (small new code first, then about 2 hours of runs)
+### 6. The wedge
 
-Three ways, cheapest first, each run against the plain arm:
+*Started 2026-12-27: the ways were screened with quick linear estimates before any pool run, and the
+bulge was written.* The plan was three ways, each against the plain arm: a sharper point to the V, a
+firing that focuses the wave, and a bulge in the reef only if neither worked.
 
-1. **The V's point, sharper.** A narrower angle near the point, where the arms' crests meet. A
-   second ramp of the reef, no new code.
-2. **Firing to a focus.** Each module fires so its wave reaches one chosen place on the arm at the
-   same time as its neighbours': a converging crest, taller where it meets, the effect step 11
-   found by accident. New: an optional `modules.focus_m` (the place, `x` and `y`) in
-   `pools/*.json`, the delays from the distances, checks that the place is inside the half and
-   that the tallest wave stays clear of breaking where it is made, and tests on the delays. Step 11
-   found a turn fades over long distances in a half 60 m wide, so the focus is tried near the
-   modules' end of the arm first. The half is mirrored, so one focus is a wedge on each arm.
-3. **A bulge in the reef**, only if neither gives the peak wanted: a short stretch where the foot
-   steps out towards the modules and back, so the crest bends round it and its two sides meet
-   behind its tip, the same refraction that makes ocean peaks over a shoal. An optional
-   `reef.bulges` list, the floor's depth from the distance to the bent foot, checks, and tests.
+**The barrel pool already has a peak, at the V's point.** Basin A big's own run breaks 2.9 m high
+within 5 m of the centre line and 1.9 m along the arm (the mean from y = 30 to 48 m): 55% taller,
+past the 20 to 40% wanted. But it is broad: it takes about 22 m on each side to fall halfway. The
+slices are all at y = 27 m and further, so how its lip breaks is not measured.
 
-The depth-averaged pool model carries refraction and the meeting of crests, which is what makes
-the peak; the slice through it gives the peak's shape. Then `pools/menu-wedge.json`.
+**The estimates** (linear waves, so no breaking and no steepening; a guide to which way works, not to
+the height it gives). For the firing: the push of 12 modules over a flat 6 m floor, with dispersion.
+For the reef: long waves over basin A big's floor. On the plain reef these put the V's peak at 1.8
+times the arm where the pool run has 1.5, so they make too much of focusing rather than too little.
+
+| Way | What the estimate says |
+|---|---|
+| Firing to a focus | 10% taller at best, 40 m from the modules; nothing at 130 m and beyond, and the arm breaks at 100 to 220 m. The wave is as long as the row is wide, so the row cannot focus it that far |
+| A few modules pushing 30% harder | the same 7 to 8% everywhere: the wave has evened out by the reef |
+| A sharper point (a bulge at y = 0, 6 or 11 m out) | no taller and hardly narrower |
+| A bulge on the arm, 6 to 20 m out over 30 to 40 m | 5 to 17% taller just before its tip. Most of them only fill in the fall from the V's peak; the biggest, 20 m out over 40 m at y = 27 m, makes a peak of its own at about y = 15 m |
+
+- **The focused firing is not written:** `modules.focus_m` would have been code for an effect that is
+  not there at this size. Step 11's 1.30 against 0.88 m came from turning the whole wave.
+- **The bulge is written:** `reef.bulges`, a list of `{at_m, reach_m, width_m}`
+  ([data-format.md](../data-format.md)), with checks and tests. The whole slope steps out towards the
+  modules, as a cosine squared.
+- **A bulge costs speed.** On its near side the reef runs more nearly straight across the pool, so the
+  break races: about 15 m/s on the biggest one's side, past the 10 m/s that counts as ridable.
+
+**To run next**, each with Max's go-ahead:
+
+1. The barrel pool's own peak, sliced at y = 12 m, handed over on the reef in 3 m of water, as the
+   path there is too short for the usual hand-off: how does it break?
+2. `pools/menu-wedge.json`, the biggest bulge, and a slice at its peak: does the pool model give the
+   peak the estimate does?
+
+If the first breaks well, the wedge may be that peak: an A-frame at the centre of the pool, with a
+shoulder each way, and no new floor.
 
 ### 7. A 3D check of the one that matters most (laptop, one night)
 
@@ -593,7 +613,7 @@ side by side, or a switch between them on one page, is a later choice.
 | 3. Wave height on one floor | done: 5 slices and 3 finer reruns | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | done: 28 slices in three batches | laptop, one efficiency core | 2 h 42 min |
 | 5. The menu as pools | done: 4 pool runs and 11 slices (the barrel was run) | laptop, up to 4 efficiency cores | 2 h 26 min |
-| 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
+| 6. The wedge | code done; first 1 pool run and 2 slices | laptop, up to 4 efficiency cores | 40 min |
 | 7. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
 
 Every run is heavy by the laptop's rules: each batch is asked for first, at nominal, one at a
@@ -624,7 +644,8 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
    matters once the waves are to share one pool.
 3. **The heavy wave.** It works (step 5), in about 0.5 m of water and with a lower tube than the
    barrel's. Is that the heavy wave wanted?
-4. **The wedge's order** (step 6): all three ways, or stop at the first that gives the peak.
+4. **The wedge** (step 6): is the peak at the V's point, shared by both arms, the wedge wanted, or must
+   it stand on the arm?
 5. **The PRs.** One PR for steps 1 to 5 and the wedge in a second, or all in one.
 
 ## References

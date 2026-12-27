@@ -124,6 +124,41 @@ pub struct Reef {
     /// Its slopes from the foot up, each as how far it runs for each metre it rises, measured
     /// straight up the slope, and the depth it rises to, m.
     pub ramps: Vec<(f64, f64)>,
+    /// Where the foot steps out of its straight line, to gather the wave into a peak.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bulges: Vec<Bulge>,
+}
+
+/// A stretch of the reef that stands out towards the modules, the whole slope with it, and falls
+/// back smoothly into the straight reef on both sides. The wave slows over it first and bends round
+/// it, and is taller behind its tip.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bulge {
+    /// Its tip, across the pool, m.
+    pub at_m: f64,
+    /// How far out it stands at its tip, up the pool, m.
+    pub reach_m: f64,
+    /// From end to end across the pool, m.
+    pub width_m: f64,
+}
+
+impl Bulge {
+    /// How far it moves the reef towards the modules at `y`, m: a cosine squared, so it starts and
+    /// ends without a corner.
+    fn out(&self, y: f64) -> f64 {
+        let u = (y - self.at_m) / self.width_m;
+        if u.abs() < 0.5 {
+            self.reach_m * (std::f64::consts::PI * u).cos().powi(2)
+        } else {
+            0.0
+        }
+    }
+
+    /// How fast that changes across the pool where it changes fastest, halfway down its sides.
+    fn steepest_side(&self) -> f64 {
+        std::f64::consts::PI * self.reach_m / self.width_m
+    }
 }
 
 /// An absorbing beach along the far end: the solver's sponge stands in for it.
@@ -204,6 +239,7 @@ impl PoolSpec {
             point_m: (x, y),
             angle_deg: angle,
             ref ramps,
+            ref bulges,
         } = self.reef;
         PoolBed {
             ramps: ramps.clone(),
@@ -220,9 +256,41 @@ impl PoolSpec {
                 "a reef turned {angle} degrees: it can be turned up to 80"
             )));
         }
+        for b in bulges {
+            let Bulge {
+                at_m,
+                reach_m,
+                width_m,
+            } = *b;
+            if !(reach_m.is_finite() && reach_m > 0.0 && width_m.is_finite() && width_m > 0.0) {
+                return Err(setup(format!(
+                    "a bulge reaching {reach_m} m out over {width_m} m: both must be positive"
+                )));
+            }
+            if !(0.0..=self.width_m).contains(&at_m) {
+                return Err(setup(format!(
+                    "a bulge at {at_m} m across, outside the pool's width"
+                )));
+            }
+        }
+        // A bulge's sides are steeper than the reef's own slope: no steeper than a ramp may be.
+        let turned = angle.to_radians().tan().abs();
+        let sides: f64 = bulges.iter().map(Bulge::steepest_side).sum();
+        let steepen = (1.0 + (turned + sides).powi(2)).sqrt() / (1.0 + turned.powi(2)).sqrt();
+        let steepest = ramps.iter().map(|r| r.0).fold(f64::INFINITY, f64::min) / steepen;
+        if !bulges.is_empty() && steepest < 1.0 {
+            return Err(setup(format!(
+                "a bulge's side could be as steep as 1 in {steepest:.2}, and the steepest a reef can \
+                 be is 1 in 1: make it wider or shorter"
+            )));
+        }
         // The wave-makers push water in over a few metres, and take the floor there to be flat.
         let need = 3.0 * SIGMA_DEPTHS * self.depth_m;
-        let nearest = self.foot(0.0).min(self.foot(self.width_m)).min(x);
+        let nearest = (0..=self.cells(self.width_m))
+            .map(|j| j as f64 * self.cell_m)
+            .chain(bulges.iter().map(|b| b.at_m))
+            .map(|y| self.foot(y))
+            .fold(x, f64::min);
         if nearest < need {
             return Err(setup(format!(
                 "the reef's foot comes within {nearest:.1} m of the modules: they need {need:.1} m \
@@ -321,7 +389,8 @@ impl PoolSpec {
     /// `x` of the reef's foot at `y`, m.
     pub fn foot(&self, y: f64) -> f64 {
         let (x, at) = self.reef.point_m;
-        x + (y - at).abs() * self.reef.angle_deg.to_radians().tan()
+        let out: f64 = self.reef.bulges.iter().map(|b| b.out(y)).sum();
+        x + (y - at).abs() * self.reef.angle_deg.to_radians().tan() - out
     }
 
     /// Still-water depth at `(x, y)`, m.
@@ -505,6 +574,7 @@ mod tests {
                 point_m: (25.0, 0.0),
                 angle_deg: 45.0,
                 ramps: vec![(6.0, 1.0), (4.0, 0.5)],
+                bulges: Vec::new(),
             },
             beach: Some(Beach {
                 width_m: 20.0,
@@ -536,6 +606,59 @@ mod tests {
         let bed = whole.bed();
         assert_eq!((bed.header.nx, bed.header.ny), (280, 120));
         assert_eq!(bed.elevation[0], -4.0);
+    }
+
+    #[test]
+    fn a_bulge_moves_the_whole_slope_out_and_nothing_beside_it() {
+        let straight = pool();
+        let mut p = pool();
+        p.reef.bulges = vec![Bulge {
+            at_m: 30.0,
+            reach_m: 8.0,
+            width_m: 20.0,
+        }];
+        assert!(p.check().is_ok());
+        // At its tip every depth line stands 8 m further out, halfway down its sides 4 m.
+        assert!((straight.foot(30.0) - p.foot(30.0) - 8.0).abs() < 1e-9);
+        for y in [25.0, 35.0] {
+            assert!((straight.foot(y) - p.foot(y) - 4.0).abs() < 1e-9);
+        }
+        for x in [50.0, 60.0, 75.0] {
+            assert!((p.depth_at(x, 30.0) - straight.depth_at(x + 8.0, 30.0)).abs() < 1e-9);
+        }
+        // Beyond its ends the reef is as it was.
+        for (x, y) in [(50.0, 19.9), (70.0, 40.1), (60.0, 0.0)] {
+            assert_eq!(p.depth_at(x, y), straight.depth_at(x, y));
+        }
+        assert_eq!(p.shelf(), straight.shelf());
+    }
+
+    #[test]
+    fn a_bulges_sides_are_no_steeper_than_the_check_takes_them_to_be() {
+        let mut p = pool();
+        let bulge = Bulge {
+            at_m: 30.0,
+            reach_m: 8.0,
+            width_m: 20.0,
+        };
+        p.reef.bulges = vec![bulge];
+        // The first ramp's steepest slope, measured on the floor itself.
+        let e = 1e-4;
+        let steepest = (0..4000)
+            .map(|k| 18.0 + k as f64 * 0.006)
+            .map(|y| {
+                let x = p.foot(y) + 4.0;
+                let along = (p.depth_at(x + e, y) - p.depth_at(x - e, y)) / (2.0 * e);
+                let across = (p.depth_at(x, y + e) - p.depth_at(x, y - e)) / (2.0 * e);
+                along.hypot(across)
+            })
+            .fold(0.0, f64::max);
+        let turned = 45f64.to_radians().tan() + bulge.steepest_side();
+        let expected = 45f64.to_radians().cos() * (1.0 + turned.powi(2)).sqrt() / 6.0;
+        assert!(
+            (steepest / expected - 1.0).abs() < 1e-3,
+            "{steepest} against {expected}"
+        );
     }
 
     #[test]
@@ -623,6 +746,20 @@ mod tests {
         refused(&|p| p.reef.ramps.clear(), "at least one");
         refused(&|p| p.reef.point_m.0 = 5.0, "flat floor in front of them");
         refused(&|p| p.reef.angle_deg = 85.0, "up to 80");
+        let bulge = |at_m, reach_m, width_m| {
+            move |p: &mut PoolSpec| {
+                p.reef.bulges = vec![Bulge {
+                    at_m,
+                    reach_m,
+                    width_m,
+                }];
+            }
+        };
+        refused(&bulge(30.0, -5.0, 20.0), "both must be positive");
+        refused(&bulge(30.0, 5.0, f64::NAN), "both must be positive");
+        refused(&bulge(70.0, 5.0, 20.0), "outside the pool's width");
+        refused(&bulge(30.0, 20.0, 10.0), "wider or shorter");
+        refused(&bulge(0.0, 20.0, 60.0), "flat floor in front of them");
         refused(&|p| p.modules.delay_s = 1.0, "slower than the wave");
         // Its tallest wave, not its lowest, must be clear of breaking where it is made.
         refused(
@@ -667,6 +804,16 @@ mod tests {
         let mut doc = serde_json::to_value(pool()).unwrap();
         std::fs::write(&path, doc.to_string()).unwrap();
         assert_eq!(PoolSpec::read(&path).unwrap(), pool());
+        // A bulge is read back, and a reef without one does not write an empty list.
+        assert!(doc["reef"].get("bulges").is_none());
+        let mut bent = pool();
+        bent.reef.bulges = vec![Bulge {
+            at_m: 30.0,
+            reach_m: 8.0,
+            width_m: 20.0,
+        }];
+        std::fs::write(&path, serde_json::to_string(&bent).unwrap()).unwrap();
+        assert_eq!(PoolSpec::read(&path).unwrap(), bent);
         // What has a default can be left out.
         doc["modules"].as_object_mut().unwrap().remove("delay_s");
         doc.as_object_mut().unwrap().remove("ride");

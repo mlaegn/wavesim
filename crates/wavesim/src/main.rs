@@ -843,6 +843,12 @@ fn describe(spec: &PoolSpec, opts: &PoolOptions) {
         Some(v) => println!("along a long straight reef at this angle it would peel at {v:.1} m/s"),
         None => println!("the wave meets the reef square on: it would close out"),
     }
+    for b in &spec.reef.bulges {
+        println!(
+            "the reef bulges {} m out at {} m across, over {} m",
+            b.reach_m, b.at_m, b.width_m
+        );
+    }
     println!(
         "at most about {} on {} thread(s){} (a rough guess)",
         human(estimate_pool(spec, opts)),

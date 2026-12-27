@@ -34,6 +34,7 @@ fn straight(name: &str, angle: f64, width: f64, length: f64) -> PoolSpec {
             point_m: (25.0, 0.0),
             angle_deg: angle,
             ramps: vec![(6.0, 0.5)],
+            bulges: Vec::new(),
         },
         beach: Some(Beach {
             width_m: 20.0,
