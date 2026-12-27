@@ -581,8 +581,9 @@ needs the case to build it too, a small change.
 
 ### 8. In the viewer
 
-Every menu pool opens in the viewer as any pool does, with its slices' tubes. A row of the four
-side by side, or a switch between them on one page, is a later choice.
+*Done 2026-12-27.* Three buttons at the top of the viewer, **Mellow**, **Barrel** and **Heavy**, switch
+between the waves and keep the camera and the moment of the break, so they compare like for like and
+at their true sizes ([viewer.md](../viewer.md#the-menu-of-waves)).
 
 ## Cost
 

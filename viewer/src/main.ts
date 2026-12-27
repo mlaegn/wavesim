@@ -1,10 +1,11 @@
 import { listRuns, loadRunFromFiles, loadRunFromUrl, RUNS } from "./load";
+import { carried, firstBreak, menuRuns, sameBox, type Pose } from "./menu";
 import { openPool, parsePool, SLOW_PEEL, type Pool, type PoolBreak } from "./pool";
 import { drawProfile } from "./profile";
 import type { Run } from "./run";
 import { listSlices, parseSliceHeader, sliceFromBuffers } from "./slice";
 import { sectionOf, type Section } from "./tube";
-import { breakColour, NORMAL_LENS, peelColour, RunView, SHOTS, type Overlay, type Preset } from "./view";
+import { breakColour, NORMAL_LENS, peelColour, RunView, SHOTS, type Overlay, type Preset, type Shot } from "./view";
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -23,6 +24,7 @@ const credit = el("credit");
 const legend = el("peel-legend");
 const meta = el("meta");
 const runsSelect = el<HTMLSelectElement>("runs");
+const waves = el("waves");
 const playButton = el<HTMLButtonElement>("play");
 const scrub = el<HTMLInputElement>("scrub");
 const clock = el("clock");
@@ -54,6 +56,8 @@ const transectAt = el("transect-at");
 const profileReadout = el("profile-readout");
 
 let view: RunView | null = null;
+/** The view last chosen by its button. */
+let preset: Preset = "oblique";
 let time = 0;
 let playing = true;
 
@@ -248,6 +252,82 @@ async function poolSections(name: string): Promise<Section[]> {
   return sections;
 }
 
+/**
+ * How a wave is being looked at, kept through a switch to another of the menu's waves. In a shot of
+ * the tube, `shot` says when and where that wave's tube is, and the camera moves with it to the
+ * next one's; in the other views it stays where it is.
+ */
+interface Kept {
+  preset: Preset;
+  pose: Pose;
+  time: number;
+  firstBreak: number | null;
+  shot: { time: number; at: [number, number, number] } | null;
+  playing: boolean;
+  info: boolean;
+  map: string;
+  row: string;
+  stretchBefore: string | null;
+}
+
+/** What a switch still has to put back once the tube of the wave shown is there. */
+let waiting: { kept: Kept; shown: RunView } | null = null;
+
+/** When the tube is in the air in the view shown, and where the shot chosen looks; `null` outside the shots. */
+function shotNow(shown: RunView, chosen: Preset): Kept["shot"] {
+  const shots = isShot(chosen) ? shown.tubeShots : null;
+  return shots && isShot(chosen) ? { time: shots.time, at: shots.places[chosen].target } : null;
+}
+
+const isShot = (p: Preset): p is Shot => (SHOTS as string[]).includes(p);
+
+function keepView(shown: RunView): Kept {
+  // Switched again before the tube came: what the first switch kept still holds.
+  if (waiting?.shown === shown) return waiting.kept;
+  return {
+    preset,
+    pose: shown.pose,
+    time,
+    firstBreak: shown.pool && firstBreak(shown.pool),
+    shot: shotNow(shown, preset),
+    playing,
+    info: !info.hidden,
+    map: mapKind.value,
+    row: transect.value,
+    stretchBefore,
+  };
+}
+
+/** Look at the wave now shown as the one before it was looked at, at the same moment of its break. */
+function putBack(kept: Kept, shown: RunView): void {
+  const begins = shown.pool && firstBreak(shown.pool);
+  shown.pose = kept.pose;
+  seek(kept.time + (begins !== null && kept.firstBreak !== null ? begins - kept.firstBreak : 0));
+  setPlaying(kept.playing);
+  showInfo(kept.info);
+  stretchBefore = kept.stretchBefore;
+  transect.value = kept.row;
+  if (kept.map !== "height" || shown.run.waveHeight() !== null) {
+    mapKind.value = kept.map;
+    shown.setOverlay(kept.map as Overlay);
+  }
+  updateProfile();
+  waiting = kept.shot ? { kept, shown } : null;
+}
+
+/** The rest of a switch made in a shot of the tube: beside this wave's tube, as it was beside the last one's. */
+function putBackShot(shown: RunView): void {
+  if (waiting?.shown !== shown) return;
+  const { kept } = waiting;
+  waiting = null;
+  const shot = shotNow(shown, kept.preset);
+  if (!shot || !kept.shot) return;
+  preset = kept.preset;
+  shown.setPreset(preset);
+  shown.pose = carried(kept.pose, kept.shot.at, shot.at);
+  seek(kept.time - kept.shot.time + shot.time);
+}
+
 /** Lay the tube from this pool's slices into the view, if there are any. */
 async function addTube(loaded: Run, shown: RunView): Promise<void> {
   const half = parsePool(loaded);
@@ -262,6 +342,7 @@ async function addTube(loaded: Run, shown: RunView): Promise<void> {
     mirrorWidth: half.mirrored ? loaded.header.ny * loaded.header.dy : null,
   });
   shown.setTubeShown(tube.checked);
+  putBackShot(shown);
   showLook();
   tubeLabel.hidden = false;
   shots.hidden = false;
@@ -273,8 +354,11 @@ async function addTube(loaded: Run, shown: RunView): Promise<void> {
     "The whitewater after the lip lands is drawn, not computed.";
 }
 
-function setRun(loaded: Run, label: string): void {
+/** Show a run; `keep` to look at it as the run before it, if the two are pools of one size. */
+function setRun(loaded: Run, label: string, keep = false): void {
   const { run, pool } = openPool(loaded);
+  const kept = keep && view?.pool && pool && sameBox(view.run, run) ? keepView(view) : null;
+  waiting = null;
   view?.dispose();
   view = new RunView(canvas, run, pool);
   time = run.start;
@@ -286,7 +370,8 @@ function setRun(loaded: Run, label: string): void {
   if (!lookChosen) look.value = view.pool ? "studio" : "water";
   showLook();
   stretchBefore = null;
-  view.setPreset("oblique");
+  preset = "oblique";
+  view.setPreset(preset);
   view.setFoam(foam.checked);
   view.setZones(zones.checked);
   view.setCrop(crop.checked);
@@ -302,12 +387,20 @@ function setRun(loaded: Run, label: string): void {
   tubeLabel.hidden = true;
   shots.hidden = true;
   tubeNote.hidden = true;
-  void addTube(loaded, view);
-  meta.textContent = `${label} · ${run.header.nx} × ${run.header.ny} cells`;
+  const made = pool && fmt(run.header.waves.wave_height_m, " m wave");
+  meta.textContent = `${label} · ${made ? `${made} · ` : ""}${run.header.nx} × ${run.header.ny} cells`;
+  markRun(label);
   controls.hidden = false;
   hideOverlay();
-  playing = true;
-  playButton.textContent = "Pause";
+  setPlaying(true);
+  if (kept) putBack(kept, view);
+  void addTube(loaded, view);
+}
+
+/** Show which run is open, in the list and among the menu's waves. */
+function markRun(name: string): void {
+  if ([...runsSelect.options].some((o) => o.value === name)) runsSelect.value = name;
+  for (const b of waves.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.run === name));
 }
 
 function onProgress(got: number, total: number, what: string): void {
@@ -316,22 +409,30 @@ function onProgress(got: number, total: number, what: string): void {
   message.textContent = `Loading ${what}… ${(got / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`;
 }
 
-async function load(task: () => Promise<Run>, label: string): Promise<void> {
+/** Counts the loads, so that one overtaken by a later one is dropped when it ends. */
+let loads = 0;
+
+async function load(task: (progress: typeof onProgress) => Promise<Run>, label: string, keep = false): Promise<void> {
+  const mine = ++loads;
   try {
     say("Loading run…");
-    setRun(await task(), label);
+    const run = await task((...now) => {
+      if (mine === loads) onProgress(...now);
+    });
+    if (mine === loads) setRun(run, label, keep);
   } catch (e) {
+    if (mine !== loads) return;
     progress.hidden = true;
     say(e instanceof Error ? e.message : String(e), "error");
   }
 }
 
-function openByName(name: string): Promise<void> {
+function openByName(name: string, keep = false): Promise<void> {
   const base = /^(https?:)?\/\//.test(name) || name.startsWith("/") ? name : `${RUNS}/${name.split("/").map(encodeURIComponent).join("/")}`;
   const url = new URL(location.href);
   url.searchParams.set("run", name);
   history.replaceState(null, "", url);
-  return load(() => loadRunFromUrl(base, onProgress), name);
+  return load((progress) => loadRunFromUrl(base, progress), name, keep);
 }
 
 // Playback ---------------------------------------------------------------------------
@@ -390,8 +491,9 @@ transect.addEventListener("input", updateProfile);
 for (const b of document.querySelectorAll<HTMLButtonElement>("button[data-view]")) {
   b.addEventListener("click", () => {
     if (!view) return;
-    const preset = b.dataset.view as Preset;
-    const shot = (SHOTS as string[]).includes(preset) ? view.tubeShots : null;
+    preset = b.dataset.view as Preset;
+    waiting = null;
+    const shot = isShot(preset) ? view.tubeShots : null;
     if (shot) {
       // The tube is drawn true to size: stretched, it would stand twice as tall as it is wide. The
       // stretch chosen before is put back on leaving the shots.
@@ -469,6 +571,12 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+// The bar at the top wraps on a narrow window: the facts stay under it, whatever its height.
+const topBar = document.querySelector<HTMLElement>(".bar.top");
+if (topBar) {
+  new ResizeObserver(() => document.documentElement.style.setProperty("--top-bar", `${topBar.offsetHeight}px`)).observe(topBar);
+}
+
 window.addEventListener("resize", () => {
   view?.resize();
   updateProfile();
@@ -515,6 +623,20 @@ async function start(): Promise<void> {
   const names = await listRuns();
   runsSelect.replaceChildren(...names.map((n) => new Option(n, n)));
   runsSelect.hidden = names.length === 0;
+  const menu = menuRuns(names);
+  waves.hidden = menu.length < 2;
+  waves.replaceChildren(
+    ...menu.map(({ wave, run }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = wave.label;
+      b.title = wave.about;
+      b.dataset.run = run;
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", () => void openByName(run, true));
+      return b;
+    }),
+  );
   const wanted = new URL(location.href).searchParams.get("run");
   const first = wanted ?? names[0];
   if (first) {

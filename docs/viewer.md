@@ -3,6 +3,7 @@
 `viewer/` replays wavesim's runs and slices in the browser, in Vite, TypeScript and Three.js. It needs Node 20 or newer and WebGL2. How to make the runs it shows is in [usage.md](usage.md).
 
 - [View a run](#view-a-run)
+- [The menu of waves](#the-menu-of-waves)
 - [Side view of a break](#side-view-of-a-break)
 - [A pool's tube in 3D](#a-pools-tube-in-3d)
 
@@ -30,6 +31,18 @@ The page draws the bed as terrain and the surface as a mesh displaced by the sto
 - **Controls.** Play and pause (space), scrub, step by a frame (arrow keys), speed from ¼× to 8×, and a **Height ×** slider (default 4) that stretches heights so small waves show. **Info** folds the facts panel away.
 
 `npm run build` makes a static site in `viewer/dist`, which works from any folder of a web server. It contains no runs, which are large and git-ignored: put exported ones in `runs/<name>` beside its `index.html`, and name them in `runs/index.json`: `{ "runs": ["basin-a"], "slices": [] }`.
+
+## The menu of waves
+
+**Mellow**, **Barrel** and **Heavy**, at the top of the page, switch between the pool's waves ([pool/wave-menu.md](pool/wave-menu.md)), in about half a second on the laptop. They show when at least two of the three runs are listed: `pool/menu-mellow-4m`, `pool/basin-a-big` and `pool/menu-heavy` (or exports of them). Which run stands for which wave is the list at the top of `viewer/src/menu.ts`. The wedge has no button: it is the barrel's peak in the middle of the pool.
+
+A switch keeps how the wave is looked at, so the waves compare like for like:
+
+- **The moment** is the same counted from when each wave first breaks, not from the start of the run.
+- **The camera** stays where it is, moved by hand or not. In **Channel**, **Drone** and **Shoulder** it goes along to the next wave's tube, at the same distance, height and lens, and the moment is counted from that tube. So the mellow wave, 1.2 m against 2.2 m, looks as much smaller as it is. Pressing the shot's button again frames the wave by its own size, which makes them all look equally big.
+- **The rest** too: playing or paused, the height stretch, the map, the side view's line and whether the facts are open.
+
+The studio look's colours are a share of each wave's own speed, so the same blue is a slower water in the mellow pool; the colour bar gives its m/s. A run opened from the list starts afresh.
 
 ## Side view of a break
 

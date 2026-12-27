@@ -7,6 +7,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import type { Pose } from "./menu";
 import { peelShare, riderAt, type Pool, type PoolBreak } from "./pool";
 import { breakingStrength, type Run } from "./run";
 import { shadeOf, shotPlaces, SHOTS, smoothLine, sprayAt, tubeAt, WINDOW, type Emitter, type Section, type Shot, type ShotPlace } from "./tube";
@@ -1382,6 +1383,20 @@ export class RunView {
     this.dirty = true;
     this.camera.fov = degrees;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Where the camera is now, to be put back in another view (heights as drawn, stretched). */
+  get pose(): Pose {
+    const at = (v: THREE.Vector3): [number, number, number] => [v.x, v.y, -v.z];
+    return { camera: at(this.camera.position), target: at(this.controls.target), lens: this.lens };
+  }
+
+  set pose({ camera, target, lens }: Pose) {
+    this.glide = null;
+    this.setLens(lens);
+    this.camera.position.set(camera[0], camera[1], -camera[2]);
+    this.controls.target.set(target[0], target[1], -target[2]);
+    this.controls.update();
   }
 
   /** The water speed, m/s, that the studio look's brightest colour stands for. */
