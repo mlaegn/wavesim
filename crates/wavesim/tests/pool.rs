@@ -484,6 +484,7 @@ fn strip(name: &str, angle: f64, length: f64, width: f64) -> PoolSpec {
             point_m: (30.0, 0.0),
             angle_deg: angle,
             ramps: vec![(6.0 * angle.to_radians().cos(), 0.12 * DEPTH)],
+            bulges: Vec::new(),
         },
         beach: None,
         ride: Ride::default(),

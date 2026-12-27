@@ -1,8 +1,9 @@
 # A wave menu: mellow, barrel, heavy and wedge in one pool's box
 
 December 2026. Planned with Max on 2026-12-20 and rewritten the same day after a review against
-the slices already run, the literature and how real pools make their menus. Steps 1 to 5 were done by
-2026-12-25: a pool each for the barrel, the heavy wave and the mellow one, whose lip still throws.
+the slices already run, the literature and how real pools make their menus. Steps 1 to 6 were done by
+2026-12-27: a pool each for the barrel, the heavy wave and the mellow one, whose lip still throws, and
+the wedge found at the point of the barrel pool's V.
 
 Basin A big makes one wave: a 2.2 m plunging barrel that peels at about 9 m/s
 ([results.md](results.md), [cfd-run.md](cfd-run.md)). A pool sells a menu: soft waves for
@@ -24,7 +25,7 @@ from: *measured* here, from the *literature*, or still a *guess*.
 | **The shelf's depth against the wave's height** (shelf / H) | From 0.28 to 0.47, a deeper shelf gave a *bigger* tube and a *longer* throw: at 1 in 6, 0.28 H gave A/H² 0.20 and a throw of 2.9 H, 0.39 H gave 0.27 and 3.4 H. Every wave broke on the shelf, 3 to 8 m past its edge (slice scale). Below 0.28 and above 0.5: not run. Deeper should break later and further onto the shelf, more gently, until the wave reaches the beach unbroken | measured in 0.28 to 0.47; a guess outside |
 | **The last ramp's slope** | From 1 in 10 to 1 in 4, a steeper ramp makes a rounder tube (vortex ratio 2.31 to 2.04) at about the same A/H²; at 1 in 3 the lip lands on its own face, with no tube. A gentle ramp does **not** make a spilling wave: see below | measured; literature |
 | **The reef's angle** | Sets the peel: `c / sin θ` along a straight reef, the model about 6% slower. The peel is never slower than `c`, the wave's speed in the basin's depth (below). In the box it also sets how gentle a ramp fits (below) | measured, step 11 |
-| **The reef's line in plan** | A bend that focuses the crest makes a taller, peakier section: the wedge. The 3D preview showed one at the V's point, where the two arms' crests meet: 3.5 m against 3.0 m along the arm | measured once, 3D preview |
+| **The reef's line in plan** | A bend that focuses the crest makes a taller, peakier section: the wedge. The 3D run shows one at the V's point, where the two arms' crests meet: 3.0 m, falling to 2.4 m by 10 to 12 m along (step 6). A bulge on the arm adds up to 17%, and no peak of its own | measured, 3D run and step 6 |
 | **The wave's height** | Changes the size, and shelf / H with it: on one floor, a smaller wave meets a relatively deeper shelf. The dial a real pool turns most. Tried here only from 1.2 to 1.3 m (basin A, step 11), as 0.5 m cells allow nothing lower in a pool run at basin A's size; the slice has no such floor | literature; not measured here |
 | **The firing pattern** | A steady delay turns the wave. On basin A's reef it barely moved the peel (8.3 to 8.8 m/s over every delay tried, step 11), but it changed the height along the reef: 1.30 m where the turned crest converged, 0.88 m where it spread. A pattern made to converge on one place is a way to make a wedge | measured, step 11 |
 | **The wave's length** | Real wave-makers set it apart from the height (Wavegarden's makers say the number of modules sets the wave's length and power), and a longer wave plunges harder. Here the modules push a solitary wave, whose length follows from its height, so this lever is **not in the model** | literature |
@@ -445,7 +446,7 @@ the viewer, step 8.)
 | **Mellow** | 1 in 6 to 0.75 H | 0.16 / 0.07 H, still high on the face | none closed | about 17 m | fits at 66° where the shelf is long enough |
 | **Barrel** | 1 in 6 to 0.3 to 0.5 H (basin A big: 0.42 H, met as about 1 in 10) | 0.22 to 0.25 / 0.09 to 0.10 H | 0.20 to 0.31 | 6 to 11 m | basin A big as it is |
 | **Heavy** | 1 in 10 to 0.2 to 0.3 H | 0.33 to 0.39 / 0.21 to 0.28 H | 0.16 to 0.25 | 1 to 2.5 m | a reef of about 1 in 6 at 66° is met as about 1 in 10 |
-| **Wedge** | step 6 | | | | |
+| **Wedge** | basin A big's V, at its point (step 6) | in 3D, a closed tube | not measured | | as it is |
 
 ### 5. The menu as pools (pool runs, about 3 hours in batches)
 
@@ -552,26 +553,64 @@ wave's reef, 1 in 5 at 66°. Speeds, angles and heights are medians over y = 16 
   wide angle pull against each other over a shallow shelf. A learner's wave in a real pool is mostly
   the broken wave rolling in, which the slice cannot follow ("What it cannot say").
 
-### 6. The wedge (small new code first, then about 2 hours of runs)
+### 6. The wedge
 
-Three ways, cheapest first, each run against the plain arm:
+*Done 2026-12-27: one pool run and one slice, about 30 minutes with a build and two refused slices,
+nominal throughout, on battery from 30% to 27%.* The plan was three ways, each against the plain arm:
+a sharper point to the V, a firing that focuses the wave, and a bulge in the reef only if neither
+worked. None of them is needed: **the wedge is already in the barrel pool, at the V's point**, where
+the two arms' crests meet.
 
-1. **The V's point, sharper.** A narrower angle near the point, where the arms' crests meet. A
-   second ramp of the reef, no new code.
-2. **Firing to a focus.** Each module fires so its wave reaches one chosen place on the arm at the
-   same time as its neighbours': a converging crest, taller where it meets, the effect step 11
-   found by accident. New: an optional `modules.focus_m` (the place, `x` and `y`) in
-   `pools/*.json`, the delays from the distances, checks that the place is inside the half and
-   that the tallest wave stays clear of breaking where it is made, and tests on the delays. Step 11
-   found a turn fades over long distances in a half 60 m wide, so the focus is tried near the
-   modules' end of the arm first. The half is mirrored, so one focus is a wedge on each arm.
-3. **A bulge in the reef**, only if neither gives the peak wanted: a short stretch where the foot
-   steps out towards the modules and back, so the crest bends round it and its two sides meet
-   behind its tip, the same refraction that makes ocean peaks over a shoal. An optional
-   `reef.bulges` list, the floor's depth from the distance to the bent foot, checks, and tests.
+**The peak, in basin A big as it is.** Three measures of its height:
 
-The depth-averaged pool model carries refraction and the meeting of crests, which is what makes
-the peak; the slice through it gives the peak's shape. Then `pools/menu-wedge.json`.
+| From the centre line | 3D run: tallest crest before the lip is over | Pool run: tallest crest on the row | Pool run: crest where it first breaks |
+|---|---|---|---|
+| 0 to 2 m | 2.8 m | 3.0 m | 2.9 m |
+| 4 to 6 m | 3.0 m | 3.1 m | 2.9 m |
+| 6 to 8 m | 3.0 m | 3.1 m | 2.9 m |
+| 10 to 12 m | 2.4 m | 3.2 m | 2.8 m |
+| the arm, 30 to 48 m | not covered | 2.3 m | 1.9 m |
+
+- **It is tall enough.** By the pool run the peak stands 39% (tallest crest) to 55% (where it first
+  breaks) above the arm, past the 20 to 40% wanted.
+- **The 3D run makes it sharp.** There the crest falls from 3.0 to 2.4 m within about 6 m, the "few
+  metres" of the target; the pool model spreads the same fall over some 24 m. The 3D run
+  ([cfd-run.md](cfd-run.md), level 11) covers only the first 12 m, so its arm is not known.
+- **It breaks hollow.** In the 3D run the lip goes over and closes a tube 2 m from the centre line,
+  and the break sets off along the arm from there at about 6.9 m/s, slower than the pool run's 9.
+- **The slice cannot show it.** At y = 14 m, handed over in 5.5 m of water
+  (`out/slice-basin-a-big-y14`), it gives the arm's barrel again: H 2.60 m, a tube 1.34 m tall, A/H²
+  0.29, a lip of 0.29 / 0.17 H. A slice follows one path and leaves out the crests gathering from the
+  side, which is what makes this peak. In 3 m of water the hand-off was refused, the wave being 0.45
+  of the total depth there.
+
+**The estimates** (linear waves, so no breaking and no steepening; a guide to which way works, not to
+the height it gives). For the firing: the push of 12 modules over a flat 6 m floor, with dispersion.
+For the reef: long waves over basin A big's floor. On the plain reef these put the V's peak at 1.8
+times the arm where the pool run has 1.5, so they make too much of focusing rather than too little.
+
+| Way | What the estimate says |
+|---|---|
+| Firing to a focus | 10% taller at best, 40 m from the modules; nothing at 130 m and beyond, and the arm breaks at 100 to 220 m. The wave is as long as the row is wide, so the row cannot focus it that far |
+| A few modules pushing 30% harder | the same 7 to 8% everywhere: the wave has evened out by the reef |
+| A sharper point (a bulge at y = 0, 6 or 11 m out) | no taller and hardly narrower |
+| A bulge on the arm, 6 to 20 m out over 30 to 40 m | 5 to 17% taller just before its tip. Most of them only fill in the fall from the V's peak; the biggest, 20 m out over 40 m at y = 27 m, might make a peak of its own at about y = 15 m |
+
+- **The focused firing is not written:** `modules.focus_m` would have been code for an effect that is
+  not there at this size. Step 11's 1.30 against 0.88 m came from turning the whole wave.
+- **The bulge is written:** `reef.bulges`, a list of `{at_m, reach_m, width_m}`
+  ([data-format.md](../data-format.md)), with checks and tests. The whole slope steps out towards the
+  modules, as a cosine squared.
+- **The biggest bulge, run as a pool, is no wedge** (`pools/menu-wedge-bulge.json`, output in
+  `out/pool/menu-wedge`). It lifts the crest where it breaks by up to 17%, at y = 23 m, as the
+  estimate said, but there is no second peak: the tall stretch from the V's point only reaches
+  further out, then drops from 2.6 to 2.2 m within 2 m. On its near side, y = 10 to 20 m, the break
+  runs at 10 to 11 m/s, past the 10 that counts as ridable, and the longest ride falls from 132 to
+  105 m. `reef.bulges` stays as a tool for other floors.
+
+**What it means for the menu.** Barrel and wedge are one pool: an A-frame take-off at the centre, a
+shoulder each way, then the arm's barrel. A surfer sees both in one ride. If the wedge must stand
+alone on an arm, nothing tried here makes one in this box.
 
 ### 7. A 3D check of the one that matters most (laptop, one night)
 
@@ -593,7 +632,7 @@ side by side, or a switch between them on one page, is a later choice.
 | 3. Wave height on one floor | done: 5 slices and 3 finer reruns | laptop, one efficiency core | 1 h |
 | 4. Cross-section map | done: 28 slices in three batches | laptop, one efficiency core | 2 h 42 min |
 | 5. The menu as pools | done: 4 pool runs and 11 slices (the barrel was run) | laptop, up to 4 efficiency cores | 2 h 26 min |
-| 6. The wedge | a little code, then 3 to 6 pool runs and slices | laptop | half a day's code, 2 h of runs |
+| 6. The wedge | done: the bulge's code, 1 pool run and 1 slice | laptop, up to 4 efficiency cores | 30 min |
 | 7. 3D check | one Basilisk run | laptop, one core, overnight | 8 to 14 h |
 
 Every run is heavy by the laptop's rules: each batch is asked for first, at nominal, one at a
@@ -624,7 +663,8 @@ time, through `wavesim slice` and `wavesim pool` with their defaults.
    matters once the waves are to share one pool.
 3. **The heavy wave.** It works (step 5), in about 0.5 m of water and with a lower tube than the
    barrel's. Is that the heavy wave wanted?
-4. **The wedge's order** (step 6): all three ways, or stop at the first that gives the peak.
+4. **The wedge** (step 6): is the peak at the V's point, shared by both arms, the wedge wanted? If it
+   must stand on an arm, it needs another idea or another box.
 5. **The PRs.** One PR for steps 1 to 5 and the wedge in a second, or all in one.
 
 ## References
