@@ -48,6 +48,10 @@ html, body {
 .brand { letter-spacing: 0.04em; color: var(--accent); }
 #meta { color: var(--muted); margin-left: auto; }
 
+#waves { display: inline-flex; gap: 4px; }
+#waves[hidden] { display: none; }
+#waves button[aria-pressed="true"] { color: #06222b; background: var(--accent); border-color: var(--accent); }
+
 button, select, .button {
   font: inherit;
   color: var(--ink);
@@ -76,7 +80,7 @@ input[type="range"] { accent-color: var(--accent); }
 
 #info {
   position: fixed;
-  top: 56px;
+  top: calc(var(--top-bar, 48px) + 8px);
   right: var(--gutter);
   width: min(300px, calc(100vw - 2 * var(--gutter)));
   padding: 10px 14px;
@@ -113,7 +117,7 @@ input[type="range"] { accent-color: var(--accent); }
 @media (max-width: 640px) {
   .group { margin-left: 0; }
   /* Over the sky, with the water free below. */
-  #info { top: 84px; right: 8px; left: 8px; width: auto; padding: 8px 12px; font-size: 12px; }
+  #info { right: 8px; left: 8px; width: auto; padding: 8px 12px; font-size: 12px; }
   #peel-legend p { display: none; }
 }
 
