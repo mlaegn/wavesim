@@ -1,8 +1,8 @@
 {
   "format": "wavesim-pool",
   "version": 1,
-  "name": "menu-wedge",
-  "description": "A first try at the wedge of docs/pool/wave-menu.md: basin A big with a bulge in its reef, 20 m out over 40 m, to gather the crest into a peak on the arm at about 15 m from the centre line. A linear estimate gives it 17% more height there. The near side of the bulge should peel fast. This is one half.",
+  "name": "menu-wedge-bulge",
+  "description": "A try at the wedge of docs/pool/wave-menu.md that did not give one: basin A big with a bulge in its reef, 20 m out over 40 m. It lifts the crest by up to 17% about 23 m from the centre line, which only stretches the peak at the V's point outwards, and the break races past 10 m/s on its near side. This is one half.",
   "length_m": 270,
   "width_m": 60,
   "cell_m": 0.5,
